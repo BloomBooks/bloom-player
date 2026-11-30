@@ -22,9 +22,10 @@
             "default": "./lib/shared.es.js"
         }
     },
-    "// browserslist is the oldest browser bloom-player supports (Bloom Reader's ReaderActivity.haveCurrentWebView must match). To change it, also change everything listed under Browser support in AGENTS.md (BL-17113)": "",
+    "// browserslist is the oldest browsers bloom-player supports (Bloom Reader's ReaderActivity.haveCurrentWebView must match the Chrome one). To change them, see Browser support in AGENTS.md (BL-17113)": "",
     "browserslist": [
-        "chrome 54"
+        "chrome 54",
+        "ios_saf 12.2"
     ],
     "scripts": {
         "// COMMENTS: make the action a space rather than empty string so `pnpm run` can list the scripts": " ",

@@ -4,7 +4,7 @@
         // `tsc --noEmit`. es2018 matches our lib below; the shipped build is
         // unaffected either way - vite/esbuild does the real transpilation.
         // Neither target nor lib is the oldest browser we support: that is
-        // "browserslist" in package.json (Chrome 54; see "Browser support" in
+        // "browserslist" in package.json (Chrome 54, iOS 12.2; see "Browser support" in
         // AGENTS.md). lib es2018 lets a few newer APIs typecheck, e.g.
         // String.prototype.padStart (Chrome 57) and Promise.prototype.finally (63).
         "target": "es2018",

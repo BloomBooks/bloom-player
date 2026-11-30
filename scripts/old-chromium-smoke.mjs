@@ -1,7 +1,8 @@
 // Runs every book in public/testBooks in a real copy of the oldest Chromium bloom-player supports
-// ("browserslist" in package.json) and pages through each, to catch what the static checks in
-// e2e/bundle-browser-support.spec.ts can't, such as a missing array method. See the Preflight
-// checks section of AGENTS.md for when to run it and what its output means. (BL-17113)
+// (the Chrome entry in "browserslist" in package.json) and pages through each, to catch what the
+// static checks in e2e/bundle-browser-support.spec.ts can't, such as a missing array method. See
+// the Preflight checks section of AGENTS.md for when to run it and what its output means.
+// (BL-17113)
 //
 //   pnpm build:standalone && pnpm test:old-chromium
 //
@@ -26,7 +27,7 @@ const branchPoints = { 54: 414607 }; // Win_x64 snapshots 414589 and 414607 both
 
 const target = JSON.parse(
     fs.readFileSync(path.join(repoRoot, "package.json"), "utf8"),
-).browserslist[0];
+).browserslist.find((b) => /^chrome /i.test(b));
 const milestone = Number(/^chrome (\d+)$/i.exec(target)?.[1]);
 if (!branchPoints[milestone]) {
     throw new Error(

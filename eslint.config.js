@@ -1,12 +1,13 @@
 import compat from "eslint-plugin-compat";
 import fs from "node:fs";
 
-// Checks the built bundle (so our dependencies too) against the oldest supported browser, the
-// "browserslist" entry in package.json (Chrome 54): ecmaVersion is the newest syntax it parses,
-// and compat/compat flags browser APIs it lacks. See "Browser support" in AGENTS.md.
+// Checks the built bundle (so our dependencies too) against the oldest supported browsers, the
+// "browserslist" entries in package.json (Chrome 54, iOS 12.2): ecmaVersion is the newest syntax
+// the Chrome entry parses, and compat/compat flags browser APIs any of them lacks. See
+// "Browser support" in AGENTS.md.
 const oldestBrowser = JSON.parse(
     fs.readFileSync(new URL("./package.json", import.meta.url), "utf8"),
-).browserslist[0]; // e.g. "chrome 54"
+).browserslist.find((b) => /^chrome /i.test(b)); // e.g. "chrome 54"
 // The newest ECMAScript version each Chrome milestone parses. Add a row when browserslist moves.
 const ecmaVersionForChrome = { 54: 2016 };
 const ecmaVersion =

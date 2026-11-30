@@ -16,16 +16,25 @@ into `~/.claude/skills`).
 
 # Browser support
 
-bloom-player must run in the oldest browser in `package.json`'s `browserslist`: Chrome 54, because
-Bloom Reader runs it in old Android WebViews (BL-17113). The build rewrites newer *syntax*
-automatically, but adds no polyfills, so browser *APIs* must exist in that version. Before using a
-newer API (e.g. `Array.prototype.at`, `Object.fromEntries`, `structuredClone`, `globalThis`,
-`ResizeObserver`, `AbortController`), check MDN's compatibility table and add a fallback or a
-small polyfill if needed. A book-folder activity script needs ES modules, so Chrome 61+.
-`e2e/bundle-browser-support.spec.ts` and `pnpm test:old-chromium` check this; see Preflight
-checks below.
+bloom-player must run in the oldest browsers in `package.json`'s `browserslist` (BL-17113):
 
-`browserslist` is the one place the version is set. To change it, change these together:
+- **Chrome 54**, because Bloom Reader, and Reading App Builder's Android apps (Android 5+), run it
+  in the phone's Android WebView, which can be old.
+- **iOS 12.2** (`ios_saf 12.2`), because Reading App Builder's iOS apps run on iOS 12.2 or higher
+  (app-builders' "Installing and Building on Mac" guide, https://github.com/sillsdev/appbuilder-docs).
+
+Elsewhere (Bloom Library's visitors, BloomDesktop's WebView2) we support only current browsers. The
+build rewrites newer *syntax* automatically (JS for the Chrome entry, which parses the least; CSS,
+with its `-webkit-` prefixes, for both), but adds no polyfills, so browser *APIs* must exist in
+both. Before using a newer API (e.g. `Array.prototype.at`, `Object.fromEntries`, `structuredClone`,
+`globalThis`, `ResizeObserver`, `AbortController`), check MDN's compatibility table and add a
+fallback or a small polyfill if needed. A book-folder activity script needs ES modules, so Chrome
+61+. `e2e/bundle-browser-support.spec.ts` checks the built bundle's syntax and APIs against both,
+and `pnpm test:old-chromium` runs it in the real Chrome; see Preflight checks below.
+
+`browserslist` is the one place the versions are set. The JS build target, the lint's syntax level
+and the smoke test follow its Chrome entry; the CSS target and the API check follow every entry. To
+change the Chrome version, change these together:
 
 - `browserslist` in `package.json`. `vite.config.ts` builds for it (`minimumBrowserTarget`), and
   the e2e test names and the smoke test read it.
@@ -36,7 +45,9 @@ checks below.
 - Bloom Reader's `ReaderActivity.haveCurrentWebView` (BloomReader repo), which tells users with an
   older WebView to update. It must not accept a WebView older than this.
 
-These mention the version in prose; update their wording too: `README.md`, the comments in
+To change the iOS version, change its `browserslist` entry; the CSS target and the API check follow it.
+
+These mention the versions in prose; update their wording too: `README.md`, the comments in
 `vite.config.ts`, `eslint.config.js` and `tsconfig.json`, and the comment on Bloom Reader's
 `MINIMUM_CHROME_VERSION`.
 
@@ -44,14 +55,14 @@ These mention the version in prose; update their wording too: `README.md`, the c
 
 Checks `preflight` runs in this repo, in addition to its own steps.
 
-## The player still runs in the oldest supported browser
+## The player still runs in the oldest supported Chrome
 
 See Browser support above. The e2e spec named there checks the bundle statically; this check runs
 the player in that real old Chromium.
 
 - **When it applies:** the diff changes anything that goes into the built player: anything under
   `src/`, the `dependencies` in `package.json` (or their versions in `pnpm-lock.yaml`),
-  `vite.config.ts`, or the `browserslist` entry.
+  `vite.config.ts`, or the `browserslist` entries.
 - **What to run:** `pnpm build:standalone`, then `pnpm test:old-chromium`. The first run downloads
   that Chromium (about 50 MB) into `node_modules/.cache`; a run takes about a minute. It has been
   used on Windows; on Linux it needs a display or `xvfb-run` for a Chromium older than 59.
