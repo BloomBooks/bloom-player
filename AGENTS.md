@@ -23,8 +23,13 @@ bloom-player must run in the oldest browsers in `package.json`'s `browserslist` 
 - **iOS 12.2** (`ios_saf 12.2`), because Reading App Builder's iOS apps run on iOS 12.2 or higher
   (app-builders' "Installing and Building on Mac" guide, https://github.com/sillsdev/appbuilder-docs).
 
-Elsewhere (Bloom Library's visitors, BloomDesktop's WebView2) we support only current browsers. The
-build rewrites newer *syntax* automatically (JS for the Chrome entry, which parses the least; CSS,
+Other hosts don't need entries. BloomDesktop requires WebView2 112 or later
+(`kMinimumWebView2Version` in BloomDesktop's `WebView2Browser.cs`), well above Chrome 54, and
+BloomPUB Viewer bundles its own recent Chromium (Electron). Bloom Library's visitors can use any
+browser; nothing here sets a minimum for them, though the bundle's syntax parses in anything as new
+as Chrome 54, Safari/iOS 10.3 or Firefox 52.
+
+The build rewrites newer *syntax* automatically (JS for the Chrome entry, which parses the least; CSS,
 with its `-webkit-` prefixes, for both), but adds no polyfills, so browser *APIs* must exist in
 both. Before using a newer API (e.g. `Array.prototype.at`, `Object.fromEntries`, `structuredClone`,
 `globalThis`, `ResizeObserver`, `AbortController`), check MDN's compatibility table and add a
