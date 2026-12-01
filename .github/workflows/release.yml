@@ -106,10 +106,10 @@ jobs:
               if: steps.semantic_release.outputs.new_release_published == 'true'
               env:
                   VERSION: ${{ steps.semantic_release.outputs.new_release_version }}
-                  CHANNEL: ${{ steps.semantic_release.outputs.new_release_channel }}
+                  # Empty on release, which publishes to the default channel.
+                  TAG: ${{ steps.semantic_release.outputs.new_release_channel || 'latest' }}
               run: |
-                  TAG="${CHANNEL:-latest}"
-                  for i in $(seq 1 60); do
+                  for _ in $(seq 1 60); do
                     SERVED=$(npm view bloom-player "dist-tags.$TAG" --prefer-online 2>/dev/null || true)
                     if [ "$SERVED" = "$VERSION" ]; then
                       echo "npm serves bloom-player@$TAG = $VERSION"
@@ -121,6 +121,8 @@ jobs:
                     sleep 10
                   done
                   echo "npm still did not serve bloom-player@$TAG = $VERSION after 10 minutes"
+                  # Re-running this job will not dispatch them: semantic-release finds nothing new to publish.
+                  echo "Once it does, run the 'Trigger Dependent Builds' workflow by hand."
                   exit 1
 
             - name: Trigger dependent builds if release published
