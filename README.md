@@ -12,6 +12,9 @@ The Bloom project uses _bloom-player_ in the following places:
 - In [BloomPUB Viewer](https://github.com/bloombooks/bloompub-viewer)
 - In Android and iOS apps created with Reading App Builder
 
+The oldest browsers it supports are Chrome 54 (old Android WebViews) and iOS 12.2, the
+`browserslist` entries in `package.json`. See "Browser support" in [AGENTS.md](AGENTS.md).
+
 # Using bloom-player in a website
 
 We serve bloom-player from a CDN at
