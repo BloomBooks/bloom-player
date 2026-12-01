@@ -4,12 +4,32 @@ import path from "path";
 import fs from "fs";
 import dts from "vite-plugin-dts";
 
+// The oldest browsers bloom-player supports are the "browserslist" entries in package.json
+// (Chrome 54, iOS 12.2); see "Browser support" in AGENTS.md before changing them. Without a target,
+// Vite leaves syntax in the bundle that an older WebView cannot parse, and the player hangs on
+// "Loading Bloom Player..." (BL-17113). JS is built for the Chrome entry: iOS 12.2 parses newer JS
+// syntax than Chrome 54 (and esbuild can't target iOS that old for JS anyway). CSS is built for
+// both, so it gets the -webkit- prefixes Safari 12 still needs. Neither adds polyfills, so browser
+// APIs must be that old too; e2e/bundle-browser-support.spec.ts checks both.
+const browserslist: string[] = JSON.parse(
+    fs.readFileSync(path.resolve(__dirname, "package.json"), "utf8"),
+).browserslist;
+// esbuild's names: "chrome 54" -> "chrome54", "ios_saf 12.2" -> "ios12.2"
+const toEsbuild = (b: string) =>
+    b.replace(/^ios_saf /i, "ios").replace(" ", "");
+const minimumBrowserTarget = toEsbuild(
+    browserslist.find((b) => /^chrome /i.test(b))!,
+);
+const minimumCssTarget = browserslist.map(toEsbuild);
+
 export default defineConfig(({ command, mode }) => {
     // If we're building in library mode, configure for the shared library
     if (mode === "lib") {
         return {
             build: {
                 outDir: "lib",
+                target: minimumBrowserTarget,
+                cssTarget: minimumCssTarget,
                 lib: {
                     entry: path.resolve(__dirname, "src/shared/index.ts"),
                     name: "BloomPlayerShared",
@@ -43,6 +63,8 @@ export default defineConfig(({ command, mode }) => {
         },
         build: {
             outDir: "dist",
+            target: minimumBrowserTarget,
+            cssTarget: minimumCssTarget,
             copyPublicDir: false, // Disables the copying of public/ directory during build
             rollupOptions: {
                 input: {
