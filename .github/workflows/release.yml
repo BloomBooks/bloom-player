@@ -98,6 +98,31 @@ jobs:
                   GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
                   NPM_CONFIG_PROVENANCE: true
 
+            # The dependent builds install bloom-player by dist-tag (@alpha or @latest), and npm
+            # can keep serving the previous version under that tag for a minute or two after the
+            # publish returns. Dispatching them before the tag moves makes them build with the old
+            # player, so wait here until npm serves the new version under its tag.
+            - name: Wait until npm serves the new version
+              if: steps.semantic_release.outputs.new_release_published == 'true'
+              env:
+                  VERSION: ${{ steps.semantic_release.outputs.new_release_version }}
+                  CHANNEL: ${{ steps.semantic_release.outputs.new_release_channel }}
+              run: |
+                  TAG="${CHANNEL:-latest}"
+                  for i in $(seq 1 60); do
+                    SERVED=$(npm view bloom-player "dist-tags.$TAG" --prefer-online 2>/dev/null || true)
+                    if [ "$SERVED" = "$VERSION" ]; then
+                      echo "npm serves bloom-player@$TAG = $VERSION"
+                      # Other registry edges can lag the one we just asked a little longer.
+                      sleep 30
+                      exit 0
+                    fi
+                    echo "npm serves bloom-player@$TAG = ${SERVED:-?}, waiting for $VERSION"
+                    sleep 10
+                  done
+                  echo "npm still did not serve bloom-player@$TAG = $VERSION after 10 minutes"
+                  exit 1
+
             - name: Trigger dependent builds if release published
               if: steps.semantic_release.outputs.new_release_published == 'true'
               uses: actions/github-script@v7
