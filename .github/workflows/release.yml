@@ -109,7 +109,8 @@ jobs:
                   # Empty on release, which publishes to the default channel.
                   TAG: ${{ steps.semantic_release.outputs.new_release_channel || 'latest' }}
               run: |
-                  for _ in $(seq 1 60); do
+                  # SECONDS is bash's elapsed time, so slow npm calls count toward the 10 minutes.
+                  while [ "$SECONDS" -lt 600 ]; do
                     SERVED=$(npm view bloom-player "dist-tags.$TAG" --prefer-online 2>/dev/null || true)
                     if [ "$SERVED" = "$VERSION" ]; then
                       echo "npm serves bloom-player@$TAG = $VERSION"
