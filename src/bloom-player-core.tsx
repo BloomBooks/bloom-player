@@ -1135,18 +1135,22 @@ export class BloomPlayerCore extends React.Component<IProps, IPlayerState> {
                 const originalStartingUpSwiper = this.startingUpSwiper; // excess caution perhaps
                 this.startingUpSwiper = false; // transition phase is over
 
-                var startPage = this.state.startPageIndex ?? 0;
-                // console.log(
-                //     "setting index and page to " +
-                //         startPage +
-                //         " in timeout for new book"
-                // );
+                // Start the page that swiper will show. Without a named start page, that
+                // is wherever the reader has turned to; slideChange ignored any turn during
+                // the startup window (BL-17177). With one, every render while
+                // startingUpSwiper is true slides swiper back to it (activeSlideKey), and
+                // the setState above is such a render, though its slide comes later, so
+                // swiper's activeIndex can't be trusted yet.
+                const shownPage =
+                    this.state.startPageIndex ??
+                    this.swiperInstance?.activeIndex ??
+                    0;
                 // These are normally side effects of swiper showing and preparing to show a certain page.
                 // We've suppressed them until now (by means of startingUpSwiper) to let things stabilize
                 // before we start audio, animation, etc., which are side effects of calling them.
                 // Now we want all that to happen.
-                this.setIndex(startPage);
-                this.showingPage(startPage);
+                this.setIndex(shownPage);
+                this.showingPage(shownPage);
                 // swiperInstance can be missing here: it is never created if we are
                 // showing the required-version message instead of the book, and it is
                 // gone if we were unmounted before this timeout fired.
