@@ -10,22 +10,34 @@ export class PlayerPage {
     constructor(public readonly page: Page) {}
 
     // Navigates to the player with the given book url (relative urls resolve
-    // against the e2e server, e.g. "/testBooks/multibook-index/index.htm").
+    // against the e2e server, e.g. "/testBooks/multibook-index/index.htm"),
+    // and waits for the player's startup window to end.
     public async gotoBook(
+        bookUrl: string,
+        params: Record<string, string> = {},
+    ): Promise<void> {
+        await this.openBook(bookUrl, params);
+        await this.waitForPlayerToSettle();
+    }
+
+    // Navigates to the player with the given book url, as gotoBook does, but
+    // returns as soon as it shows a page, while its startup window may still
+    // be running.
+    public async openBook(
         bookUrl: string,
         params: Record<string, string> = {},
     ): Promise<void> {
         const query = new URLSearchParams({ url: bookUrl, ...params });
         await this.page.goto(`/bloomplayer.htm?${query.toString()}`);
         await this.shouldShowAPage();
-        await this.waitForPlayerToSettle();
     }
 
     // After loading a book (initially or by following a cross-book link), the
     // player runs a fixed 500ms "startingUpSwiper" stabilization window
-    // (finishUp in bloom-player-core) during which swiper interaction is
-    // suppressed and the position is forced back to the start page. There is
-    // currently no DOM signal for the end of that window, so we wait it out.
+    // (finishUp in bloom-player-core) during which a page turn starts nothing
+    // on the new page until the window ends, and swiper is held on the start
+    // page when the url names one. There is currently no DOM signal for the
+    // end of that window, so we wait it out.
     // (Candidate improvement during the modernization: expose a ready
     // attribute so this — and manual testers — can know the player is ready.)
     public async waitForPlayerToSettle(): Promise<void> {

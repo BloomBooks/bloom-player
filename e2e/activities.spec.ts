@@ -4,18 +4,22 @@ import { PlayerPage } from "./playerPage";
 // Interactive activity pages, using the checked-in Bloom5.4-activities book.
 // Page index 1 is a simple-dom-choice quiz: clicking an answer gives visual
 // feedback (and plays the right/wrong sound).
+const kActivitiesBook =
+    "/testBooks/Bloom5.4-activities/Bloom5.4-activities.htm";
+
+/** The correct answer's button on the page the player is showing. */
+function correctAnswer(player: PlayerPage) {
+    return player
+        .activePage()
+        .locator('button.player-button[data-activityrole="correct-answer"]');
+}
 
 test("clicking the correct quiz answer marks it correct", async ({ page }) => {
     const player = new PlayerPage(page);
-    await player.gotoBook(
-        "/testBooks/Bloom5.4-activities/Bloom5.4-activities.htm",
-        { "start-page": "1" },
-    );
+    await player.gotoBook(kActivitiesBook, { "start-page": "1" });
     await player.shouldShowAPage();
 
-    const correctButton = player
-        .activePage()
-        .locator('button.player-button[data-activityrole="correct-answer"]');
+    const correctButton = correctAnswer(player);
     await expect(correctButton).toBeVisible();
     await correctButton.click();
     await expect(correctButton).toHaveClass(/chosen-correct/);
@@ -23,10 +27,7 @@ test("clicking the correct quiz answer marks it correct", async ({ page }) => {
 
 test("clicking a wrong quiz answer marks it wrong", async ({ page }) => {
     const player = new PlayerPage(page);
-    await player.gotoBook(
-        "/testBooks/Bloom5.4-activities/Bloom5.4-activities.htm",
-        { "start-page": "1" },
-    );
+    await player.gotoBook(kActivitiesBook, { "start-page": "1" });
     await player.shouldShowAPage();
 
     const wrongButton = player
@@ -35,6 +36,70 @@ test("clicking a wrong quiz answer marks it wrong", async ({ page }) => {
         .first();
     await wrongButton.click();
     await expect(wrongButton).toHaveClass(/chosen-wrong/);
+});
+
+// Whatever page shows when the player's 500ms startup window ends must get its
+// activity started, even when the reader turned the page during the window
+// (BL-17177). Each test holds the player's clock still so that its page turn
+// is certain to land inside the window, then lets the window end.
+
+test("a quiz turned to during the player's startup window answers clicks", async ({
+    page,
+}) => {
+    await page.clock.install();
+    await page.clock.pauseAt(new Date(Date.now() + 60_000));
+    const player = new PlayerPage(page);
+    await player.openBook(kActivitiesBook);
+    await expect(
+        player.activePage(),
+        "test setup: the book should open on its cover",
+    ).toHaveClass(/\bcover\b/);
+
+    await player.nextButton().click();
+    const correctButton = correctAnswer(player);
+    await expect(
+        correctButton,
+        "test setup: Next should turn to the quiz while the clock is held",
+    ).toBeVisible();
+
+    await page.clock.runFor(2000);
+    await expect(
+        correctButton,
+        "The quiz the reader turned to should still be showing once the startup window ends",
+    ).toBeVisible();
+    await correctButton.click();
+    await expect(correctButton).toHaveClass(/chosen-correct/);
+});
+
+// When the url names a start page, the player holds swiper on it during the
+// window, so a turn away from it does not stick, and the start page is the one
+// whose activity starts.
+test("a start-page quiz turned away from during the startup window comes back and answers clicks", async ({
+    page,
+}) => {
+    await page.clock.install();
+    await page.clock.pauseAt(new Date(Date.now() + 60_000));
+    const player = new PlayerPage(page);
+    await player.openBook(kActivitiesBook, { "start-page": "1" });
+    const correctButton = correctAnswer(player);
+    await expect(
+        correctButton,
+        "test setup: the book should open on the quiz",
+    ).toBeVisible();
+
+    await player.prevButton().click();
+    await expect(
+        player.activePage(),
+        "test setup: Previous should turn to the cover while the clock is held",
+    ).toHaveClass(/\bcover\b/);
+
+    await page.clock.runFor(2000);
+    await expect(
+        correctButton,
+        "The named start page, the quiz, should be showing once the startup window ends",
+    ).toBeVisible();
+    await correctButton.click();
+    await expect(correctButton).toHaveClass(/chosen-correct/);
 });
 
 // sample-canvas-activity's snake page names an activity ("snake") that isn't
