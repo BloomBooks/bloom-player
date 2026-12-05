@@ -100,7 +100,7 @@
         "vite-plugin-dts": "5.0.3",
         "vite-plugin-html": "3.2.2",
         "vite-plugin-static-copy": "3.4.0",
-        "vitest": "4.1.6"
+        "vitest": "4.1.11"
     },
     "// The four src/ files are directly exported so BloomDesktop can consume them as shared code.": "",
     "files": [
