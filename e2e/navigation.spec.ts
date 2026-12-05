@@ -55,3 +55,31 @@ test("turns pages by content, from the crab page to the back covers", async ({
     await player.goToPreviousPage();
     await player.shouldSeePageText("This is the crab page the green book");
 });
+
+// The player gives a slide its page only when the slide is within one of the
+// current page. A page turn made in the 500ms startup window does not move the
+// current page along until the window ends, so when a reader turns twice in
+// the window (as Bloom's BloomPUB preview did, BL-17188), the slide they land
+// on must get its page once the window ends.
+test("two Nexts during the startup window land on a page with its content", async ({
+    page,
+}) => {
+    const player = new PlayerPage(page);
+    await player.openBookWithClockHeld(
+        "/testBooks/multibook-target1/index.htm",
+    );
+    await expect(
+        player.activePage(),
+        "test setup: the book should open on its cover",
+    ).toHaveClass(/outsideFrontCover/);
+
+    await player.nextButton().click();
+    await player.nextButton().click();
+
+    await player.endStartupWindow();
+    await expect(
+        player.activePage(),
+        "The title page that the reader turned to should have its page once the startup window ends",
+    ).toHaveClass(/titlePage/);
+    await player.shouldSeePageText("multibook-target1");
+});
