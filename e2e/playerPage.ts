@@ -32,6 +32,24 @@ export class PlayerPage {
         await this.shouldShowAPage();
     }
 
+    // Opens the book as openBook does, with the page's clock held still, so
+    // that the player's startup window (see waitForPlayerToSettle) stays open
+    // until endStartupWindow. A page turn made in between is certain to land
+    // inside the window.
+    public async openBookWithClockHeld(
+        bookUrl: string,
+        params: Record<string, string> = {},
+    ): Promise<void> {
+        await this.page.clock.install();
+        await this.page.clock.pauseAt(new Date(Date.now() + 60_000));
+        await this.openBook(bookUrl, params);
+    }
+
+    // Lets the held clock run past the end of the startup window.
+    public async endStartupWindow(): Promise<void> {
+        await this.page.clock.runFor(2000);
+    }
+
     // After loading a book (initially or by following a cross-book link), the
     // player runs a fixed 500ms "startingUpSwiper" stabilization window
     // (finishUp in bloom-player-core) during which a page turn starts nothing

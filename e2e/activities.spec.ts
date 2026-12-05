@@ -46,10 +46,8 @@ test("clicking a wrong quiz answer marks it wrong", async ({ page }) => {
 test("a quiz turned to during the player's startup window answers clicks", async ({
     page,
 }) => {
-    await page.clock.install();
-    await page.clock.pauseAt(new Date(Date.now() + 60_000));
     const player = new PlayerPage(page);
-    await player.openBook(kActivitiesBook);
+    await player.openBookWithClockHeld(kActivitiesBook);
     await expect(
         player.activePage(),
         "test setup: the book should open on its cover",
@@ -62,7 +60,7 @@ test("a quiz turned to during the player's startup window answers clicks", async
         "test setup: Next should turn to the quiz while the clock is held",
     ).toBeVisible();
 
-    await page.clock.runFor(2000);
+    await player.endStartupWindow();
     await expect(
         correctButton,
         "The quiz the reader turned to should still be showing once the startup window ends",
@@ -77,10 +75,8 @@ test("a quiz turned to during the player's startup window answers clicks", async
 test("a start-page quiz turned away from during the startup window comes back and answers clicks", async ({
     page,
 }) => {
-    await page.clock.install();
-    await page.clock.pauseAt(new Date(Date.now() + 60_000));
     const player = new PlayerPage(page);
-    await player.openBook(kActivitiesBook, { "start-page": "1" });
+    await player.openBookWithClockHeld(kActivitiesBook, { "start-page": "1" });
     const correctButton = correctAnswer(player);
     await expect(
         correctButton,
@@ -93,7 +89,7 @@ test("a start-page quiz turned away from during the startup window comes back an
         "test setup: Previous should turn to the cover while the clock is held",
     ).toHaveClass(/\bcover\b/);
 
-    await page.clock.runFor(2000);
+    await player.endStartupWindow();
     await expect(
         correctButton,
         "The named start page, the quiz, should be showing once the startup window ends",
