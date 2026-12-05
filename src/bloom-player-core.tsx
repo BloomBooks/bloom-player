@@ -1116,10 +1116,24 @@ export class BloomPlayerCore extends React.Component<IProps, IPlayerState> {
                 currentSwiperIndex: this.state.startPageIndex ?? 0,
             });
         } else {
-            this.setState({
-                pages: swiperContent,
-                isLoading: false,
-            });
+            this.setState(
+                {
+                    pages: swiperContent,
+                    isLoading: false,
+                },
+                () => {
+                    // Swiper has rendered the shown page from the new html, so the element in
+                    // this.currentPage is no longer in the document. The re-show below comes
+                    // only 200 ms later, and a Play before then must read the sentences of the
+                    // page as it is now laid out (BL-17227). Narration still holds the page it
+                    // last played, so handlePausePlay starts this one afresh.
+                    if (this.currentPage) {
+                        this.currentPage =
+                            this.getPageAtSwiperIndex(this.currentPageIndex) ??
+                            this.currentPage;
+                    }
+                },
+            );
         }
 
         this.props.pageStylesAreNowInstalled();
