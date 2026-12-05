@@ -12,6 +12,9 @@ import { PlayerPage } from "./playerPage";
 // outside back cover (6).
 const kBook = "/testBooks/multibook-target1/index.htm";
 
+// After the startup window, each turn moves the current page along as it
+// starts, so this test guards the ordinary quick double click; the next test
+// is the one that the code before BL-17177's fix failed.
 test("a second Next during a page turn lands on a page with its content", async ({
     page,
 }) => {
@@ -19,7 +22,8 @@ test("a second Next during a page turn lands on a page with its content", async 
     await player.gotoBook(kBook);
     await expect(player.activePage()).toHaveClass(/outsideFrontCover/);
 
-    // Both clicks go in before the first 300 ms turn can finish.
+    // The second click usually goes in while the first 300 ms turn is still
+    // animating; the page must have its content either way.
     await player.nextButton().click();
     await player.nextButton().click();
 
