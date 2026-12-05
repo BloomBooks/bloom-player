@@ -27,6 +27,7 @@ export class ActivityContext {
         name: string;
         target: Element;
         listener: EventListener;
+        options?: AddEventListenerOptions;
     }>();
 
     constructor(
@@ -146,15 +147,17 @@ export class ActivityContext {
             name,
             target,
             listener,
+            options,
         });
         target.addEventListener(name, listener, options);
     }
 
     // this is called by the activity manager after it stops the activity.
     public stop() {
-        // detach all the listeners
+        // detach all the listeners. A listener added with capture: true is removed
+        // only when removeEventListener is given the same capture.
         this.listeners.forEach((l) =>
-            l.target.removeEventListener(l.name, l.listener),
+            l.target.removeEventListener(l.name, l.listener, l.options),
         );
         // Cancel any in-progress preload downloads
         cleanupActivitySounds(this.pageElement);
