@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, Locator, Page, test } from "@playwright/test";
 import { PlayerPage } from "./playerPage";
 
 // Interactive activity pages, using the checked-in Bloom5.4-activities book.
@@ -37,6 +37,151 @@ test("clicking a wrong quiz answer marks it wrong", async ({ page }) => {
     await wrongButton.click();
     await expect(wrongButton).toHaveClass(/chosen-wrong/);
 });
+
+// Page index 3 is a simple comprehension quiz (SimpleCheckboxQuiz). Each time
+// the player shows a page it starts the page's activity again, so the quiz's
+// listeners from the earlier showing must be gone by then, or one click plays
+// the answer's sound once per showing (BL-17217).
+test("a checkbox quiz shown again plays an answer's sound once per click", async ({
+    page,
+}) => {
+    await page.addInitScript(() => {
+        const w = window as unknown as { playCount: number };
+        w.playCount = 0;
+        const realPlay = HTMLMediaElement.prototype.play;
+        HTMLMediaElement.prototype.play = function () {
+            w.playCount++;
+            return realPlay.call(this);
+        };
+    });
+    const player = new PlayerPage(page);
+    const firstChoice = await openQuizShownThreeTimes(player);
+
+    await page.evaluate(() => {
+        (window as unknown as { playCount: number }).playCount = 0;
+    });
+    await firstChoice.click();
+    // Give any extra plays time to happen before counting.
+    await page.waitForTimeout(500);
+    const playCount = await page.evaluate(
+        () => (window as unknown as { playCount: number }).playCount,
+    );
+    expect(playCount).toBe(1);
+});
+
+// The quiz stops touches that start on an answer from reaching Swiper, so that
+// tapping an answer can't turn the page; a swipe anywhere else must still turn it.
+test.describe("on a touch screen", () => {
+    test.use({ hasTouch: true });
+
+    test("a checkbox quiz shown again turns the page on a swipe, except one that starts on an answer", async ({
+        page,
+    }) => {
+        const player = new PlayerPage(page);
+        const question = player
+            .activePage()
+            .locator(".QuizQuestion-style:visible")
+            .first();
+        // The player hides its page-turn buttons on a touch screen. The middle of
+        // the quiz page is an answer, so the swipe away starts on the question.
+        const firstChoice = await openQuizShownThreeTimes(
+            player,
+            () => swipeFrom(page, question, "left"),
+            () => swipeFrom(page, player.activePage(), "right"),
+        );
+
+        await swipeFrom(page, firstChoice, "left");
+        // Give a page turn time to happen before checking that none did.
+        await page.waitForTimeout(1000);
+        await expect(
+            firstChoice,
+            "A swipe that starts on an answer should leave the quiz showing",
+        ).toBeVisible();
+
+        await swipeFrom(page, question, "left");
+        await expect(
+            firstChoice,
+            "A swipe that starts on the question should turn the page",
+        ).toHaveCount(0);
+
+        const pageAfterQuiz = page.locator(
+            ".swiper-slide-active .bloom-page.titlePage",
+        );
+        await expect(pageAfterQuiz).toHaveCount(1);
+        await player.waitForPlayerToSettle();
+        await swipeFrom(page, player.activePage(), "left");
+        await expect(
+            pageAfterQuiz,
+            "A swipe on the page after the quiz should turn the page",
+        ).toHaveCount(0);
+    });
+});
+
+/**
+ * Opens the activities book on its checkbox quiz, then turns away from the quiz
+ * and back twice, so the player has shown it three times. Returns the quiz's
+ * first answer. By default it turns pages with the player's arrow buttons.
+ */
+async function openQuizShownThreeTimes(
+    player: PlayerPage,
+    turnToNextPage = () => player.goToNextPage(),
+    turnToPreviousPage = () => player.goToPreviousPage(),
+): Promise<Locator> {
+    await player.gotoBook(kActivitiesBook, { "start-page": "3" });
+    const firstChoice = player
+        .activePage()
+        .locator(".checkbox-and-textbox-choice")
+        .first();
+    await expect(
+        firstChoice,
+        "test setup: should open on the quiz",
+    ).toBeVisible();
+    for (let i = 0; i < 2; i++) {
+        await player.waitForPlayerToSettle();
+        await turnToNextPage();
+        await expect(firstChoice).toHaveCount(0);
+        await player.waitForPlayerToSettle();
+        await turnToPreviousPage();
+        await expect(firstChoice).toBeVisible();
+    }
+    await player.waitForPlayerToSettle();
+    return firstChoice;
+}
+
+/**
+ * Flicks one finger 240 pixels to the left or right, starting at the middle of
+ * the element. Playwright's touchscreen can only tap, so this sends the touch
+ * events through the Chrome DevTools Protocol. The flick must take less than
+ * Swiper's longSwipesMs (300ms): Swiper turns the page on a short swipe of any
+ * length, but cancels a longer one that covers less than half the page.
+ */
+async function swipeFrom(
+    page: Page,
+    element: Locator,
+    direction: "left" | "right",
+): Promise<void> {
+    const box = await element.boundingBox();
+    if (!box) throw new Error("swipeFrom: the element is not showing");
+    const stepX = direction === "left" ? -40 : 40;
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Input.dispatchTouchEvent", {
+        type: "touchStart",
+        touchPoints: [{ x, y }],
+    });
+    for (let step = 1; step <= 6; step++) {
+        await cdp.send("Input.dispatchTouchEvent", {
+            type: "touchMove",
+            touchPoints: [{ x: x + step * stepX, y }],
+        });
+    }
+    await cdp.send("Input.dispatchTouchEvent", {
+        type: "touchEnd",
+        touchPoints: [],
+    });
+    await cdp.detach();
+}
 
 // Whatever page shows when the player's 500ms startup window ends must get its
 // activity started, even when the reader turned the page during the window
