@@ -80,3 +80,25 @@ This check isn't in CI, so a change that doesn't go through an agent's preflight
 a bot's dependency bump) skips it. We could consider also running `pnpm test:old-chromium` in
 `.github/workflows/release.yml`, which already builds on Ubuntu; its Linux path (`xvfb-run`) hasn't
 been tried yet.
+
+# Where a person tests a change
+
+This is the list that the `add-human-test-ideas` skill asks for: what bloom-player's automated
+suites cannot reach, and where a person should test the rest.
+
+Bloom Reader, Reading App Builder's apps, BloomPUB Viewer, the BloomPUB preview in Bloom's Publish
+tab, and Bloom Library all run the same bloom-player code. So when a change is in bloom-player's own
+code, testing it in one host tests it in all of them. The Playwright suite in `e2e/` loads the built
+`bloomplayer.htm` in Chromium and can emulate touch. When a person needs to look or listen, use the
+BloomPUB preview or BloomPUB Viewer, which takes a minute instead of a phone and a Bloom Reader
+build.
+
+A phone or tablet running Bloom Reader or a Reading App Builder app is needed when the result
+depends on something that only that host has:
+
+- the host's own code, such as how it opens the book, what it does with the messages bloom-player
+  sends it (`src/externalContext.ts`), the Android back button, or the analytics it reports;
+- an old Android WebView behaving differently from current Chromium in ways that
+  `pnpm test:old-chromium` does not check, such as speed on a slow phone;
+- how real touch hardware feels: swipe sensitivity, long presses, and sound timing through a
+  phone's speaker.
