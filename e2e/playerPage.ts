@@ -129,6 +129,6 @@ export class PlayerPage {
     }
 
     public playPauseButton(): Locator {
-        return this.page.locator('[aria-label="PlayPause"] button');
+        return this.page.getByRole("button", { name: "PlayPause" });
     }
 }
