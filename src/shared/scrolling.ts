@@ -9,6 +9,9 @@ export const kSelectorForPotentialNiceScrollElements =
     ".bloom-translationGroup:not(.bloom-imageDescription) .bloom-editable.bloom-visibility-code-on, " +
     ".scrollable"; // we added .scrollable for branding cases where the boilerplate text also needs to scroll
 
+// A cell of a table that Bloom Desktop's Insert Table makes.
+const kTableCellSelector = ".bloom-cell";
+
 // Add a "nice" scrollbar to the page if the content overflows.
 export function addScrollbarsToPage(
     bloomPage: Element,
@@ -92,6 +95,17 @@ export function addScrollbarsToPage(
                 const { topAdjust, leftAdjust, thumbWidth } =
                     ComputeNiceScrollOffsets(scale, elt as HTMLElement);
 
+                // A box is a bubble when the nearest canvas element or table cell around it is
+                // a canvas element. A table can be a canvas element too, but a cell of one is
+                // sized like any other text box, not to fit its text as a bubble is, so its
+                // text gets a scroll bar on the same terms as any other box's.
+                // (Bloom Desktop's isInCanvasElementOutsideTableCell is the same rule.)
+                const isBubble = !!elt
+                    .closest(
+                        `${kTableCellSelector}, ${kLegacyCanvasElementSelector}`,
+                    )
+                    ?.matches(kLegacyCanvasElementSelector);
+
                 // We don't really want continuous observation, but this is an elegant
                 // way to find out whether each child is entirely contained within its
                 // parent. Unlike computations involving coordinates, we don't have to
@@ -111,9 +125,6 @@ export function addScrollbarsToPage(
                                 // I'm not sure how that can happen, but with iframes around, who knows?
                                 return;
                             }
-                            const isBubble = !!entry.target.closest(
-                                kLegacyCanvasElementSelector,
-                            );
                             // In bloom desktop preview, we set width to 200% and then scale down by 50%.
                             // This can lead to intersection ratios very slightly less than 1, probably due
                             // to pixel rounding of some sort, when in fact the content fits comfortably.
