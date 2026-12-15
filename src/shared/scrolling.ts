@@ -242,6 +242,11 @@ export function addScrollbarsToPage(
                                     cursoropacitymax: 0.1,
                                     cursorborderradius: thumbWidth, // Make the corner more rounded than the 5px default.
                                 });
+                                scrollBlocks.forEach((block) =>
+                                    placeRailAsScaled(
+                                        ($(block).getNiceScroll() as any)[0],
+                                    ),
+                                );
                                 setupSpecialMouseTrackingForNiceScroll(
                                     bloomPage,
                                     pointerEventHandler,
@@ -296,11 +301,10 @@ function getNiceScrollParent(elt: HTMLElement): HTMLElement | null {
     return null;
 }
 
-// nicescroll doesn't properly scale the padding at the top and left of the
-// scrollable area of the languageGroup divs when the page is scaled.  This
-// method computes offset values to correct for this.  See BL-13796.
-// nicescroll also doesn't scale at all when nicescroll cannot find a scrollable
-// area containing the element under the scaling div.  See BL-14112.
+// nicescroll doesn't scale at all when nicescroll cannot find a scrollable area containing the
+// element under the scaling div, and puts its scrollbar directly under the body. This method
+// computes offset values to correct for that.  See BL-14112. When nicescroll does find such an
+// area, placeRailAsScaled corrects the position instead, and this returns no offsets.
 function ComputeNiceScrollOffsets(
     scale: number,
     elt: HTMLElement,
@@ -317,18 +321,7 @@ function ComputeNiceScrollOffsets(
             // We don't know how to deal with this case, so we'll just return the default values.
             return { topAdjust, leftAdjust, thumbWidth };
         }
-        const whereToPutTheScrollbars = getNiceScrollParent(elt);
-        if (whereToPutTheScrollbars) {
-            // The nicescroll elements are added somewhere in the DOM that is presumably inside
-            // the element that sets the scaling.
-            const compStyles = window.getComputedStyle(translationGroupDiv);
-            const topPadding =
-                compStyles.getPropertyValue("padding-top") || "0";
-            const leftPadding =
-                compStyles.getPropertyValue("padding-left") || "0";
-            topAdjust = parseFloat(topPadding) * (scale - 1);
-            leftAdjust = parseFloat(leftPadding) * (scale - 1);
-        } else {
+        if (!getNiceScrollParent(elt)) {
             // The nicescroll elements are added directly under the body element, which is presumably
             // outside the element that sets the scaling.  We need to adjust for the scaling of the
             // scrollbar position and size ourselves. See BL-14112.
@@ -350,6 +343,29 @@ function ComputeNiceScrollOffsets(
         }
     }
     return { topAdjust, leftAdjust, thumbWidth };
+}
+
+// When nicescroll finds an element around the box to put its scrollbar ("rail") in, its viewport,
+// it places the rail at the box's distance from the viewport as measured on screen. When the page
+// is scaled, as Bloom Desktop's zoom and bloom-player's fit to the window scale it, that distance
+// is already scaled, and the scaling then scales the rail's position again, so the rail lands too
+// far from the viewport's corner: by a translation group's padding for most boxes, by much more
+// for a box in a table cell (BL-17458). nicescroll measures the distance each time it places the
+// rail, so this makes each measurement come out in the viewport's own, unscaled pixels.
+function placeRailAsScaled(nice: any) {
+    if (!nice || !nice.viewport || nice.isfixed || nice.bloomPlacesRailAsScaled)
+        return;
+    nice.bloomPlacesRailAsScaled = true;
+    const viewport: HTMLElement = nice.viewport[0];
+    const screenOffset = nice.getOffset;
+    nice.getOffset = () => {
+        const offset = screenOffset();
+        const scale =
+            viewport.getBoundingClientRect().width / viewport.offsetWidth || 1;
+        return { top: offset.top / scale, left: offset.left / scale };
+    };
+    // Not resize(), which places nothing when the box has not moved since it last looked.
+    nice.updateScrollBar(nice.view);
 }
 
 export function setupSpecialMouseTrackingForNiceScroll(
