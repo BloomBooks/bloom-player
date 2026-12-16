@@ -244,7 +244,12 @@ export function addScrollbarsToPage(
                                 });
                                 scrollBlocks.forEach((block) =>
                                     placeRailAsScaled(
-                                        ($(block).getNiceScroll() as any)[0],
+                                        // The type definition is not correct for getNiceScroll; it returns an array.
+                                        (
+                                            $(
+                                                block,
+                                            ).getNiceScroll() as unknown as INiceScrollInstance[]
+                                        )[0],
                                     ),
                                 );
                                 setupSpecialMouseTrackingForNiceScroll(
@@ -352,20 +357,43 @@ function ComputeNiceScrollOffsets(
 // far from the viewport's corner: by a translation group's padding for most boxes, by much more
 // for a box in a table cell (BL-17458). nicescroll measures the distance each time it places the
 // rail, so this makes each measurement come out in the viewport's own, unscaled pixels.
-function placeRailAsScaled(nice: any) {
-    if (!nice || !nice.viewport || nice.isfixed || nice.bloomPlacesRailAsScaled)
+function placeRailAsScaled(scroller: INiceScrollInstance | undefined) {
+    if (
+        !scroller ||
+        !scroller.viewport ||
+        scroller.isfixed ||
+        scroller.bloomPlacesRailAsScaled
+    )
         return;
-    nice.bloomPlacesRailAsScaled = true;
-    const viewport: HTMLElement = nice.viewport[0];
-    const screenOffset = nice.getOffset;
-    nice.getOffset = () => {
+    scroller.bloomPlacesRailAsScaled = true;
+    const viewport = scroller.viewport[0];
+    const screenOffset = scroller.getOffset;
+    scroller.getOffset = () => {
         const offset = screenOffset();
         const scale =
             viewport.getBoundingClientRect().width / viewport.offsetWidth || 1;
         return { top: offset.top / scale, left: offset.left / scale };
     };
     // Not resize(), which places nothing when the box has not moved since it last looked.
-    nice.updateScrollBar(nice.view);
+    scroller.updateScrollBar(scroller.view);
+}
+
+// The parts of the object that nicescroll makes for each scrolling box (what
+// $(box).getNiceScroll()[0] returns) that placeRailAsScaled uses. nicescroll has no type
+// definition for this object.
+interface INiceScrollInstance {
+    // The element that holds the rail; false when nicescroll puts the rail under the body.
+    viewport: JQuery<HTMLElement> | false | undefined;
+    // True when the box itself has position: fixed; nicescroll then has no viewport.
+    isfixed: boolean;
+    // The box's visible size, which updateScrollBar uses to size the rail.
+    view: { w: number; h: number };
+    // The box's offset from the viewport, which updateScrollBar uses to place the rail.
+    getOffset: () => { top: number; left: number };
+    // Places and sizes the rail.
+    updateScrollBar: (view: { w: number; h: number }) => void;
+    // Set by placeRailAsScaled so that it wraps getOffset only once.
+    bloomPlacesRailAsScaled?: boolean;
 }
 
 export function setupSpecialMouseTrackingForNiceScroll(
