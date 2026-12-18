@@ -44,6 +44,78 @@ function trimStart(s) {
   return s.replace(/^\s+/, '');
 }
 
+// In bloom-player the book's own <html> and <body> are not in the document: the element that
+// holds the scoped <style> stands in for <html>, and its child div.bloomPlayer-page, which gets
+// the book body's classes and attributes, stands in for <body>. So a selector that starts with
+// html or body names those instead of looking for an html or body inside the scoped element,
+// which would match nothing and drop rules such as Bloom 5's `body { font-size: 10pt }`.
+// Each rewrite keeps the specificity that the book's rule has in the book, plus the prefix's,
+// so the book's rules still win over each other as they do in Bloom: html stays worth a type
+// through `:not(_)` (`_` names no element), and body is named as the scoped element's child div
+// (div.bloomPlayer-page is its only child div) rather than by its class.
+const htmlStandIn = ':not(_)';
+const bodyStandIn = 'div';
+const typeRe = /^(html|body)(?![\w-])/i;
+
+/**
+ * Splits off the selector's first compound selector (up to a combinator outside brackets
+ * and parentheses).
+ *
+ * @param {string} selector
+ * @return {{compound: string, rest: string}}
+ */
+function splitFirstCompound(selector) {
+  let depth = 0;
+  for (let i = 0; i < selector.length; ++i) {
+    const char = selector[i];
+    if (char === '(' || char === '[') {
+      ++depth;
+    } else if (char === ')' || char === ']') {
+      --depth;
+    } else if (!depth && (char === ' ' || char === '>' || char === '~' || char === '+')) {
+      return {compound: selector.substring(0, i), rest: selector.substr(i).replace(/^[\s>]+/, '')};
+    }
+  }
+  return {compound: selector, rest: ''};
+}
+
+/**
+ * @param {string} compound
+ * @return {string} 'html' or 'body' if the compound starts with that type, otherwise ''
+ */
+function typeOf(compound) {
+  const match = typeRe.exec(compound);
+  return match ? match[1].toLowerCase() : '';
+}
+
+/**
+ * Scopes one selector (no commas) under the prefix.
+ *
+ * @param {string} selector
+ * @param {string} prefix
+ * @return {string}
+ */
+function scopeUnder(selector, prefix) {
+  selector = trimStart(selector);
+  if (!typeRe.test(selector)) {
+    return `${prefix} ${selector}`;
+  }
+  let scoped = prefix;
+  let first = splitFirstCompound(selector);
+  // `html ~ x` or `html + x` would name the scoped element's siblings, outside the scope; these
+  // stay under the prefix, where they match nothing, as html's siblings do in a book.
+  if (typeOf(first.compound) === 'html' && !/^[~+]/.test(first.rest)) {
+    scoped = prefix + htmlStandIn + first.compound.replace(typeRe, '');
+    selector = first.rest;
+    first = splitFirstCompound(selector);
+  }
+  if (typeOf(first.compound) === 'body') {
+    scoped = `${scoped} > ${bodyStandIn}${first.compound.replace(typeRe, '')}`;
+    selector = first.rest;
+  }
+  return selector ? `${scoped} ${selector}` : scoped;
+}
+
 /**
  * Consumes a single selector from candidate selector text, which may contain many.
  *
@@ -57,7 +129,7 @@ export function consumeSelector(raw, prefix) {
   if (i === -1) {
     // found literally nothing interesting, success
     return {
-      selector: `${prefix} ${raw}`,
+      selector: scopeUnder(raw, prefix),
       rest: '',
     };
   } else if (raw[i] === ',') {
@@ -65,7 +137,7 @@ export function consumeSelector(raw, prefix) {
     // Extract from startPos to exclude leading whitespace
     const selectorPart = startPos >= 0 && startPos < i ? raw.substring(startPos, i) : raw.substr(0, i);
     return {
-      selector: `${prefix} ${selectorPart}`,
+      selector: scopeUnder(selectorPart, prefix),
       rest: trimStart(raw.substr(i + 1)),
     }
   }
@@ -131,7 +203,7 @@ outer:
     }
   }
 
-  const selector = (scope ? '' : `${prefix} `) + raw.substring(startPos, i);
+  const selector = scope ? raw.substring(startPos, i) : scopeUnder(raw.substring(startPos, i), prefix);
   return {selector, rest: trimStart(raw.substr(i + 1))};
 }
 

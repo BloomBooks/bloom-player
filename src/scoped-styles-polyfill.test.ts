@@ -129,3 +129,45 @@ describe('Scoped styles polyfill fixes', () => {
     expect(parts[1]).toBe(`${prefix} [data-other="test"]`);
   });
 });
+
+// The book's <html> and <body> are not in bloom-player's document: the scoped element stands in
+// for <html>, and its child div.bloomPlayer-page, which gets the body's classes, for <body>.
+// html and body each stay worth one type selector, as they are in the book.
+describe('Scoped styles polyfill, rules on the book\'s html and body', () => {
+  const prefix = '[__scoped_1]';
+  const html = `${prefix}:not(_)`;
+  const body = `${prefix} > div`;
+
+  it.each([
+    ['body', body],
+    ['BODY', body],
+    ['html', html],
+    ['body, div.bloomPlayer-page', `${body}, ${prefix} div.bloomPlayer-page`],
+    ['body.foo', `${body}.foo`],
+    ['body.foo .bloom-page', `${body}.foo .bloom-page`],
+    ['body[data-bookshelfurlkey="x"] .bloom-page', `${body}[data-bookshelfurlkey="x"] .bloom-page`],
+    ['body:not(.a .b) p', `${body}:not(.a .b) p`],
+    ['body > .bloom-page', `${body} .bloom-page`],
+    ['body::after', `${body}::after`],
+    ['body ~ .x', `${body} ~ .x`],
+    ['html body .x', `${html} > div .x`],
+    ['html > body', `${html} > div`],
+    ['html[dir="rtl"] .x', `${html}[dir="rtl"] .x`],
+    ['html, body, thead', `${html}, ${body}, ${prefix} thead`],
+  ])('rewrites %s', (input, expected) => {
+    expect(updateSelectorText(input, prefix)).toBe(expected);
+  });
+
+  it.each([
+    ['button', `${prefix} button`],
+    ['*', `${prefix} *`],
+    ['.bodywork', `${prefix} .bodywork`],
+    ['bodyx', `${prefix} bodyx`],
+    ['div body', `${prefix} div body`],
+    ['.x body', `${prefix} .x body`],
+    ['html ~ .x', `${prefix} html ~ .x`],
+    ['html+.x', `${prefix} html+.x`],
+  ])('keeps %s inside the scoped element', (input, expected) => {
+    expect(updateSelectorText(input, prefix)).toBe(expected);
+  });
+});
