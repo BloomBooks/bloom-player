@@ -7,6 +7,7 @@ import axios from "axios";
 import Swiper, { SwiperInstance } from "react-id-swiper";
 // This loads some JS right here that is a polyfill for the (otherwise discontinued) scoped-styles html feature.
 // We use a patched version that fixes a bug with comma-separated selectors containing attribute selectors.
+// The bundler drops this import unless "sideEffects" in package.json lists the file.
 import "./scoped-styles-polyfill.js";
 import "swiper/dist/css/swiper.min.css";
 import "./bloom-player-ui.less";
