@@ -38,6 +38,12 @@ const attrRe = /^\[(?:[^"'\[\]]*(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'))*[^"'\[\
 const walkSelectorRe = /([([,]|:scope\b)/;  // "interesting" setups
 const scopeRe = /^:scope\b/;
 
+// String.prototype.trimStart is missing from Chrome 54, the oldest browser bloom-player
+// supports (see "Browser support" in AGENTS.md).
+function trimStart(s) {
+  return s.replace(/^\s+/, '');
+}
+
 /**
  * Consumes a single selector from candidate selector text, which may contain many.
  *
@@ -60,7 +66,7 @@ export function consumeSelector(raw, prefix) {
     const selectorPart = startPos >= 0 && startPos < i ? raw.substring(startPos, i) : raw.substr(0, i);
     return {
       selector: `${prefix} ${selectorPart}`,
-      rest: raw.substr(i + 1).trimStart(),
+      rest: trimStart(raw.substr(i + 1)),
     }
   }
 
@@ -126,7 +132,7 @@ outer:
   }
 
   const selector = (scope ? '' : `${prefix} `) + raw.substring(startPos, i);
-  return {selector, rest: raw.substr(i + 1).trimStart()};
+  return {selector, rest: trimStart(raw.substr(i + 1))};
 }
 
 /**
