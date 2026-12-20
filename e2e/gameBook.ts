@@ -1,0 +1,59 @@
+import { expect, Page } from "@playwright/test";
+import { PlayerPage } from "./playerPage";
+
+// The "drag and drop games" test book, served with game page settings (data-game-settings,
+// src/shared/gamePageSettings.ts) added to one of its pages.
+//
+// Page index 3 is a Drag Images to Targets page whose pieces start away from their targets, so a
+// Check without moving anything is a wrong answer.
+
+export const kGameBook = "/testBooks/drag and drop games/index.htm";
+export const kDragImagesPageIndex = "3";
+export const kDragImagesPageId = "4bdb4c95-1e32-4e3c-9f19-97c63cda766f";
+// The Drag Letters to Targets page, index 1.
+export const kDragLettersPageId = "40432e4e-5431-4bb8-a420-d42156340b0d";
+
+// Opens the book at the Drag Images to Targets page, with these settings on that page, or with
+// none when settings is undefined.
+export async function openDragImagesPageWithSettings(
+    page: Page,
+    settings: object | undefined,
+): Promise<PlayerPage> {
+    if (settings) {
+        await page.route(
+            (url) =>
+                decodeURIComponent(url.pathname).endsWith(
+                    "/drag and drop games/index.htm",
+                ),
+            async (route) => {
+                const response = await route.fetch();
+                const html = await response.text();
+                const pageIdAttribute = `id="${kDragImagesPageId}"`;
+                expect(html).toContain(pageIdAttribute);
+                await route.fulfill({
+                    response,
+                    body: html.replace(
+                        pageIdAttribute,
+                        `${pageIdAttribute} data-game-settings='${JSON.stringify(settings)}'`,
+                    ),
+                });
+            },
+        );
+    }
+    const player = new PlayerPage(page);
+    await player.gotoBook(kGameBook, { "start-page": kDragImagesPageIndex });
+    await expect(player.activePage()).toHaveAttribute("id", kDragImagesPageId);
+    return player;
+}
+
+// The game buttons of the page that the player shows.
+export function buttonsOfShownPage(page: Page) {
+    const shownPage = page.locator(".swiper-slide-active .bloom-page");
+    return {
+        check: shownPage.locator(".check-button"),
+        tryAgain: shownPage.locator(".try-again-button"),
+        showAnswer: shownPage.locator(".show-correct-button"),
+        next: shownPage.locator(".game-next-button"),
+        playAgain: shownPage.locator(".game-play-again-button"),
+    };
+}

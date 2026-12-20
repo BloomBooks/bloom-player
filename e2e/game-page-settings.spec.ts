@@ -1,5 +1,9 @@
-import { expect, Page, test } from "@playwright/test";
-import { PlayerPage } from "./playerPage";
+import { expect, test } from "@playwright/test";
+import {
+    buttonsOfShownPage,
+    kDragLettersPageId,
+    openDragImagesPageWithSettings,
+} from "./gameBook";
 
 // A game page's settings (data-game-settings, src/shared/gamePageSettings.ts) change which buttons
 // its Wrong screen and its finished page show. The unit tests check the classes and buttons that the
@@ -7,59 +11,8 @@ import { PlayerPage } from "./playerPage";
 // buttons over the book's own Games.css, which shows Try Again and Show Answer on every Wrong
 // screen, and that Next turns the page.
 //
-// The fixture is the "drag and drop games" book. Page index 3 is a Drag Images to Targets page whose
-// pieces start away from their targets, so a Check without moving anything is a wrong answer. Each
-// test serves the book with settings added to that page.
-
-const kBook = "/testBooks/drag and drop games/index.htm";
-const kDragImagesPageIndex = "3";
-const kDragImagesPageId = "4bdb4c95-1e32-4e3c-9f19-97c63cda766f";
-// The Drag Letters to Targets page, index 1, which a setting names as where Next goes.
-const kDragLettersPageId = "40432e4e-5431-4bb8-a420-d42156340b0d";
-
-async function openDragImagesPageWithSettings(
-    page: Page,
-    settings: object | undefined,
-): Promise<PlayerPage> {
-    if (settings) {
-        await page.route(
-            (url) =>
-                decodeURIComponent(url.pathname).endsWith(
-                    "/drag and drop games/index.htm",
-                ),
-            async (route) => {
-                const response = await route.fetch();
-                const html = await response.text();
-                const pageIdAttribute = `id="${kDragImagesPageId}"`;
-                expect(html).toContain(pageIdAttribute);
-                await route.fulfill({
-                    response,
-                    body: html.replace(
-                        pageIdAttribute,
-                        `${pageIdAttribute} data-game-settings='${JSON.stringify(settings)}'`,
-                    ),
-                });
-            },
-        );
-    }
-    const player = new PlayerPage(page);
-    await player.gotoBook(kBook, { "start-page": kDragImagesPageIndex });
-    await expect(
-        page.locator(".swiper-slide-active .bloom-page"),
-    ).toHaveAttribute("id", kDragImagesPageId);
-    return player;
-}
-
-function buttonsOfShownPage(page: Page) {
-    const shownPage = page.locator(".swiper-slide-active .bloom-page");
-    return {
-        check: shownPage.locator(".check-button"),
-        tryAgain: shownPage.locator(".try-again-button"),
-        showAnswer: shownPage.locator(".show-correct-button"),
-        next: shownPage.locator(".game-next-button"),
-        playAgain: shownPage.locator(".game-play-again-button"),
-    };
-}
+// Each test serves the "drag and drop games" book with settings added to its Drag Images to
+// Targets page (gameBook.ts).
 
 test("a game page with no settings shows Try Again and Show Answer on a wrong answer, as before", async ({
     page,

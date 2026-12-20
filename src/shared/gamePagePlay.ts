@@ -7,6 +7,12 @@
 // A page's task is finished when the answer is right, when Show Answer has been pressed, or when
 // its tries have run out. A finished page that names any setting shows Next and Play again; one
 // that names none shows neither, as game pages did before these settings existed.
+//
+// Pages whose settings name the same addScoreTo add to one score while the book is open, and Play
+// again on any of them starts all of them again. A page whose settings ask for
+// keepPlayerOnPageUntilFinished keeps the player until it is finished: the host asks
+// isPlayerKeptOnPage, and hears of each change through the function that it gives
+// setReportGamePageChange.
 
 import {
     GamePageSettings,
@@ -47,6 +53,14 @@ export function setGoToPage(goTo: (pageId: string | undefined) => void) {
     goToPage = goTo;
 }
 
+// The host sets a function that hears whenever a page starts or stops being played, is finished,
+// or is played again, so that it can ask isPlayerKeptOnPage again. Until it does, nobody hears.
+let reportGamePageChange: (page: HTMLElement) => void = () => {};
+
+export function setReportGamePageChange(report: (page: HTMLElement) => void) {
+    reportGamePageChange = report;
+}
+
 type PlayingPageState = {
     settings: GamePageSettings;
     triesUsed: number;
@@ -56,6 +70,53 @@ type PlayingPageState = {
 };
 
 const playingPages = new WeakMap<HTMLElement, PlayingPageState>();
+
+// The pages being played now that add to each score, by the score's name, so that Play again on one
+// of them can start the others again too.
+const playingPagesOfScore = new Map<string, Set<HTMLElement>>();
+
+// Each score's finished tasks while the book is open, by the score's name: for each page that
+// finished its task since the score last started, whether its answer was right. A page is known by
+// its id, so that the player can leave it and come back; a page with no id by the element itself.
+// A page counts once: finishing it again (after the player came back to it) does not change the
+// score until Play again starts the score afresh.
+const finishedTasksOfScore = new Map<
+    string,
+    Map<string | HTMLElement, boolean>
+>();
+
+export type GameScoreTotals = { tasksPlayed: number; tasksRight: number };
+
+// The totals of the score that pages name with addScoreTo: how many of its pages have finished
+// their task since the score last started, and how many of those finished with a right answer
+// (whatever tries it took). Nothing shows the score yet.
+export function getTotalsOfScore(scoreName: string): GameScoreTotals {
+    const finishedTasks = finishedTasksOfScore.get(scoreName);
+    if (!finishedTasks) return { tasksPlayed: 0, tasksRight: 0 };
+    let tasksRight = 0;
+    finishedTasks.forEach((wasRight) => {
+        if (wasRight) tasksRight++;
+    });
+    return { tasksPlayed: finishedTasks.size, tasksRight };
+}
+
+// Forgets every score, and which pages of each are being played, as the host does when another
+// book opens or the player goes away: a score lasts while its book is open.
+export function forgetGameScores() {
+    finishedTasksOfScore.clear();
+    playingPagesOfScore.clear();
+}
+
+// Whether the host should keep the player on this page now: the page's settings ask for that, and
+// its task is not finished yet. False for a page that is not being played.
+export function isPlayerKeptOnPage(page: HTMLElement): boolean {
+    const state = playingPages.get(page);
+    return (
+        !!state &&
+        state.settings.keepPlayerOnPageUntilFinished &&
+        !state.isFinished
+    );
+}
 
 // Starts the count of tries and the finished state of a page that is about to be played.
 // putPageBackAsAtStart is what Play again calls to put the page back as it was at the start.
@@ -76,24 +137,45 @@ export function startPlayingGamePage(
         settings = { ...kDefaultGamePageSettings };
     }
     removeWhatPlayAdded(page);
+    forgetPlayingPageOfScore(page);
     playingPages.set(page, {
         settings,
         triesUsed: 0,
         isFinished: false,
         putPageBackAsAtStart,
     });
+    if (settings.addScoreTo !== undefined) {
+        let pages = playingPagesOfScore.get(settings.addScoreTo);
+        if (!pages) {
+            pages = new Set<HTMLElement>();
+            playingPagesOfScore.set(settings.addScoreTo, pages);
+        }
+        pages.add(page);
+    }
     setWrapperClass(
         page,
         kGamePageHidesShowAnswerClass,
         !settings.offerShowAnswer,
     );
+    reportGamePageChange(page);
 }
 
 // Ends play of the page: takes off the buttons and classes that play added. Works on any page it is
 // given, a detached copy of a playing page too, since Bloom saves from such a copy.
 export function stopPlayingGamePage(page: HTMLElement) {
     removeWhatPlayAdded(page);
+    const wasPlaying = playingPages.has(page);
+    forgetPlayingPageOfScore(page);
     playingPages.delete(page);
+    if (wasPlaying) reportGamePageChange(page);
+}
+
+function forgetPlayingPageOfScore(page: HTMLElement) {
+    const scoreName = playingPages.get(page)?.settings.addScoreTo;
+    if (scoreName === undefined) return;
+    const pages = playingPagesOfScore.get(scoreName);
+    pages?.delete(page);
+    if (pages && pages.size === 0) playingPagesOfScore.delete(scoreName);
 }
 
 // The settings of a page being played, or the defaults for a page that is not.
@@ -103,7 +185,7 @@ export function getSettingsOfPlayingPage(page: HTMLElement): GamePageSettings {
 
 // The player's answer was right: the page's task is finished.
 export function recordRightAnswer(page: HTMLElement) {
-    finishGamePage(page);
+    finishGamePage(page, true);
 }
 
 // The player's answer was wrong: one more try is used. When that was the last one the page allows,
@@ -114,19 +196,21 @@ export function recordWrongAnswer(page: HTMLElement) {
     state.triesUsed++;
     const limit = state.settings.allowTriesPerTask;
     if (limit !== undefined && state.triesUsed >= limit) {
-        finishGamePage(page);
+        finishGamePage(page, false);
     }
 }
 
 // The player pressed Show Answer: the page's task is finished.
 export function recordShowAnswer(page: HTMLElement) {
-    finishGamePage(page);
+    finishGamePage(page, false);
 }
 
-function finishGamePage(page: HTMLElement) {
+function finishGamePage(page: HTMLElement, wasRight: boolean) {
     const state = playingPages.get(page);
     if (!state || state.isFinished) return;
     state.isFinished = true;
+    addToScore(page, state.settings, wasRight);
+    reportGamePageChange(page);
     if (!state.settings.pageSetsAnySetting) return;
     setWrapperClass(page, kGamePageFinishedClass, true);
     // The finished page hides Check, Try Again and Show Answer. Next and Play again go in one row
@@ -156,14 +240,49 @@ function finishGamePage(page: HTMLElement) {
     }
 }
 
-// Starts the page again from the start, with no tries used.
+function addToScore(
+    page: HTMLElement,
+    settings: GamePageSettings,
+    wasRight: boolean,
+) {
+    if (settings.addScoreTo === undefined) return;
+    let finishedTasks = finishedTasksOfScore.get(settings.addScoreTo);
+    if (!finishedTasks) {
+        finishedTasks = new Map<string | HTMLElement, boolean>();
+        finishedTasksOfScore.set(settings.addScoreTo, finishedTasks);
+    }
+    const key = page.getAttribute("id") || page;
+    if (!finishedTasks.has(key)) finishedTasks.set(key, wasRight);
+}
+
+// Starts the page again from the start, with no tries used. When the page adds to a score, the
+// score starts afresh, and so does every other page of that score that is being played; a page of
+// the score that is not being played now starts afresh anyway when the player comes back to it.
+// The player stays on the page where they pressed Play again.
 function playAgain(page: HTMLElement) {
+    const state = playingPages.get(page);
+    if (!state) return;
+    const scoreName = state.settings.addScoreTo;
+    if (scoreName === undefined) {
+        startPageAgain(page);
+        return;
+    }
+    finishedTasksOfScore.delete(scoreName);
+    // Copy the set first: a page's putPageBackAsAtStart could start the page playing again
+    // (startPlayingGamePage), which takes it out of the set and puts it back.
+    Array.from(playingPagesOfScore.get(scoreName) ?? []).forEach(
+        startPageAgain,
+    );
+}
+
+function startPageAgain(page: HTMLElement) {
     const state = playingPages.get(page);
     if (!state) return;
     removeWhatFinishingAdded(page);
     state.triesUsed = 0;
     state.isFinished = false;
     state.putPageBackAsAtStart();
+    reportGamePageChange(page);
 }
 
 function makeButton(

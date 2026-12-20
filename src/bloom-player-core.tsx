@@ -85,6 +85,11 @@ import {
     addScrollbarsToPage,
     kSelectorForPotentialNiceScrollElements,
 } from "./shared/scrolling";
+import {
+    forgetGameScores,
+    isPlayerKeptOnPage,
+    setReportGamePageChange,
+} from "./shared/gamePagePlay";
 import { assembleStyleSheets } from "./stylesheets";
 import {
     computeBookUrlParts,
@@ -260,6 +265,9 @@ export interface IPlayerState {
     startPageId?: string;
     startPageIndex?: number; // when given a startPageId, we convert it to an index once the new book is loaded.
     requiredVersion?: string; // if defined, a later version of BP that is required to read the current book.
+    // True while the shown page keeps the player on it (shownPageKeepsPlayer), so that the
+    // page-turn buttons show as disabled.
+    playerIsKeptOnPage?: boolean;
 }
 
 interface IPlayerPageOptions {
@@ -446,6 +454,8 @@ export class BloomPlayerCore extends React.Component<IProps, IPlayerState> {
             capture: true,
         });
 
+        setReportGamePageChange(this.keepPlayerOnPageWhileItAsks);
+
         // March 2020 - Andrew/JohnH got confused about this line because 1) we don't actually *know* the
         // previous props & state, so it's a bit bogus (but it does work), and 2) when we remove it
         // everything still works (but there could well be some state that we didn't test). So we're leaving
@@ -458,6 +468,12 @@ export class BloomPlayerCore extends React.Component<IProps, IPlayerState> {
     }
     // called by bloom-player-controls
     public HandleBackButtonClickedIfHavePlayerHistory(): boolean {
+        if (this.shownPageKeepsPlayer()) {
+            // Back goes nowhere and keeps its place in the history while the page keeps the
+            // player. With no history, the host does what it does with Back (such as closing the
+            // book), as on any page.
+            return canGoBack();
+        }
         // When a linked book fails to load, bookInfo.bookInstanceId may still be the previous book.
         // If our current URL is a /book/{id}/index.htm-style URL, prefer that for navigation history.
         const currentBookIdForHistory =
@@ -471,6 +487,7 @@ export class BloomPlayerCore extends React.Component<IProps, IPlayerState> {
     }
 
     private navigate(bookUrl: string | undefined, pageId: string | undefined) {
+        if (this.shownPageKeepsPlayer()) return;
         if (bookUrl) {
             // The URL we get as argument is a partly-relative url, typically /book/bookId, possibly followed
             // by #pageId. If we leave it that way, the browser will automatically prepend the root of
@@ -497,7 +514,7 @@ export class BloomPlayerCore extends React.Component<IProps, IPlayerState> {
             });
         } else if (pageId !== undefined) {
             const pageIndex = this.state.pageIdToIndexMap[pageId];
-            this.swiperInstance.slideTo(pageIndex);
+            this.slideToIndex(pageIndex);
         }
     }
 
@@ -937,6 +954,8 @@ export class BloomPlayerCore extends React.Component<IProps, IPlayerState> {
             this.bookInfo.totalNumberedPages = 0;
             this.bookInfo.questionCount = 0;
             this.activityManager.collectActivityContextForBook(pages);
+            // A score that game pages add to lasts while their book is open.
+            forgetGameScores();
             this.bookInteraction.clearPagesShown();
             this.music.processAllMusicForBook(pages);
         }
@@ -1066,7 +1085,7 @@ export class BloomPlayerCore extends React.Component<IProps, IPlayerState> {
                     languages,
                     this.hasImageDescriptions,
                     (pageNumber: number) => {
-                        this.swiperInstance?.slideTo(pageNumber);
+                        this.slideToIndex(pageNumber);
                     },
                 );
             }
@@ -1381,6 +1400,8 @@ export class BloomPlayerCore extends React.Component<IProps, IPlayerState> {
 
     public componentWillUnmount() {
         this.pauseAllMultimedia();
+        setReportGamePageChange(() => {});
+        forgetGameScores();
         window.removeEventListener("focus", this.handleWindowFocusEvent);
         window.removeEventListener("blur", this.handleWindowBlurEvent);
         document.removeEventListener(
@@ -1477,11 +1498,16 @@ export class BloomPlayerCore extends React.Component<IProps, IPlayerState> {
     }
 
     private goToFirstPage() {
-        this.swiperInstance.slideTo(0);
+        this.slideToIndex(0);
     }
 
     private goToLastPage() {
-        this.swiperInstance.slideTo(99999);
+        this.slideToIndex(99999);
+    }
+
+    private slideToIndex(index: number) {
+        if (this.shownPageKeepsPlayer()) return;
+        this.swiperInstance?.slideTo(index);
     }
 
     private swiperInstance: SwiperInstance | null;
@@ -1492,7 +1518,7 @@ export class BloomPlayerCore extends React.Component<IProps, IPlayerState> {
     }
 
     public slideNext(): void {
-        if (this.swiperInstance) {
+        if (this.swiperInstance && !this.shownPageKeepsPlayer()) {
             this.swiperInstance.slideNext();
         }
     }
@@ -1512,8 +1538,54 @@ export class BloomPlayerCore extends React.Component<IProps, IPlayerState> {
     }
 
     public slidePrevious(): void {
-        if (this.swiperInstance) {
+        if (this.swiperInstance && !this.shownPageKeepsPlayer()) {
             this.swiperInstance.slidePrev();
+        }
+    }
+
+    // A game page whose settings ask for keepPlayerOnPageUntilFinished keeps the player on it until
+    // it is finished (src/shared/gamePagePlay.ts). While it does, no page turn happens:
+    // slideToIndex, slideNext, slidePrevious and navigate refuse to turn (they serve the page-turn
+    // buttons, links, Back, Home, End, the page chooser and autoplay), swiper's keyboard is off
+    // (updateKeyboard), and the page-turn buttons and the page chooser show as disabled. A swipe
+    // already turns no page, since a game page takes the pointer. Once the page is finished, its own
+    // Next turns the page.
+    private shownPageKeepsPlayer(): boolean {
+        if (!this.swiperInstance) return false;
+        const shownPage = this.getPageAtSwiperIndex(
+            this.swiperInstance.activeIndex,
+        );
+        return !!shownPage && isPlayerKeptOnPage(shownPage);
+    }
+
+    // The shared game code calls this whenever a page starts or stops being played, is finished or
+    // is played again, and showingPage calls it for each page shown.
+    private keepPlayerOnPageWhileItAsks = () => {
+        this.updateKeyboard();
+        const kept = this.shownPageKeepsPlayer();
+        if (!!this.state.playerIsKeptOnPage !== kept) {
+            this.setState({ playerIsKeptOnPage: kept });
+        }
+        // The controls disable the page chooser on a page that hides the navigation buttons, and
+        // on one that keeps the player.
+        if (this.props.hidingNavigationButtonsCallback) {
+            this.props.hidingNavigationButtonsCallback(
+                this.currentPageHidesNavigationButtons || kept,
+            );
+        }
+    };
+
+    // Swiper's keyboard turns pages with the arrow keys, except on a page whose activity takes typing
+    // or that keeps the player on it.
+    private updateKeyboard() {
+        if (!this.swiperInstance) return;
+        if (
+            this.activityManager.getActivityAbsorbsTyping() ||
+            this.shownPageKeepsPlayer()
+        ) {
+            this.swiperInstance.keyboard.disable();
+        } else {
+            this.swiperInstance.keyboard.enable();
         }
     }
 
@@ -1818,6 +1890,7 @@ export class BloomPlayerCore extends React.Component<IProps, IPlayerState> {
                             ? "swiper-button-right"
                             : "swiper-button-left") +
                         (this.props.hideSwiperButtons ||
+                        this.state.playerIsKeptOnPage ||
                         this.state.currentSwiperIndex === 0
                             ? " swiper-button-disabled"
                             : "")
@@ -1859,6 +1932,7 @@ export class BloomPlayerCore extends React.Component<IProps, IPlayerState> {
                             ? "swiper-button-left"
                             : "swiper-button-right") +
                         (this.props.hideSwiperButtons ||
+                        this.state.playerIsKeptOnPage ||
                         this.state.currentSwiperIndex >=
                             this.state.pages.length - 1
                             ? " swiper-button-disabled"
@@ -1929,7 +2003,7 @@ export class BloomPlayerCore extends React.Component<IProps, IPlayerState> {
                 clearSoundLog();
                 reportPlaybackComplete({});
             } else {
-                this.swiperInstance.slideNext();
+                this.slideNext();
             }
         }
     };
@@ -2074,6 +2148,7 @@ export class BloomPlayerCore extends React.Component<IProps, IPlayerState> {
         if (this.activityManager.showingPage(index, bloomPage)) {
             this.indicesOfPagesWhereWeShouldPreserveDOMState[index] = true;
         }
+        this.keepPlayerOnPageWhileItAsks();
 
         // While working on performance, we found that (at least some of) the following was slow.
         // (In a large book, still somewhat inexplicably, the stuff checking for audio was slow).
@@ -2131,11 +2206,7 @@ export class BloomPlayerCore extends React.Component<IProps, IPlayerState> {
             this.swiperInstance.params.touchRatio =
                 this.activityManager.getActivityAbsorbsDragging() ? 0 : 1;
             // didn't seem to help: this.swiperInstance.params.allowTouchMove = false;
-            if (this.activityManager.getActivityAbsorbsTyping()) {
-                this.swiperInstance.keyboard.disable();
-            } else {
-                this.swiperInstance.keyboard.enable();
-            }
+            this.updateKeyboard();
 
             const soundItems = Array.from(
                 bloomPage.querySelectorAll<HTMLElement>("[data-sound]"),
@@ -2374,6 +2445,17 @@ export class BloomPlayerCore extends React.Component<IProps, IPlayerState> {
             // but for some reason it didn't work. (JT: probably a capturing handler on an outer element))
             !(e.target as HTMLElement).closest(".bloom-videoContainer")
         ) {
+            if (
+                (e.target as HTMLElement).closest("[href], [data-href]") &&
+                this.shownPageKeepsPlayer()
+            ) {
+                // A link goes nowhere, and adds nothing to the history, while the page keeps
+                // the player.
+                e.stopPropagation();
+                e.preventDefault();
+                this.setState({ ignorePhonyClick: false });
+                return;
+            }
             const newLocation = checkClickForBookOrPageJump(
                 e.nativeEvent as MouseEvent,
                 this.bookInfo.bookInstanceId,
