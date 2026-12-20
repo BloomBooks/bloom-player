@@ -19,7 +19,27 @@ export async function openDragImagesPageWithSettings(
     page: Page,
     settings: object | undefined,
 ): Promise<PlayerPage> {
-    if (settings) {
+    const pageIdAttribute = `id="${kDragImagesPageId}"`;
+    return openDragImagesPage(
+        page,
+        settings
+            ? [
+                  [
+                      pageIdAttribute,
+                      `${pageIdAttribute} data-game-settings='${JSON.stringify(settings)}'`,
+                  ],
+              ]
+            : [],
+    );
+}
+
+// Opens the book at the Drag Images to Targets page, serving the book with each [text, new text]
+// change made; each text must be in the book.
+export async function openDragImagesPage(
+    page: Page,
+    changes: [string, string][],
+): Promise<PlayerPage> {
+    if (changes.length) {
         await page.route(
             (url) =>
                 decodeURIComponent(url.pathname).endsWith(
@@ -27,16 +47,12 @@ export async function openDragImagesPageWithSettings(
                 ),
             async (route) => {
                 const response = await route.fetch();
-                const html = await response.text();
-                const pageIdAttribute = `id="${kDragImagesPageId}"`;
-                expect(html).toContain(pageIdAttribute);
-                await route.fulfill({
-                    response,
-                    body: html.replace(
-                        pageIdAttribute,
-                        `${pageIdAttribute} data-game-settings='${JSON.stringify(settings)}'`,
-                    ),
-                });
+                let html = await response.text();
+                for (const [text, newText] of changes) {
+                    expect(html).toContain(text);
+                    html = html.replace(text, newText);
+                }
+                await route.fulfill({ response, body: html });
             },
         );
     }
