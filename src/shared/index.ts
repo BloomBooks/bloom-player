@@ -14,4 +14,8 @@ export * from "./dragActivityRuntime";
 export * from "./scrolling";
 
 //Re-export from animation.ts
-export * from "./animation"
+export * from "./animation";
+
+// Re-export from gamePageSettings.ts and gamePagePlay.ts
+export * from "./gamePageSettings";
+export * from "./gamePagePlay";

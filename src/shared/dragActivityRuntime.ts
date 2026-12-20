@@ -28,6 +28,14 @@ import {
     undoHighlightingFixes,
     urlPrefix,
 } from "./narration";
+import {
+    getSettingsOfPlayingPage,
+    recordRightAnswer,
+    recordShowAnswer,
+    recordWrongAnswer,
+    startPlayingGamePage,
+    stopPlayingGamePage,
+} from "./gamePagePlay";
 
 // Probably not the most logical place to define this constant, but this file needs it,
 // and if we define it here we don't have to share another file with bloom editor.
@@ -272,6 +280,9 @@ export function prepareActivity(
     // Start preloading correct/wrong sounds now so they are buffered by the time the user answers.
     preloadSoundsForActivity(page);
 
+    // Count the page's tries and know when it is finished, as its settings ask.
+    startPlayingGamePage(page, () => putPageBackAsAtStart(page));
+
     // Slider:     // for drag-word-chooser-slider
     //     setupWordChooserSlider(page);
     //     setSlideablesVisibility(page, false);
@@ -313,6 +324,44 @@ const prepareOrderSentenceActivity = (page: HTMLElement) => {
     );
 };
 
+// Puts a page being played back as it was when play began, for Play again: no result screen,
+// every piece where the author put it, and an Order Words sentence shuffled again (Show Answer
+// replaces its shuffled words with the answer).
+const putPageBackAsAtStart = (page: HTMLElement) => {
+    removeResultScreen(page);
+    restorePositions(page);
+    removeShuffledSentences(page);
+    prepareOrderSentenceActivity(page);
+    stopPlayAllVideoPlayback();
+    // A video piece that the player tapped plays outside the queue that stopPlayAllVideoPlayback
+    // rewinds (see playVideo), so it would still show where it stopped.
+    page.querySelectorAll<HTMLVideoElement>("[data-draggable-id] video").forEach(
+        (video) => {
+            video.pause();
+            video.currentTime = 0;
+        },
+    );
+};
+
+// Takes away the Correct or Wrong screen, or the shown answer.
+const removeResultScreen = (page: HTMLElement) => {
+    classSetter(page, "drag-activity-correct", false);
+    classSetter(page, "drag-activity-wrong", false);
+    classSetter(page, "drag-activity-solution", false);
+};
+
+// Removes the shuffled words that prepareOrderSentenceActivity put in place of each Order Words
+// sentence.
+const removeShuffledSentences = (page: HTMLElement) => {
+    Array.from(
+        page.getElementsByClassName(
+            "drag-item-random-sentence",
+        ) as HTMLCollectionOf<HTMLElement>,
+    ).forEach((elt: HTMLElement) => {
+        elt.parentElement?.removeChild(elt);
+    });
+};
+
 const playVideo = (e: MouseEvent) => {
     const video = e.currentTarget as HTMLVideoElement;
     // The user asked for real playback; a pending first-frame priming attempt
@@ -346,6 +395,8 @@ export function undoPrepareActivity(page: HTMLElement) {
     restorePositions(page);
     undoHighlightingFixes(page);
     removeNarrationHighlights(page);
+    // The Next and Play again buttons, and the classes that the page's settings put on it.
+    stopPlayingGamePage(page);
 
     // In case we do more editing after leaving the Play tab, we don't want to restore the same positions again
     // if we leave the page completely. Only when the session is over, though: forgetting them
@@ -428,13 +479,7 @@ export function undoPrepareActivity(page: HTMLElement) {
         elt.removeEventListener("click", playSoundOf);
     });
 
-    Array.from(
-        page.getElementsByClassName(
-            "drag-item-random-sentence",
-        ) as HTMLCollectionOf<HTMLElement>,
-    ).forEach((elt: HTMLElement) => {
-        elt.parentElement?.removeChild(elt);
-    });
+    removeShuffledSentences(page);
 
     cleanupActivitySounds(page);
 
@@ -736,6 +781,7 @@ const showCorrect = (e: MouseEvent) => {
     });
     classSetter(currentPage!, "drag-activity-wrong", false);
     classSetter(currentPage!, "drag-activity-solution", true);
+    recordShowAnswer(currentPage!);
 
     // Play any videos that are part of a correct answer, in document order.
     const videoElements: HTMLVideoElement[] = [];
@@ -893,6 +939,11 @@ export const performCheck = (e: MouseEvent) => {
     const allCorrect = checkDraggables(page) && checkRandomSentences(page);
 
     showCorrectOrWrongItems(page, allCorrect);
+    if (allCorrect) {
+        recordRightAnswer(page);
+    } else {
+        recordWrongAnswer(page);
+    }
     // Enhance: plausibly we could count the targets and report the total
     // number and the number that contain the right draggable, but it's more
     // consistent with older games to just report success or failure.
@@ -904,12 +955,13 @@ export const performCheck = (e: MouseEvent) => {
 export const performTryAgain = (e: MouseEvent) => {
     const target = e.currentTarget as HTMLElement;
     const page = target.closest(".bloom-page") as HTMLElement;
-    classSetter(page, "drag-activity-correct", false);
-    classSetter(page, "drag-activity-wrong", false);
-    //currently I don't think it could be set here, but make sure.
-    classSetter(page, "drag-activity-solution", false);
-    // Restore everything to the starting positions.  BL-14482.
-    restorePositions(page);
+    // (drag-activity-solution currently can't be set here, but removeResultScreen makes sure.)
+    removeResultScreen(page);
+    // Unless the page's settings keep the player's work, restore everything to the starting
+    // positions.  BL-14482.
+    if (!getSettingsOfPlayingPage(page).tryAgainKeepsPlayersWork) {
+        restorePositions(page);
+    }
     // If we're still playing video, e.g. a 'wrong' video, stop it.
     stopPlayAllVideoPlayback();
 };

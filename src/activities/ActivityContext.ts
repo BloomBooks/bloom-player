@@ -163,10 +163,14 @@ export class ActivityContext {
         cleanupActivitySounds(this.pageElement);
     }
 
-    private sendMessageToPlayer(message: string) {
+    private sendMessageToPlayer(
+        message: string,
+        details: { pageId?: string } = {},
+    ) {
         const activityMessage = {
             messageType: "control",
             controlAction: message,
+            ...details,
         };
         //console.log(`Sent activity navigation message to Player: ${message}`);
         const messageJson = JSON.stringify(activityMessage);
@@ -179,5 +183,10 @@ export class ActivityContext {
 
     public navigateToPreviousPage() {
         this.sendMessageToPlayer("navigate-to-previous-page");
+    }
+
+    // Goes to the page of the book that has this id.
+    public navigateToPage(pageId: string) {
+        this.sendMessageToPlayer("navigate-to-page", { pageId });
     }
 }

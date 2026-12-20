@@ -213,7 +213,7 @@ export const BloomPlayerControls: React.FunctionComponent<BloomPlayerProps> = (
                 pageNumberSetter.current(props.startPage ?? 0);
             }
         } else if (data.controlAction) {
-            handleControlMessage(data.controlAction as string);
+            handleControlMessage(data.controlAction as string, data);
         }
     });
 
@@ -345,7 +345,10 @@ export const BloomPlayerControls: React.FunctionComponent<BloomPlayerProps> = (
 
     const coreRef = useRef<BloomPlayerCore>();
 
-    const handleControlMessage = (messageName: string) => {
+    const handleControlMessage = (
+        messageName: string,
+        details: { pageId?: string },
+    ) => {
         switch (messageName) {
             case "navigate-to-next-page":
                 if (coreRef && coreRef.current) {
@@ -355,6 +358,11 @@ export const BloomPlayerControls: React.FunctionComponent<BloomPlayerProps> = (
             case "navigate-to-previous-page":
                 if (coreRef && coreRef.current) {
                     coreRef.current.slidePrevious();
+                }
+                break;
+            case "navigate-to-page":
+                if (coreRef && coreRef.current && details.pageId) {
+                    coreRef.current.slideToPageWithId(details.pageId);
                 }
                 break;
             default:
