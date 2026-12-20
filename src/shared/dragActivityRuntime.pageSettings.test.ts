@@ -1,0 +1,536 @@
+import {
+    afterAll,
+    beforeAll,
+    beforeEach,
+    describe,
+    expect,
+    test,
+    vi,
+} from "vitest";
+
+// Playing media is mocked; the functions that only add or remove markup are the real ones.
+vi.mock("./narration", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("./narration")>()),
+    cancelVideoFirstFramePriming: vi.fn(),
+    playAllAudio: vi.fn(),
+    playAllVideo: vi.fn(),
+    showVideoFirstFrameWhenReady: vi.fn(),
+    stopPlayAllVideoPlayback: vi.fn(),
+    urlPrefix: () => "",
+}));
+
+import { prepareActivity, undoPrepareActivity } from "./dragActivityRuntime";
+import { setGameButtonWords, setGoToPage } from "./gamePagePlay";
+
+// jsdom does no layout, so every offset is 0 and every piece would be "on" its target. These tests
+// take an element's offsets from its inline style instead, which is where the drag code puts them.
+const layoutProperties = [
+    ["offsetLeft", "left"],
+    ["offsetTop", "top"],
+    ["offsetWidth", "width"],
+    ["offsetHeight", "height"],
+] as const;
+const originalDescriptors = new Map<string, PropertyDescriptor | undefined>();
+beforeAll(() => {
+    for (const [property, styleName] of layoutProperties) {
+        originalDescriptors.set(
+            property,
+            Object.getOwnPropertyDescriptor(HTMLElement.prototype, property),
+        );
+        Object.defineProperty(HTMLElement.prototype, property, {
+            configurable: true,
+            get(this: HTMLElement) {
+                return parseFloat(this.style[styleName]) || 0;
+            },
+        });
+    }
+});
+afterAll(() => {
+    for (const [property] of layoutProperties) {
+        const descriptor = originalDescriptors.get(property);
+        if (descriptor) {
+            Object.defineProperty(HTMLElement.prototype, property, descriptor);
+        }
+    }
+});
+
+type DragPage = {
+    wrapper: HTMLElement;
+    page: HTMLElement;
+    piece: HTMLElement;
+    checkButton: HTMLElement;
+    tryAgainButton: HTMLElement;
+    showAnswerButton: HTMLElement;
+};
+
+// A drag page like the Games template's: one piece, its target, and the three fixed buttons. The
+// piece starts 90px away from its target, so a Check without moving it is a wrong answer.
+function makeDragPage(settings?: object): DragPage {
+    document.body.innerHTML = "";
+    const wrapper = document.createElement("div");
+    const page = document.createElement("div");
+    page.classList.add("bloom-page");
+    page.id = "game-page";
+    page.setAttribute("data-activity", "drag-image-to-target");
+    page.setAttribute("data-correct-sound", "none");
+    page.setAttribute("data-wrong-sound", "none");
+    if (settings) {
+        page.setAttribute("data-game-settings", JSON.stringify(settings));
+    }
+    wrapper.appendChild(page);
+    document.body.appendChild(wrapper);
+
+    const target = document.createElement("div");
+    target.setAttribute("data-target-of", "d1");
+    target.style.left = "100px";
+    target.style.top = "100px";
+    target.style.width = "20px";
+    target.style.height = "20px";
+    page.appendChild(target);
+    const piece = document.createElement("div");
+    piece.setAttribute("data-draggable-id", "d1");
+    piece.style.left = "10px";
+    piece.style.top = "10px";
+    piece.style.width = "20px";
+    piece.style.height = "20px";
+    page.appendChild(piece);
+
+    const makeButton = (className: string, style: string) => {
+        const button = document.createElement("button");
+        button.classList.add(className, "page-content", "game-button");
+        button.setAttribute("style", style);
+        page.appendChild(button);
+        return button;
+    };
+    const checkButton = makeButton("check-button", "right: 10px; bottom: 10px");
+    const tryAgainButton = makeButton(
+        "try-again-button",
+        "right: 130px; bottom: 10px",
+    );
+    const showAnswerButton = makeButton(
+        "show-correct-button",
+        "right: 70px; bottom: 10px",
+    );
+
+    prepareActivity(page, () => {});
+    return {
+        wrapper,
+        page,
+        piece,
+        checkButton,
+        tryAgainButton,
+        showAnswerButton,
+    };
+}
+
+const click = (element: HTMLElement) =>
+    element.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+
+const nextButtonOf = (page: HTMLElement) =>
+    page.querySelector<HTMLElement>(".game-next-button");
+const playAgainButtonOf = (page: HTMLElement) =>
+    page.querySelector<HTMLElement>(".game-play-again-button");
+
+function putPieceOnItsTarget(piece: HTMLElement) {
+    piece.style.left = "100px";
+    piece.style.top = "100px";
+}
+
+describe("a drag page's settings", () => {
+    const goToPage = vi.fn();
+
+    beforeEach(() => {
+        goToPage.mockReset();
+        setGoToPage(goToPage);
+        setGameButtonWords(() => ({ next: "Next", playAgain: "Play again" }));
+    });
+
+    describe("a page that sets none plays as before", () => {
+        test("Try Again puts every piece back where the author put it", () => {
+            const { wrapper, piece, checkButton, tryAgainButton } =
+                makeDragPage();
+            piece.style.left = "50px";
+            click(checkButton);
+            expect(wrapper.classList.contains("drag-activity-wrong")).toBe(
+                true,
+            );
+
+            click(tryAgainButton);
+
+            expect(wrapper.classList.contains("drag-activity-wrong")).toBe(
+                false,
+            );
+            expect(piece.style.left).toBe("10px");
+        });
+
+        test("no answer, however often wrong, brings Next or Play again", () => {
+            const { page, wrapper, checkButton, tryAgainButton } =
+                makeDragPage();
+            for (let i = 0; i < 5; i++) {
+                click(checkButton);
+                click(tryAgainButton);
+            }
+            click(checkButton);
+            expect(nextButtonOf(page)).toBeNull();
+            expect(playAgainButtonOf(page)).toBeNull();
+            expect(wrapper.classList.contains("game-page-finished")).toBe(
+                false,
+            );
+        });
+
+        test("a right answer, or Show Answer, brings neither Next nor Play again", () => {
+            const right = makeDragPage();
+            putPieceOnItsTarget(right.piece);
+            click(right.checkButton);
+            expect(
+                right.wrapper.classList.contains("drag-activity-correct"),
+            ).toBe(true);
+            expect(nextButtonOf(right.page)).toBeNull();
+            expect(playAgainButtonOf(right.page)).toBeNull();
+
+            const shown = makeDragPage();
+            click(shown.checkButton);
+            click(shown.showAnswerButton);
+            expect(
+                shown.wrapper.classList.contains("drag-activity-solution"),
+            ).toBe(true);
+            expect(nextButtonOf(shown.page)).toBeNull();
+            expect(playAgainButtonOf(shown.page)).toBeNull();
+        });
+
+        test("Show Answer is offered", () => {
+            const { wrapper } = makeDragPage();
+            expect(
+                wrapper.classList.contains("game-page-hides-show-answer"),
+            ).toBe(false);
+        });
+    });
+
+    test("tryAgainKeepsPlayersWork: Try Again takes the Wrong screen away and leaves the pieces", () => {
+        const { wrapper, piece, checkButton, tryAgainButton } = makeDragPage({
+            tryAgainKeepsPlayersWork: true,
+        });
+        piece.style.left = "50px";
+        piece.style.top = "60px";
+        click(checkButton);
+        expect(wrapper.classList.contains("drag-activity-wrong")).toBe(true);
+
+        click(tryAgainButton);
+
+        expect(wrapper.classList.contains("drag-activity-wrong")).toBe(false);
+        expect(piece.style.left).toBe("50px");
+        expect(piece.style.top).toBe("60px");
+    });
+
+    test("offerShowAnswer false marks the page so that Show Answer is hidden", () => {
+        const { wrapper } = makeDragPage({ offerShowAnswer: false });
+        expect(wrapper.classList.contains("game-page-hides-show-answer")).toBe(
+            true,
+        );
+    });
+
+    describe("allowTriesPerTask", () => {
+        test("with 2, the first wrong answer offers Try Again and the second offers Next in its place", () => {
+            const { page, wrapper, checkButton, tryAgainButton } = makeDragPage(
+                { allowTriesPerTask: 2 },
+            );
+            click(checkButton);
+            expect(wrapper.classList.contains("drag-activity-wrong")).toBe(
+                true,
+            );
+            expect(wrapper.classList.contains("game-page-finished")).toBe(
+                false,
+            );
+            expect(nextButtonOf(page)).toBeNull();
+
+            click(tryAgainButton);
+            click(checkButton);
+
+            // The one Wrong screen, without Try Again and Show Answer (the finished class hides
+            // them), and with Next.
+            expect(wrapper.classList.contains("drag-activity-wrong")).toBe(
+                true,
+            );
+            expect(wrapper.classList.contains("game-page-finished")).toBe(true);
+            expect(nextButtonOf(page)).not.toBeNull();
+        });
+
+        test("with no limit, Next never shows on a wrong answer", () => {
+            const { page, checkButton, tryAgainButton } = makeDragPage({
+                offerShowAnswer: true,
+            });
+            for (let i = 0; i < 5; i++) {
+                click(checkButton);
+                click(tryAgainButton);
+            }
+            click(checkButton);
+            expect(nextButtonOf(page)).toBeNull();
+        });
+    });
+
+    describe("Next", () => {
+        test("goes to the page that goToPageWhenFinished names", () => {
+            const { page, piece, checkButton } = makeDragPage({
+                goToPageWhenFinished: "level-menu",
+            });
+            putPieceOnItsTarget(piece);
+            click(checkButton);
+
+            click(nextButtonOf(page)!);
+
+            expect(goToPage).toHaveBeenCalledTimes(1);
+            expect(goToPage).toHaveBeenCalledWith("level-menu");
+        });
+
+        test("goes to the next page when no page is named", () => {
+            const { page, checkButton } = makeDragPage({
+                allowTriesPerTask: 1,
+            });
+            click(checkButton);
+
+            click(nextButtonOf(page)!);
+
+            expect(goToPage).toHaveBeenCalledWith(undefined);
+        });
+
+        test("its click goes no further than the button", () => {
+            const { page, wrapper, checkButton } = makeDragPage({
+                allowTriesPerTask: 1,
+            });
+            click(checkButton);
+            const reachedWrapper = vi.fn();
+            wrapper.addEventListener("click", reachedWrapper);
+
+            click(nextButtonOf(page)!);
+
+            expect(reachedWrapper).not.toHaveBeenCalled();
+        });
+    });
+
+    describe("the finished page offers Next and Play again", () => {
+        test.each([
+            [
+                "after a right answer",
+                (p: DragPage) => {
+                    putPieceOnItsTarget(p.piece);
+                    click(p.checkButton);
+                },
+            ],
+            [
+                "after Show Answer",
+                (p: DragPage) => {
+                    click(p.checkButton);
+                    click(p.showAnswerButton);
+                },
+            ],
+            [
+                "after the last try",
+                (p: DragPage) => {
+                    click(p.checkButton);
+                },
+            ],
+        ])("%s", (_, finish) => {
+            const p = makeDragPage({ allowTriesPerTask: 1 });
+            finish(p);
+            expect(p.wrapper.classList.contains("game-page-finished")).toBe(
+                true,
+            );
+            expect(nextButtonOf(p.page)?.textContent).toBe("Next");
+            expect(playAgainButtonOf(p.page)?.textContent).toBe("Play again");
+        });
+
+        test("side by side where Check was, with the host's words", () => {
+            setGameButtonWords(() => ({
+                next: "Siguiente",
+                playAgain: "Otra vez",
+            }));
+            const p = makeDragPage({ allowTriesPerTask: 1 });
+            click(p.checkButton);
+
+            const row = p.page.querySelector<HTMLElement>(
+                ".game-finished-buttons",
+            )!;
+            expect(row.getAttribute("style")).toBe(
+                p.checkButton.getAttribute("style"),
+            );
+            expect(row.classList.contains("bloom-ui")).toBe(true);
+            expect(
+                Array.from(row.children).map((button) => button.textContent),
+            ).toEqual(["Otra vez", "Siguiente"]);
+            expect(
+                nextButtonOf(p.page)!.classList.contains("game-button"),
+            ).toBe(true);
+        });
+
+        test("only once, however the finished page is pressed", () => {
+            const p = makeDragPage({ allowTriesPerTask: 1 });
+            click(p.checkButton);
+            click(p.showAnswerButton);
+            expect(p.page.querySelectorAll(".game-next-button").length).toBe(1);
+            expect(
+                p.page.querySelectorAll(".game-play-again-button").length,
+            ).toBe(1);
+        });
+    });
+
+    describe("Play again", () => {
+        test("puts the page back as at the start", () => {
+            const p = makeDragPage({ offerShowAnswer: true });
+            p.piece.style.left = "50px";
+            click(p.checkButton);
+            click(p.showAnswerButton);
+            expect(p.piece.style.left).toBe("100px"); // sanity: Show Answer moved it
+
+            click(playAgainButtonOf(p.page)!);
+
+            expect(p.piece.style.left).toBe("10px");
+            expect(p.piece.style.top).toBe("10px");
+            for (const className of [
+                "drag-activity-correct",
+                "drag-activity-wrong",
+                "drag-activity-solution",
+                "game-page-finished",
+            ]) {
+                expect(p.wrapper.classList.contains(className), className).toBe(
+                    false,
+                );
+            }
+            expect(nextButtonOf(p.page)).toBeNull();
+            expect(playAgainButtonOf(p.page)).toBeNull();
+        });
+
+        test("starts with no tries used", () => {
+            const p = makeDragPage({ allowTriesPerTask: 2 });
+            click(p.checkButton);
+            click(p.tryAgainButton);
+            click(p.checkButton);
+            expect(nextButtonOf(p.page)).not.toBeNull(); // sanity: tries ran out
+
+            click(playAgainButtonOf(p.page)!);
+            click(p.checkButton);
+
+            expect(p.wrapper.classList.contains("drag-activity-wrong")).toBe(
+                true,
+            );
+            expect(nextButtonOf(p.page)).toBeNull();
+        });
+
+        test("keeps Show Answer hidden on a page that does not offer it", () => {
+            const p = makeDragPage({ offerShowAnswer: false });
+            putPieceOnItsTarget(p.piece);
+            click(p.checkButton);
+
+            click(playAgainButtonOf(p.page)!);
+
+            expect(
+                p.wrapper.classList.contains("game-page-hides-show-answer"),
+            ).toBe(true);
+        });
+
+        test("shuffles an Order Words sentence again after Show Answer put it in order", () => {
+            document.body.innerHTML = "";
+            const wrapper = document.createElement("div");
+            const page = document.createElement("div");
+            page.classList.add("bloom-page");
+            page.setAttribute("data-activity", "drag-sort-sentence");
+            page.setAttribute("data-correct-sound", "none");
+            page.setAttribute("data-wrong-sound", "none");
+            page.setAttribute(
+                "data-game-settings",
+                JSON.stringify({ offerShowAnswer: true }),
+            );
+            wrapper.appendChild(page);
+            document.body.appendChild(wrapper);
+            const sentence = document.createElement("div");
+            sentence.classList.add("drag-item-order-sentence");
+            const content = document.createElement("div");
+            content.classList.add("bloom-content1", "bloom-visibility-code-on");
+            content.textContent = "the cat sat";
+            sentence.appendChild(content);
+            page.appendChild(sentence);
+            const showAnswerButton = document.createElement("button");
+            showAnswerButton.classList.add("show-correct-button");
+            page.appendChild(showAnswerButton);
+            prepareActivity(page, () => {});
+
+            click(showAnswerButton);
+            const answered = page.querySelector(".drag-item-random-sentence")!;
+            expect(answered.textContent).toBe("thecatsat"); // sanity: in order
+
+            click(playAgainButtonOf(page)!);
+
+            const sentences = page.querySelectorAll(
+                ".drag-item-random-sentence",
+            );
+            expect(sentences.length).toBe(1);
+            expect(sentences[0]).not.toBe(answered);
+            expect(
+                sentences[0].querySelectorAll(".drag-item-order-word").length,
+            ).toBe(3);
+        });
+    });
+
+    test("a page whose settings cannot be read is reported and plays as one that sets none", () => {
+        const consoleError = vi
+            .spyOn(console, "error")
+            .mockImplementation(() => {});
+        try {
+            const p = makeDragPage({ allowTriesPerTask: "two" });
+            expect(consoleError).toHaveBeenCalled();
+            putPieceOnItsTarget(p.piece);
+            click(p.checkButton);
+            expect(p.wrapper.classList.contains("drag-activity-correct")).toBe(
+                true,
+            );
+            expect(nextButtonOf(p.page)).toBeNull();
+        } finally {
+            consoleError.mockRestore();
+        }
+    });
+
+    describe("undoPrepareActivity takes off what the settings added", () => {
+        test("from a detached copy, leaving the live page as it is", () => {
+            const p = makeDragPage({
+                allowTriesPerTask: 1,
+                offerShowAnswer: false,
+            });
+            click(p.checkButton);
+            const copyWrapper = p.wrapper.cloneNode(true) as HTMLElement;
+            const copy = copyWrapper.firstElementChild as HTMLElement;
+
+            undoPrepareActivity(copy);
+
+            expect(nextButtonOf(copy)).toBeNull();
+            expect(playAgainButtonOf(copy)).toBeNull();
+            expect(copyWrapper.classList.contains("game-page-finished")).toBe(
+                false,
+            );
+            expect(
+                copyWrapper.classList.contains("game-page-hides-show-answer"),
+            ).toBe(false);
+            expect(nextButtonOf(p.page)).not.toBeNull();
+            expect(p.wrapper.classList.contains("game-page-finished")).toBe(
+                true,
+            );
+        });
+
+        test("from the live page when play ends", () => {
+            const p = makeDragPage({
+                allowTriesPerTask: 1,
+                offerShowAnswer: false,
+            });
+            click(p.checkButton);
+
+            undoPrepareActivity(p.page);
+
+            expect(nextButtonOf(p.page)).toBeNull();
+            expect(playAgainButtonOf(p.page)).toBeNull();
+            expect(p.wrapper.classList.contains("game-page-finished")).toBe(
+                false,
+            );
+            expect(
+                p.wrapper.classList.contains("game-page-hides-show-answer"),
+            ).toBe(false);
+        });
+    });
+});

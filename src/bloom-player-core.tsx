@@ -1497,6 +1497,20 @@ export class BloomPlayerCore extends React.Component<IProps, IPlayerState> {
         }
     }
 
+    // Turns to the page of the book that has this id, or to the next page when the book has no
+    // such page (with a warning), as a game page's Next does when it names a page that is gone.
+    // Unlike a link, it adds nothing to the history that the Back button goes through.
+    public slideToPageWithId(pageId: string): void {
+        if (this.state.pageIdToIndexMap[pageId] !== undefined) {
+            this.navigate(undefined, pageId);
+            return;
+        }
+        console.warn(
+            `No page has the id ${pageId}; going to the next page instead.`,
+        );
+        this.slideNext();
+    }
+
     public slidePrevious(): void {
         if (this.swiperInstance) {
             this.swiperInstance.slidePrev();

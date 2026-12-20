@@ -181,3 +181,44 @@
         cursor: pointer;
     }
 }
+
+// Game pages whose settings change their buttons (src/shared/gamePagePlay.ts). A book's own
+// Games.css shows Try Again and Show Answer on every Wrong screen, so these rules must win over it
+// whatever version of Games.css the book carries. Bloom's Games template needs the same rules for the
+// editor's Play tab.
+.drag-activity-play.game-page-finished {
+    // A finished page offers Next and Play again in place of Try Again and Show Answer.
+    .try-again-button,
+    .show-correct-button {
+        display: none !important;
+    }
+    // Next and Play again sit side by side in a row where Check was (its inline position).
+    .game-finished-buttons {
+        position: absolute;
+        z-index: 1006; // as Games.css gives game-button
+        display: flex;
+        // A book's previewMode.css hides every button of a page, and Games.css makes every
+        // game-button dim, unclickable and placed on its own until it is in use, and only as wide
+        // as an icon. Next and Play again exist only while they are in use, and they show words.
+        .game-button {
+            display: block;
+            position: static;
+            opacity: 1;
+            pointer-events: auto;
+            cursor: pointer;
+            width: auto;
+            min-width: 50px;
+            padding: 0 8px;
+            font-weight: bold;
+            white-space: nowrap;
+        }
+        // Not flex gap, which needs Chrome 84.
+        .game-button + .game-button {
+            margin-left: 8px;
+        }
+    }
+}
+// A page whose settings do not offer Show Answer.
+.drag-activity-play.game-page-hides-show-answer .show-correct-button {
+    display: none !important;
+}

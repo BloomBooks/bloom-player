@@ -6,6 +6,8 @@ import {
     setReportScore,
     undoPrepareActivity,
 } from "../../shared/dragActivityRuntime";
+import { setGameButtonWords, setGoToPage } from "../../shared/gamePagePlay";
+import { LocalizationManager } from "../../l10n/localizationManager";
 
 // This class is basically an adapter that implements IActivityObject so that activities that
 // are created by Bloom's DragActivityTool (the 2024 Bloom Games) can connect to the
@@ -58,6 +60,30 @@ class DragToDestinationActivity implements IActivityObject {
         setReportScore(
             this.activityContext.reportScore.bind(this.activityContext),
         );
+        // The Next button of a finished game page goes to the page its settings name, or else to
+        // the next page.
+        setGoToPage((pageId) => {
+            if (pageId) {
+                activityContext.navigateToPage(pageId);
+            } else {
+                activityContext.navigateToNextPage();
+            }
+        });
+        setGameButtonWords(() => {
+            const uiLanguages = [LocalizationManager.getBloomUiLanguage()];
+            return {
+                next: LocalizationManager.getTranslation(
+                    "Game.Next",
+                    uiLanguages,
+                    "Next",
+                ),
+                playAgain: LocalizationManager.getTranslation(
+                    "Game.PlayAgain",
+                    uiLanguages,
+                    "Play again",
+                ),
+            };
+        });
         prepareActivity(activityContext.pageElement, (next) => {
             // Move to the next or previous page. None of our current bloom game activities use this, but it's available
             // if we create an activity with built-in next/previous page buttons.
