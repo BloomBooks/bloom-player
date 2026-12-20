@@ -494,9 +494,10 @@ function findFreePlaceAmong(
 }
 
 // Where a piece dropped on a target that holds several pieces goes, and the piece that it replaces:
-// its first free place, replacing none; or, when the target is full, the place of the last piece on
-// it, which goes back to its start (stopDrag), as on an ordinary target that already holds a piece.
-// Pieces of other targets are never replaced.
+// its first free place, replacing none; or, when the target is full, the first place that is free
+// once the piece in its last place (top to bottom, then left to right) has gone back to its start
+// (stopDrag), as on an ordinary target that already holds a piece. Undefined when even that leaves
+// no room, so that the target does not take the piece. Pieces of other targets are never replaced.
 type PlacementInTarget = {
     place: { x: number; y: number };
     replaces: HTMLElement | undefined;
@@ -504,18 +505,24 @@ type PlacementInTarget = {
 function getPlacementIn(
     target: HTMLElement,
     piece: HTMLElement,
-): PlacementInTarget {
+): PlacementInTarget | undefined {
     const occupants = getOccupantsOf(target, piece);
     const free = findFreePlaceAmong(target, piece, occupants);
     if (free) return { place: free, replaces: undefined };
-    const last = occupants[occupants.length - 1];
-    if (last) {
+    if (occupants.length === 0) {
         return {
-            place: { x: last.offsetLeft, y: last.offsetTop },
-            replaces: last,
+            place: getPlacesInTarget(target, piece)[0],
+            replaces: undefined,
         };
     }
-    return { place: getPlacesInTarget(target, piece)[0], replaces: undefined };
+    const inPlaceOrder = occupants
+        .slice()
+        .sort(
+            (a, b) => a.offsetTop - b.offsetTop || a.offsetLeft - b.offsetLeft,
+        );
+    const last = inPlaceOrder[inPlaceOrder.length - 1];
+    const place = findFreePlaceAmong(target, piece, inPlaceOrder.slice(0, -1));
+    return place ? { place, replaces: last } : undefined;
 }
 
 // A target that the page's language hides (adjustDraggablesForLanguage) has no size; its pieces are
@@ -1114,7 +1121,10 @@ let pieceMoved = false;
 // For the piece being dragged: its id, and where it would go in each target that holds several
 // pieces. No other piece moves during a drag, so each placement is worked out once.
 let dragTargetId = "";
-let placementOfDragTargetIn = new Map<HTMLElement, PlacementInTarget>();
+let placementOfDragTargetIn = new Map<
+    HTMLElement,
+    PlacementInTarget | undefined
+>();
 // The placement that the piece would take if let go now, when that is in a target that holds
 // several pieces.
 let snappedPlacement: PlacementInTarget | undefined;
@@ -1176,11 +1186,15 @@ const elementDrag = (e: PointerEvent) => {
                     slot,
                 )
             ) {
-                let placement = placementOfDragTargetIn.get(slot.target);
-                if (!placement) {
-                    placement = getPlacementIn(slot.target, dragTarget);
-                    placementOfDragTargetIn.set(slot.target, placement);
+                if (!placementOfDragTargetIn.has(slot.target)) {
+                    placementOfDragTargetIn.set(
+                        slot.target,
+                        getPlacementIn(slot.target, dragTarget),
+                    );
                 }
+                const placement = placementOfDragTargetIn.get(slot.target);
+                // A full target with no room for this piece does not take it.
+                if (!placement) continue;
                 deltaMin = 0;
                 xBest = placement.place.x;
                 yBest = placement.place.y;

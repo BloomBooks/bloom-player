@@ -422,6 +422,53 @@ describe("data-target-holds", () => {
         expect(findPiecesOn(bowl)).toHaveLength(2);
     });
 
+    test("a full target replaces the piece in its last place, whatever order the pieces came in", () => {
+        let a!: HTMLElement;
+        let b!: HTMLElement;
+        let c!: HTMLElement;
+        makePage((add) => {
+            add(target("bean", 200, 200, { "data-target-holds": "2" }));
+            a = add(piece("bean", 10, 10));
+            b = add(piece("bean", 10, 40));
+            c = add(piece("bean", 10, 70));
+        });
+        dragPieceTo(b, 250, 250);
+        dragPieceTo(a, 250, 250);
+        expect([b, a].map(positionOf), "test setup").toEqual([
+            [200, 200],
+            [220, 200],
+        ]);
+
+        dragPieceTo(c, 250, 250);
+
+        expect([a, b, c].map(positionOf)).toEqual([
+            [10, 10],
+            [200, 200],
+            [220, 200],
+        ]);
+    });
+
+    test("a tall piece that replaces a small one in a full target is still on the target", () => {
+        let bowl!: HTMLElement;
+        let tall!: HTMLElement;
+        const small: HTMLElement[] = [];
+        makePage((add) => {
+            bowl = add({
+                ...target("bean", 200, 200, { "data-target-holds": "2" }),
+                height: "20px",
+            });
+            for (let i = 0; i < 2; i++)
+                small.push(add(piece("bean", 10, 10 + 30 * i)));
+            tall = add({ ...piece("bean", 400, 10), height: "60px" });
+        });
+        small.forEach((bean) => dragPieceTo(bean, 230, 200));
+
+        dragPieceTo(tall, 230, 180);
+
+        expect(findPiecesOn(bowl)).toHaveLength(2);
+        expect(findPiecesOn(bowl)).toContain(tall);
+    });
+
     test("a drop never sends back a piece of a neighbouring target", () => {
         let wide!: HTMLElement;
         let small!: HTMLElement;
