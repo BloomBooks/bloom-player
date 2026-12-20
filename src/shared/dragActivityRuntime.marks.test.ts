@@ -334,6 +334,78 @@ describe("data-target-holds", () => {
             [10, 70],
         ]);
     });
+
+    test("pieces of different sizes never overlap, and a full target still holds only its number", () => {
+        let bowl!: HTMLElement;
+        let big1!: HTMLElement;
+        let big2!: HTMLElement;
+        let small!: HTMLElement;
+        makePage((add) => {
+            bowl = add(target("bean", 200, 200, { "data-target-holds": "2" }));
+            big1 = add({ ...piece("bean", 10, 10), width: "40px" });
+            big2 = add({ ...piece("bean", 10, 40), width: "40px" });
+            small = add(piece("bean", 10, 70));
+        });
+
+        dragPieceTo(big1, 250, 250);
+        dragPieceTo(big2, 250, 250);
+        expect([big1, big2].map(positionOf)).toEqual([
+            [200, 200],
+            [240, 200],
+        ]);
+        dragPieceTo(small, 250, 250);
+
+        expect(findPiecesOn(bowl)).toHaveLength(2);
+        expect(findPiecesOn(bowl)).toContain(small);
+    });
+
+    test("a piece taller than the target is centred on it, and Check finds it there", () => {
+        let tall!: HTMLElement;
+        makePage(
+            (add) => {
+                add({
+                    ...target("bean", 200, 200, { "data-target-holds": "any" }),
+                    height: "50px",
+                });
+                tall = add({ ...piece("bean", 10, 10), height: "100px" });
+            },
+            { tryAgainKeepsPlayersWork: true },
+        );
+
+        dragPieceTo(tall, 205, 180);
+
+        expect(positionOf(tall)).toEqual([200, 175]);
+        expect(isAnswerRight()).toBe(true);
+    });
+
+    test("a target that no piece belongs to still takes pieces", () => {
+        let bean!: HTMLElement;
+        makePage((add) => {
+            add(target("tray", 200, 200, { "data-target-holds": "any" }));
+            add(target("bean", 350, 350));
+            bean = add(piece("bean", 10, 10));
+        });
+
+        dragPieceTo(bean, 250, 250);
+
+        expect(positionOf(bean)).toEqual([200, 200]);
+    });
+
+    test("a target that the page's language hides, with its piece, asks nothing of the player", () => {
+        makePage((add) => {
+            add({
+                ...target("letter", 200, 200, {
+                    "data-target-holds": "any",
+                    "data-target-count": "1",
+                }),
+                width: "0px",
+                height: "0px",
+            });
+            add({ ...piece("letter", 10, 10), width: "0px", height: "0px" });
+        });
+
+        expect(isAnswerRight()).toBe(true);
+    });
 });
 
 describe("data-target-count", () => {
@@ -452,6 +524,27 @@ describe("data-drop-anywhere", () => {
         clickButton("check-button");
         clickButton("try-again-button");
         expect(positionOf(leaf)).toEqual([10, 10]);
+    });
+
+    test("a piece dropped on another away from every target sends neither back", () => {
+        let first!: HTMLElement;
+        let second!: HTMLElement;
+        makePage((add) => {
+            add(target("leaf", 200, 200));
+            first = add({ ...piece("leaf", 10, 10), "data-drop-anywhere": "" });
+            second = add({
+                ...piece("leaf", 10, 50),
+                "data-drop-anywhere": "",
+            });
+        });
+
+        dragPieceTo(first, 400, 20);
+        dragPieceTo(second, 400, 20);
+
+        expect([first, second].map(positionOf)).toEqual([
+            [400, 20],
+            [400, 20],
+        ]);
     });
 });
 

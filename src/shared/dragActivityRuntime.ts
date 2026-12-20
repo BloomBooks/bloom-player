@@ -345,10 +345,11 @@ export function prepareDraggables(page: HTMLElement): {
         // Adding the same listener again does nothing.
         elt.addEventListener("pointerdown", startDrag, { capture: true });
     });
-    // A target that names the pieces it accepts may be the target of none of them.
-    page.querySelectorAll<HTMLElement>(`[${kTargetAcceptsAttribute}]`).forEach(
-        addTarget,
-    );
+    // A target that names the pieces it accepts, or that holds several pieces, may be the target
+    // of none of them.
+    page.querySelectorAll<HTMLElement>(
+        `[${kTargetAcceptsAttribute}], [${kTargetHoldsAttribute}]`,
+    ).forEach(addTarget);
     targetPositions = targets.map((target) => ({
         target,
         accepts: target.getAttribute(kTargetAcceptsAttribute)?.split(/\s+/),
@@ -394,11 +395,21 @@ function getPlacesInTarget(
         holds === undefined
             ? columns * rows
             : Math.max(1, Math.min(holds, columns * rows));
+    // A piece wider or taller than the target is centred on it that way, so that its middle stays
+    // on the target, where Check looks for it.
+    const left =
+        width > target.offsetWidth
+            ? target.offsetLeft + (target.offsetWidth - width) / 2
+            : target.offsetLeft;
+    const top =
+        height > target.offsetHeight
+            ? target.offsetTop + (target.offsetHeight - height) / 2
+            : target.offsetTop;
     const places: { x: number; y: number }[] = [];
     for (let i = 0; i < count; i++) {
         places.push({
-            x: target.offsetLeft + (i % columns) * width,
-            y: target.offsetTop + Math.floor(i / columns) * height,
+            x: left + (i % columns) * width,
+            y: top + Math.floor(i / columns) * height,
         });
     }
     return places;
@@ -422,27 +433,64 @@ function getHeightOf(elt: HTMLElement): number {
     return elt.offsetHeight || Number.parseInt(elt.style.height, 10) || 0;
 }
 
-const isPieceAt = (piece: HTMLElement, place: { x: number; y: number }) =>
-    Math.abs(piece.offsetLeft - place.x) < 0.6 &&
-    Math.abs(piece.offsetTop - place.y) < 0.6;
+type Rect = { x: number; y: number; width: number; height: number };
 
-// Where a piece dropped on a target that holds several pieces goes: the first place that no other
-// piece is in. When every place is taken, the last place, and the piece there goes back (stopDrag),
-// as on an ordinary target that already holds a piece.
+const getRectOf = (elt: HTMLElement): Rect => ({
+    x: elt.offsetLeft,
+    y: elt.offsetTop,
+    width: getWidthOf(elt),
+    height: getHeightOf(elt),
+});
+
+// Whether two rectangles cover any of the same area (more than a rounding error).
+const doRectsOverlap = (a: Rect, b: Rect) =>
+    a.x < b.x + b.width - 0.5 &&
+    b.x < a.x + a.width - 0.5 &&
+    a.y < b.y + b.height - 0.5 &&
+    b.y < a.y + a.height - 0.5;
+
+// The first place in a target that holds several pieces where this piece covers no other piece,
+// or undefined when there is none, or when the target already holds as many pieces as its number.
+function findFreePlaceFor(
+    target: HTMLElement,
+    piece: HTMLElement,
+): { x: number; y: number } | undefined {
+    const otherPieces = getPiecesOfPageOf(target).filter(
+        (other) => other !== piece,
+    );
+    const holds = readNumberAttribute(target, kTargetHoldsAttribute);
+    if (
+        holds !== undefined &&
+        otherPieces.filter((other) => isMiddleOfPieceInside(other, target))
+            .length >= holds
+    ) {
+        return undefined;
+    }
+    const width = getWidthOf(piece);
+    const height = getHeightOf(piece);
+    return getPlacesInTarget(target, piece).find(
+        (place) =>
+            !otherPieces.some((other) =>
+                doRectsOverlap(getRectOf(other), { ...place, width, height }),
+            ),
+    );
+}
+
+// Where a piece dropped on a target that holds several pieces goes: its first free place. When the
+// target is full, the last place, and the pieces there go back (stopDrag), as on an ordinary target
+// that already holds a piece.
 function getPlaceForPieceIn(
     target: HTMLElement,
     piece: HTMLElement,
 ): { x: number; y: number } {
-    const otherPieces = getPiecesOfPageOf(target).filter(
-        (other) => other !== piece,
-    );
     const places = getPlacesInTarget(target, piece);
-    return (
-        places.find(
-            (place) => !otherPieces.some((other) => isPieceAt(other, place)),
-        ) ?? places[places.length - 1]
-    );
+    return findFreePlaceFor(target, piece) ?? places[places.length - 1];
 }
+
+// A target that the page's language hides (adjustDraggablesForLanguage) has no size; its pieces are
+// hidden too, and nothing is asked of them.
+const isHidden = (elt: HTMLElement) =>
+    elt.offsetWidth === 0 && elt.offsetHeight === 0;
 
 // The pieces whose middle is inside the target: the ones that a player has put on it.
 export function findPiecesOn(target: HTMLElement): HTMLElement[] {
@@ -951,22 +999,19 @@ const showCorrect = (e: MouseEvent) => {
                 return; // this one is not required to be in a right place
             }
             if (doesTargetHoldSeveral(target)) {
-                // The target's pieces go into its places in turn, as many as its count asks, or as
-                // it has places; the rest stay where they started.
-                const places = getPlacesInTarget(target, elt);
+                // The target's pieces go into its free places in turn, as many as its count asks,
+                // or as it has room for; the rest stay where they started.
                 const count = readNumberAttribute(
                     target,
                     kTargetCountAttribute,
                 );
-                const wanted =
-                    count === undefined
-                        ? places.length
-                        : Math.min(count, places.length);
                 const done = piecesPutInTarget.get(target) ?? 0;
-                if (done >= wanted) return;
+                if (count !== undefined && done >= count) return;
+                const place = findFreePlaceFor(target, elt);
+                if (!place) return;
                 piecesPutInTarget.set(target, done + 1);
-                elt.style.left = places[done].x + "px";
-                elt.style.top = places[done].y + "px";
+                elt.style.left = place.x + "px";
+                elt.style.top = place.y + "px";
                 return;
             }
             // IF the element has not been moved to a target, elt is showing up here with
@@ -1157,11 +1202,16 @@ const stopDrag = (e: PointerEvent) => {
         page.querySelectorAll<HTMLElement>("[data-draggable-id]"),
     );
     const replaced: { elt: HTMLElement; left: string; top: string }[] = [];
+    const holdingTarget =
+        snapped && snappedTarget && doesTargetHoldSeveral(snappedTarget);
     draggables.forEach((elt: HTMLElement) => {
-        if (elt === dragTarget) {
+        if (elt === dragTarget || !snapped) {
             return;
         }
-        if (rightPosition(elt, dragTarget)) {
+        const isReplaced = holdingTarget
+            ? doRectsOverlap(getRectOf(elt), getRectOf(dragTarget))
+            : rightPosition(elt, dragTarget);
+        if (isReplaced) {
             const originalPosition = originalPositions.get(elt);
             if (originalPosition) {
                 replaced.push({
@@ -1510,7 +1560,10 @@ function checkDraggables(page: HTMLElement) {
         if (doesTargetHoldSeveral(target)) {
             // A target that holds several pieces puts each in a place of its own, so a piece of
             // its own is right anywhere on it.
-            if (!isMiddleOfPieceInside(draggableToCheck, target)) {
+            if (
+                !isHidden(target) &&
+                !isMiddleOfPieceInside(draggableToCheck, target)
+            ) {
                 allCorrect = false;
             }
             return;
@@ -1549,6 +1602,7 @@ function checkDraggables(page: HTMLElement) {
     // A target whose answer is a count is right when it holds that many pieces of its own.
     page.querySelectorAll<HTMLElement>(`[${kTargetCountAttribute}]`).forEach(
         (target) => {
+            if (isHidden(target)) return;
             const wanted = readNumberAttribute(target, kTargetCountAttribute);
             const ownId = target.getAttribute("data-target-of");
             const held = findPiecesOn(target).filter(
