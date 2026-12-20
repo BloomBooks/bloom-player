@@ -378,6 +378,75 @@ describe("data-target-holds", () => {
         expect(isAnswerRight()).toBe(true);
     });
 
+    test("a narrow piece and a wide one both fit in a target that holds two, in either order", () => {
+        for (const wideFirst of [true, false]) {
+            let bowl!: HTMLElement;
+            let wide!: HTMLElement;
+            let narrow!: HTMLElement;
+            makePage((add) => {
+                bowl = add({
+                    ...target("bean", 200, 200, { "data-target-holds": "2" }),
+                    height: "20px",
+                });
+                wide = add({ ...piece("bean", 10, 10), width: "60px" });
+                narrow = add(piece("bean", 10, 40));
+            });
+
+            const order = wideFirst ? [wide, narrow] : [narrow, wide];
+            order.forEach((bean) => dragPieceTo(bean, 230, 200));
+
+            expect(findPiecesOn(bowl)).toHaveLength(2);
+            expect(
+                Math.abs(wide.offsetLeft - narrow.offsetLeft),
+            ).toBeGreaterThanOrEqual(wideFirst ? 60 : 20);
+            undoPrepareActivity(page);
+        }
+    });
+
+    test("Show Answer fits a narrow piece beside a wide one", () => {
+        let bowl!: HTMLElement;
+        makePage((add) => {
+            bowl = add({
+                ...target("bean", 200, 200, {
+                    "data-target-holds": "2",
+                    "data-target-count": "2",
+                }),
+                height: "20px",
+            });
+            add({ ...piece("bean", 10, 10), width: "60px" });
+            add(piece("bean", 10, 40));
+        });
+
+        clickButton("show-correct-button");
+
+        expect(findPiecesOn(bowl)).toHaveLength(2);
+    });
+
+    test("a drop never sends back a piece of a neighbouring target", () => {
+        let wide!: HTMLElement;
+        let small!: HTMLElement;
+        makePage((add) => {
+            add({
+                ...target("big", 200, 200, { "data-target-holds": "any" }),
+                height: "20px",
+            });
+            add({
+                ...target("small", 305, 200, { "data-target-holds": "any" }),
+                width: "20px",
+                height: "20px",
+            });
+            wide = add({ ...piece("big", 10, 10), width: "140px" });
+            small = add(piece("small", 10, 40));
+        });
+
+        dragPieceTo(wide, 190, 200);
+        dragPieceTo(small, 305, 200);
+        dragPieceTo(wide, 190, 200);
+
+        expect(positionOf(wide)).toEqual([180, 200]);
+        expect(positionOf(small)).toEqual([305, 200]);
+    });
+
     test("a target that no piece belongs to still takes pieces", () => {
         let bean!: HTMLElement;
         makePage((add) => {

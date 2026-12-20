@@ -377,9 +377,10 @@ export const kDropAnywhereAttribute = "data-drop-anywhere";
 const doesTargetHoldSeveral = (target: HTMLElement) =>
     target.hasAttribute(kTargetHoldsAttribute);
 
-// The places, in order, where a target that holds several pieces puts pieces of this piece's size:
-// rows of places as wide and high as the piece, from the target's top left corner, left to right
-// and then top to bottom, as many as the target holds and has room for (at least one).
+// The places, in order, where a target that holds several pieces can put a piece of this piece's
+// size: rows of places as wide and high as the piece, from the target's top left corner, left to
+// right and then top to bottom, as many as there is room for (at least one). How many pieces the
+// target holds is up to findFreePlaceAmong.
 function getPlacesInTarget(
     target: HTMLElement,
     piece: HTMLElement,
@@ -389,12 +390,7 @@ function getPlacesInTarget(
     const height = getHeightOf(piece) || target.offsetHeight || 1;
     const columns = Math.max(1, Math.floor(target.offsetWidth / width));
     const rows = Math.max(1, Math.floor(target.offsetHeight / height));
-    // "any", or anything else that is not a number, holds as many as there is room for.
-    const holds = readNumberAttribute(target, kTargetHoldsAttribute);
-    const count =
-        holds === undefined
-            ? columns * rows
-            : Math.max(1, Math.min(holds, columns * rows));
+    const count = columns * rows;
     // A piece wider or taller than the target is centred on it that way, so that its middle stays
     // on the target, where Check looks for it.
     const left =
@@ -449,42 +445,77 @@ const doRectsOverlap = (a: Rect, b: Rect) =>
     a.y < b.y + b.height - 0.5 &&
     b.y < a.y + a.height - 0.5;
 
-// The first place in a target that holds several pieces where this piece covers no other piece,
-// or undefined when there is none, or when the target already holds as many pieces as its number.
-function findFreePlaceFor(
+// The pieces other than this one that are on the target.
+const getOccupantsOf = (target: HTMLElement, piece: HTMLElement) =>
+    findPiecesOn(target).filter((other) => other !== piece);
+
+// The first place in a target that holds several pieces where this piece covers none of the pieces
+// already on the target, or undefined when there is none, or when those pieces already number as
+// many as the target holds. "any", or anything else that is not a number, holds as many as there is
+// room for.
+function findFreePlaceAmong(
     target: HTMLElement,
     piece: HTMLElement,
+    occupants: HTMLElement[],
 ): { x: number; y: number } | undefined {
-    const otherPieces = getPiecesOfPageOf(target).filter(
-        (other) => other !== piece,
-    );
     const holds = readNumberAttribute(target, kTargetHoldsAttribute);
-    if (
-        holds !== undefined &&
-        otherPieces.filter((other) => isMiddleOfPieceInside(other, target))
-            .length >= holds
-    ) {
+    if (holds !== undefined && occupants.length >= Math.max(1, holds)) {
         return undefined;
     }
     const width = getWidthOf(piece);
     const height = getHeightOf(piece);
-    return getPlacesInTarget(target, piece).find(
-        (place) =>
-            !otherPieces.some((other) =>
-                doRectsOverlap(getRectOf(other), { ...place, width, height }),
-            ),
-    );
+    // Besides the grid at the piece's own size, the places just right of and just below each piece
+    // already there, where they leave room, so that pieces of other sizes pack together. Top to
+    // bottom, then left to right.
+    const candidates = getPlacesInTarget(target, piece);
+    occupants.forEach((other) => {
+        const rect = getRectOf(other);
+        candidates.push({ x: rect.x + rect.width, y: rect.y });
+        candidates.push({ x: target.offsetLeft, y: rect.y + rect.height });
+    });
+    const fitsInTarget = (place: { x: number; y: number }) =>
+        width > target.offsetWidth ||
+        height > target.offsetHeight ||
+        (place.x + width <= target.offsetLeft + target.offsetWidth + 0.5 &&
+            place.y + height <= target.offsetTop + target.offsetHeight + 0.5);
+    return candidates
+        .filter(fitsInTarget)
+        .sort((a, b) => a.y - b.y || a.x - b.x)
+        .find(
+            (place) =>
+                !occupants.some((other) =>
+                    doRectsOverlap(getRectOf(other), {
+                        ...place,
+                        width,
+                        height,
+                    }),
+                ),
+        );
 }
 
-// Where a piece dropped on a target that holds several pieces goes: its first free place. When the
-// target is full, the last place, and the pieces there go back (stopDrag), as on an ordinary target
-// that already holds a piece.
-function getPlaceForPieceIn(
+// Where a piece dropped on a target that holds several pieces goes, and the piece that it replaces:
+// its first free place, replacing none; or, when the target is full, the place of the last piece on
+// it, which goes back to its start (stopDrag), as on an ordinary target that already holds a piece.
+// Pieces of other targets are never replaced.
+type PlacementInTarget = {
+    place: { x: number; y: number };
+    replaces: HTMLElement | undefined;
+};
+function getPlacementIn(
     target: HTMLElement,
     piece: HTMLElement,
-): { x: number; y: number } {
-    const places = getPlacesInTarget(target, piece);
-    return findFreePlaceFor(target, piece) ?? places[places.length - 1];
+): PlacementInTarget {
+    const occupants = getOccupantsOf(target, piece);
+    const free = findFreePlaceAmong(target, piece, occupants);
+    if (free) return { place: free, replaces: undefined };
+    const last = occupants[occupants.length - 1];
+    if (last) {
+        return {
+            place: { x: last.offsetLeft, y: last.offsetTop },
+            replaces: last,
+        };
+    }
+    return { place: getPlacesInTarget(target, piece)[0], replaces: undefined };
 }
 
 // A target that the page's language hides (adjustDraggablesForLanguage) has no size; its pieces are
@@ -1007,7 +1038,11 @@ const showCorrect = (e: MouseEvent) => {
                 );
                 const done = piecesPutInTarget.get(target) ?? 0;
                 if (count !== undefined && done >= count) return;
-                const place = findFreePlaceFor(target, elt);
+                const place = findFreePlaceAmong(
+                    target,
+                    elt,
+                    getOccupantsOf(target, elt),
+                );
                 if (!place) return;
                 piecesPutInTarget.set(target, done + 1);
                 elt.style.left = place.x + "px";
@@ -1076,10 +1111,13 @@ let snapped = false;
 let snappedTarget: HTMLElement | undefined;
 // Whether the piece has moved since the pointer went down on it; a tap is not a drop.
 let pieceMoved = false;
-// For the piece being dragged: its id, and the place it would take in each target that holds several
-// pieces. No other piece moves during a drag, so each place is worked out once.
+// For the piece being dragged: its id, and where it would go in each target that holds several
+// pieces. No other piece moves during a drag, so each placement is worked out once.
 let dragTargetId = "";
-let placeForDragTargetIn = new Map<HTMLElement, { x: number; y: number }>();
+let placementOfDragTargetIn = new Map<HTMLElement, PlacementInTarget>();
+// The placement that the piece would take if let go now, when that is in a target that holds
+// several pieces.
+let snappedPlacement: PlacementInTarget | undefined;
 
 // Bloom desktop has a function getScale, but we do NOT want to use that here
 // because it is not available in Bloom Reader and we don't want to add a dependency.
@@ -1106,7 +1144,8 @@ const startDrag = (e: PointerEvent) => {
     dragTarget.classList.remove("bloom-draggedToTarget");
     pieceMoved = false;
     dragTargetId = target.getAttribute("data-draggable-id") ?? "";
-    placeForDragTargetIn = new Map();
+    placementOfDragTargetIn = new Map();
+    snappedPlacement = undefined;
 };
 
 const elementDrag = (e: PointerEvent) => {
@@ -1119,6 +1158,8 @@ const elementDrag = (e: PointerEvent) => {
     pieceMoved = true;
     snapped = false;
     snappedTarget = undefined;
+    snappedPlacement = undefined;
+    let placementBest: PlacementInTarget | undefined;
     let xBest = x;
     let yBest = y;
     let targetBest: HTMLElement | undefined;
@@ -1135,15 +1176,16 @@ const elementDrag = (e: PointerEvent) => {
                     slot,
                 )
             ) {
-                let place = placeForDragTargetIn.get(slot.target);
-                if (!place) {
-                    place = getPlaceForPieceIn(slot.target, dragTarget);
-                    placeForDragTargetIn.set(slot.target, place);
+                let placement = placementOfDragTargetIn.get(slot.target);
+                if (!placement) {
+                    placement = getPlacementIn(slot.target, dragTarget);
+                    placementOfDragTargetIn.set(slot.target, placement);
                 }
                 deltaMin = 0;
-                xBest = place.x;
-                yBest = place.y;
+                xBest = placement.place.x;
+                yBest = placement.place.y;
                 targetBest = slot.target;
+                placementBest = placement;
             }
             continue;
         }
@@ -1158,6 +1200,7 @@ const elementDrag = (e: PointerEvent) => {
             xBest = slot.x + offsetX;
             yBest = slot.y + offsetY;
             targetBest = slot.target;
+            placementBest = undefined;
         }
     }
     if (deltaMin < 50) {
@@ -1166,6 +1209,7 @@ const elementDrag = (e: PointerEvent) => {
         y = yBest;
         snapped = true;
         snappedTarget = targetBest;
+        snappedPlacement = placementBest;
     }
     dragTarget.style.top = y + "px";
     dragTarget.style.left = x + "px";
@@ -1202,14 +1246,13 @@ const stopDrag = (e: PointerEvent) => {
         page.querySelectorAll<HTMLElement>("[data-draggable-id]"),
     );
     const replaced: { elt: HTMLElement; left: string; top: string }[] = [];
-    const holdingTarget =
-        snapped && snappedTarget && doesTargetHoldSeveral(snappedTarget);
     draggables.forEach((elt: HTMLElement) => {
         if (elt === dragTarget || !snapped) {
             return;
         }
-        const isReplaced = holdingTarget
-            ? doRectsOverlap(getRectOf(elt), getRectOf(dragTarget))
+        // In a target that holds several pieces, only the piece that the placement names.
+        const isReplaced = snappedPlacement
+            ? elt === snappedPlacement.replaces
             : rightPosition(elt, dragTarget);
         if (isReplaced) {
             const originalPosition = originalPositions.get(elt);
