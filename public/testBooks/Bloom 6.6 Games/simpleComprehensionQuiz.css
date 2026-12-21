@@ -1,0 +1,143 @@
+.GameHeader-style,
+.QuizHeader-style {
+  color: var(--game-header-color);
+  background-color: var(--game-header-bg-color);
+  text-align: center;
+  font-size: 16pt;
+}
+.bloom-page.simple-comprehension-quiz {
+  color: var(--game-text-color);
+  --pure-material-primary-rgb: 214, 86, 73;
+  --pure-material-onprimary-rgb: 255, 255, 255;
+  --pure-material-onsurface-rgb: 0, 0, 0;
+}
+.bloom-page.simple-comprehension-quiz .bloom-translationGroup {
+  margin-bottom: 10px;
+  flex-grow: 1;
+}
+.bloom-page.simple-comprehension-quiz .quiz .bloom-translationGroup:first-child {
+  margin-top: calc(var(--page-margin-top) * -1);
+  margin-left: calc(var(--page-margin-left) * -1);
+  margin-right: calc(var(--page-margin-right) * -1);
+}
+.bloom-page.simple-comprehension-quiz .checkbox-and-textbox-choice {
+  display: flex;
+  z-index: 0;
+  /* Checkmark is done as a rotated half-bordered box that is the :after of the div */
+}
+.bloom-page.simple-comprehension-quiz .checkbox-and-textbox-choice input {
+  z-index: 11;
+  left: -10px;
+  top: -8px;
+  display: block;
+  margin: 0;
+  margin-right: -10px;
+  border-radius: 50%;
+  width: 40px;
+  min-width: 40px;
+  height: 40px;
+  opacity: 0;
+}
+.bloom-page.simple-comprehension-quiz .checkbox-and-textbox-choice .placeToPutVariableCircle {
+  z-index: -1;
+  position: absolute;
+  left: -10px;
+  top: -8px;
+  display: block;
+  margin: 0;
+  border-radius: 50%;
+  width: 40px;
+  height: 40px;
+  background-color: rgb(from var(--game-selected-checkbox-bg-color) r g b / 0.6);
+  box-shadow: none;
+  outline: none;
+  opacity: 1;
+  transform: scale(0);
+}
+.bloom-page.simple-comprehension-quiz .checkbox-and-textbox-choice > input + div:before {
+  content: "";
+  display: block;
+  position: absolute;
+  box-sizing: border-box;
+  left: -30px;
+  top: 3px;
+  border: solid 2px;
+  border-color: var(--game-checkbox-outline-color);
+  border-radius: 2px;
+  width: 18px;
+  height: 18px;
+  background-color: white;
+}
+.bloom-page.simple-comprehension-quiz .checkbox-and-textbox-choice > input + div::after {
+  content: "";
+  display: block;
+  position: absolute;
+  top: 3px;
+  left: -30px;
+  width: 10px;
+  height: 5px;
+  border: solid 2px transparent;
+  border-right: none;
+  border-top: none;
+  transform: translate(3px, 4px) rotate(-45deg);
+}
+.bloom-page.simple-comprehension-quiz .checkbox-and-textbox-choice > input:checked ~ .placeToPutVariableCircle {
+  background-color: var(--game-selected-checkbox-bg-color);
+}
+.bloom-page.simple-comprehension-quiz .checkbox-and-textbox-choice > input:checked + div::before {
+  border-color: var(--game-selected-checkbox-outline-color);
+  background-color: var(--game-selected-checkbox-bg-color);
+}
+.bloom-page.simple-comprehension-quiz .checkbox-and-textbox-choice > input:checked + div::after {
+  border-color: var(--game-selected-checkbox-color);
+}
+.bloom-page.simple-comprehension-quiz .checkbox-and-textbox-choice input:active ~ .placeToPutVariableCircle {
+  opacity: 0.5;
+  transform: scale(1);
+  transition: opacity 0.3s, transform 0.2s;
+}
+.bloom-editable.QuizHeader-style[contentEditable="true"][data-languageTipContent]:not(
+        [data-languageTipContent=""]
+    ):after,
+.bloom-editable.QuizAnswer-style[contentEditable="true"][data-languageTipContent]:not(
+        [data-languageTipContent=""]
+    ):after,
+.bloom-editable.QuizQuestion-style[contentEditable="true"][data-languageTipContent]:not(
+        [data-languageTipContent=""]
+    ):after {
+  margin-right: 24px;
+}
+.editMode .bloom-editable.QuizAnswer-style:not(
+        .cke_focus
+    )[contentEditable="true"][data-languageTipContent]:not(
+        [data-languageTipContent=""]
+    ):after,
+.editMode .bloom-editable.QuizQuestion-style:not(
+        .cke_focus
+    )[contentEditable="true"][data-languageTipContent]:not(
+        [data-languageTipContent=""]
+    ):after {
+  content: none;
+}
+body.editMode .bloom-page.simple-comprehension-quiz .checkbox-and-textbox-choice.empty {
+  opacity: 0.5;
+  display: flex;
+}
+.bloom-page.simple-comprehension-quiz .checkbox-and-textbox-choice.empty {
+  display: none;
+}
+.bloom-page.simple-comprehension-quiz .checkbox-and-textbox-choice.wasSelectedAtOnePoint:not(.correct-answer) {
+  opacity: 0.5;
+}
+.bloom-page.simple-comprehension-quiz.numberedPage::after {
+  color: var(--game-page-number-color);
+  --pageNumber-background-color: var(--page-background-color);
+}
+.simple-comprehension-quiz .QuizQuestion-style,
+.simple-comprehension-quiz .checkbox-and-textbox-choice {
+  margin-left: 25px !important;
+  margin-right: 25px !important;
+  width: auto;
+}
+/*# sourceMappingURL=simpleComprehensionQuiz.css.map */
+/*# sourceMappingURL=simpleComprehensionQuiz.css.map */
