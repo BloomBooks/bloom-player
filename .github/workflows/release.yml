@@ -6,12 +6,13 @@ permissions:
     actions: write
 
 # Which npm dist-tag each branch publishes to (release -> latest,
-# master -> alpha) is configured in .releaserc.json.
+# master -> alpha, games-2027 -> games-2027) is configured in .releaserc.json.
 on:
     push:
         branches:
             - release
             - master
+            - games-2027
 
 jobs:
     build-test-release:
@@ -126,8 +127,10 @@ jobs:
                   echo "Once it does, run the 'Trigger Dependent Builds' workflow by hand."
                   exit 1
 
+            # Only the release and alpha channels feed Bloom Library, Bloom Reader and Bloom's
+            # alpha; a games-2027 prerelease is installed only by Bloom's games-2027 branch.
             - name: Trigger dependent builds if release published
-              if: steps.semantic_release.outputs.new_release_published == 'true'
+              if: steps.semantic_release.outputs.new_release_published == 'true' && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/release')
               uses: actions/github-script@v7
               with:
                   script: |

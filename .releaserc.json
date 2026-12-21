@@ -1,6 +1,7 @@
 {
     "branches": [
         "release",
-        { "name": "master", "channel": "alpha", "prerelease": "alpha" }
+        { "name": "master", "channel": "alpha", "prerelease": "alpha" },
+        { "name": "games-2027", "channel": "games-2027", "prerelease": "games-2027" }
     ]
 }
