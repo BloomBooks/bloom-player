@@ -123,6 +123,7 @@ const restorePosition = (
     elt.style.left = saved.x;
     elt.style.top = saved.y;
     elt.classList.remove("bloom-draggedToTarget");
+    piecesLaidOut.delete(elt);
 };
 
 // This method may be specific to BloomDesktop.
@@ -383,13 +384,23 @@ const doesTargetHoldSeveral = (target: HTMLElement) =>
 // target has a row of its own and is centred on the target across, and a piece taller than the
 // target, in the first row, is centred on it up and down, so that its middle stays on the target. The
 // rows go on below the target when it has no more room: a target never refuses a piece for want of
-// room, and the pieces that overflow it still count as on it (findPiecesOn).
+// room, and the pieces that overflow it still count as on it (findPiecesOn). A piece that would go
+// past the edge of the page stops at that edge, over the pieces there, so that the player can still
+// see it and drag it.
 type Place = { x: number; y: number };
 function layOutPiecesIn(target: HTMLElement, pieces: HTMLElement[]): Place[] {
     const left = target.offsetLeft;
     const top = target.offsetTop;
     const width = target.offsetWidth;
     const height = target.offsetHeight;
+    // The page, or whatever the pieces are positioned in.
+    const area =
+        (target.offsetParent as HTMLElement | null) ??
+        (target.closest(".bloom-page") as HTMLElement | null);
+    const areaWidth = area?.offsetWidth ?? 0;
+    const areaHeight = area?.offsetHeight ?? 0;
+    const keepOnArea = (value: number, size: number, areaSize: number) =>
+        areaSize > 0 ? Math.max(0, Math.min(value, areaSize - size)) : value;
     let x = left;
     let y = top;
     let rowHeight = 0;
@@ -411,7 +422,10 @@ function layOutPiecesIn(target: HTMLElement, pieces: HTMLElement[]): Place[] {
         };
         x += pieceWidth;
         rowHeight = Math.max(rowHeight, place.y + pieceHeight - y);
-        return place;
+        return {
+            x: keepOnArea(place.x, pieceWidth, areaWidth),
+            y: keepOnArea(place.y, pieceHeight, areaHeight),
+        };
     });
 }
 
@@ -1199,10 +1213,8 @@ const elementDrag = (e: PointerEvent) => {
 };
 
 const putPieceBackAtItsStart = (piece: HTMLElement) => {
-    const oldPosition = originalPositions.get(piece);
-    piece.style.top = oldPosition?.y + "px";
-    piece.style.left = oldPosition?.x + "px";
-    piece.classList.remove("bloom-draggedToTarget");
+    const start = originalPositions.get(piece);
+    restorePosition(piece, start && { x: start.x + "px", y: start.y + "px" });
 };
 
 const stopDrag = (e: PointerEvent) => {

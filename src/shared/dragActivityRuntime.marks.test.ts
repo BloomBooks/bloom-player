@@ -591,6 +591,50 @@ describe("data-target-holds", () => {
         expect(findPiecesOn(lower)).toHaveLength(0);
     });
 
+    test("a piece that would overflow past the bottom of the page stops at its edge, and still counts", () => {
+        let bowl!: HTMLElement;
+        const beans: HTMLElement[] = [];
+        makePage((add) => {
+            bowl = add({
+                ...target("bean", 200, 470, { "data-target-holds": "any" }),
+                width: "40px",
+                height: "20px",
+            });
+            for (let i = 0; i < 3; i++)
+                beans.push(add(piece("bean", 10, 10 + 30 * i)));
+        });
+
+        beans.forEach((bean) => dragPieceTo(bean, 205, 470));
+
+        expect(positionOf(beans[2])).toEqual([200, 480]);
+        expect(findPiecesOn(bowl)).toHaveLength(3);
+    });
+
+    test("a piece that Try Again puts back where it had overflowed a target is no longer on it", () => {
+        // Devin's example on PR 474: the third bean starts where the bowl puts it when it overflows.
+        makePage((add) => {
+            add({
+                ...target("bean", 200, 200, {
+                    "data-target-holds": "any",
+                    "data-target-count": "1",
+                }),
+                width: "40px",
+                height: "20px",
+            });
+            add(piece("bean", 10, 10));
+            add(piece("bean", 10, 40));
+            add(piece("bean", 200, 220));
+        });
+        const beans = Array.from(
+            page.querySelectorAll<HTMLElement>("[data-draggable-id]"),
+        );
+        beans.forEach((bean) => dragPieceTo(bean, 205, 200));
+        expect(positionOf(beans[2]), "test setup").toEqual([200, 220]);
+        expect(isAnswerRight(), "three beans").toBe(false);
+
+        expect(isAnswerRight(), "no beans, after Try Again").toBe(false);
+    });
+
     test("a full target takes a piece of any size in place of its last one", () => {
         // Devin's example on PR 474: a 100px square target that holds three, with a 60×80, a 30×40
         // and a 30×20 piece in it, takes a 20×60 piece in place of the 30×20 one.
