@@ -53,10 +53,21 @@ gh run list --repo BloomBooks/bloom-player --workflow nightly.yml --branch maste
 
 A developer's own run of the workflow on master counts too.
 
-If it passed, say so, close or comment on cards as step 7 says, and stop. A test named in the
-report under "Passed only on a retry" did not fail the night, but it is a flaky test, and the
-no-flaky-tests rule applies: give it a card as a failure (steps 3 and 4), saying that it passed only
-on a retry.
+A run that someone reran (`attempt` above 1) keeps its id, and `gh run list` and `gh run view` show
+its latest attempt. Triage its first attempt: a pass on a rerun does not undo the first attempt's
+failure. So add `--attempt 1` to each `gh run view` below for such a run, and take its conclusion
+from `gh run view <id> --repo BloomBooks/bloom-player --attempt 1 --json conclusion`.
+
+Whether the run passed or failed, find the tests that passed only on a retry. Download the run's
+`nightly-test-results` artifact (`gh run download <id> --repo BloomBooks/bloom-player --name
+nightly-test-results --dir <folder>`) and list each test whose `status` is `"flaky"` in
+`e2e-results.json` and `games-results.json`. Don't rely on the Slack report for them: a run started
+without `post_report` has no report, and a failed step's log does not show a suite that passed. Such
+a test did not fail the night, but it is a flaky test, and the no-flaky-tests rule applies: give it
+a card as a failure (steps 3 and 4), saying that it passed only on a retry.
+
+If the run passed, handle its flaky tests as above, close or comment on cards as step 7 says, and
+stop.
 
 ## 2. For each failed run, name what failed
 
