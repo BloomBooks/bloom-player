@@ -19,7 +19,7 @@ import { fileURLToPath } from "node:url";
 /** The suites, in the order the workflow runs them. `step` is the name of the workflow step that
  * runs the suite (its timing is read by that name), `outcomeVariable` the environment variable that
  * holds that step's outcome, `junit` its results file and `json` its Playwright JSON report. */
-export const suites = [
+const suites = [
     {
         label: "Unit tests (vitest)",
         step: "Run unit tests",
@@ -111,7 +111,7 @@ function formatOutcome(label, outcome) {
 
 /** One suite's line. A suite that ran shows its counts, which say more than "failure"; one that
  * left no readable results reads as failed, so the night cannot look good while it is red. */
-export function formatSuite(label, outcome, counts, seconds) {
+function formatSuite(label, outcome, counts, seconds) {
     // No timing for a suite that never ran: GitHub reports a skipped step as starting and ending at
     // once, which would read "(0s)".
     if (!outcome || outcome === "skipped" || outcome === "cancelled") {
@@ -131,8 +131,8 @@ export function formatSuite(label, outcome, counts, seconds) {
     return `${glyph} ${label} - ${parts.join(", ")}${time}`;
 }
 
-/** The whole message. `outcomes` maps each suite's outcomeVariable, and BUILD, to its step's
- * outcome; `results` maps each suite's file names to their text (absent when missing); `timings`
+/** The whole message. `outcomes` maps each suite's outcomeVariable, BUILD and BROWSERS (the step
+ * that installs Playwright's browsers) to its step's outcome; `results` maps each suite's file names to their text (absent when missing); `timings`
  * maps step names to seconds, with `total` the whole job's time. */
 export function composeReport({
     outcomes,
@@ -142,10 +142,18 @@ export function composeReport({
     runUrl,
 }) {
     const lines = [];
-    // The build is a prerequisite, not a suite, so it gets a line only when it is why the suites
-    // below have nothing to say.
+    // The build and the browsers' install are prerequisites, not suites, so each gets a line only
+    // when it is why the suites below have nothing to say. The browsers' install runs only after a
+    // build that succeeded.
     if (outcomes.BUILD !== "success")
         lines.push(formatOutcome("Build", outcomes.BUILD));
+    else if (outcomes.BROWSERS && outcomes.BROWSERS !== "success")
+        lines.push(
+            formatOutcome(
+                "Installing Playwright's browsers",
+                outcomes.BROWSERS,
+            ),
+        );
     const retried = [];
     for (const suite of suites) {
         const outcome = outcomes[suite.outcomeVariable];
@@ -170,10 +178,7 @@ export function composeReport({
         }
     }
 
-    const cancelled = [
-        outcomes.BUILD,
-        ...suites.map((s) => outcomes[s.outcomeVariable]),
-    ].includes("cancelled");
+    const cancelled = Object.values(outcomes).includes("cancelled");
     const anyFailed = lines.some((line) => line.startsWith(glyphs.failure));
     const headline = cancelled
         ? "🚫 **bloom-player nightly run cancelled**"
@@ -304,10 +309,9 @@ async function main() {
             "usage: node scripts/nightly-report.mjs <results folder>",
         );
     const outcomes = Object.fromEntries(
-        ["BUILD", ...suites.map((s) => s.outcomeVariable)].map((v) => [
-            v,
-            process.env[v] ?? "",
-        ]),
+        ["BUILD", "BROWSERS", ...suites.map((s) => s.outcomeVariable)].map(
+            (v) => [v, process.env[v] ?? ""],
+        ),
     );
     const content = composeReport({
         outcomes,

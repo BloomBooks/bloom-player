@@ -57,6 +57,7 @@ const jsonWithRetry = JSON.stringify({
 
 const allPassed = {
     BUILD: "success",
+    BROWSERS: "success",
     UNIT_TESTS: "success",
     E2E_TESTS: "success",
     GAME_TESTS: "success",
@@ -197,6 +198,27 @@ describe("composeReport", () => {
         expect(message).toContain("* ❌ Build - failure");
         expect(message).toContain("* ⏭️ Game tests - skipped");
         expect(message.split("\n")[0]).toContain("failed");
+    });
+
+    it("says that the browsers' install failed, and reports the night as failed", () => {
+        const message = composeReport({
+            outcomes: {
+                ...allPassed,
+                BROWSERS: "failure",
+                E2E_TESTS: "skipped",
+                GAME_TESTS: "skipped",
+            },
+            results: { "vitest-junit.xml": vitestJUnit },
+            branch: "master",
+            runUrl,
+        });
+        expect(message).toContain(
+            "* ❌ Installing Playwright's browsers - failure",
+        );
+        expect(message).toContain("* ⏭️ End-to-end tests - skipped");
+        expect(message.split("\n")[0]).toBe(
+            "❌ **bloom-player nightly run failed** on master",
+        );
     });
 
     it("reports a cancelled night as cancelled", () => {

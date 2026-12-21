@@ -94,7 +94,7 @@ jobs:
                   PLAYWRIGHT_JSON_OUTPUT_FILE: nightly-results/e2e-results.json
                   PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/e2e
                   PLAYWRIGHT_HTML_OPEN: never
-              run: pnpm exec playwright test --reporter=list,junit,json,html --output test-results/e2e
+              run: pnpm test:e2e --reporter=list,junit,json,html --output test-results/e2e
 
             - name: Run game tests
               id: game_tests
@@ -104,7 +104,7 @@ jobs:
                   PLAYWRIGHT_JSON_OUTPUT_FILE: nightly-results/games-results.json
                   PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/games
                   PLAYWRIGHT_HTML_OPEN: never
-              run: pnpm exec playwright test --config playwright.games.config.ts --reporter=list,junit,json,html --output test-results/games
+              run: pnpm test:e2e:games --reporter=list,junit,json,html --output test-results/games
 
             - name: Upload test results
               if: ${{ always() }}
@@ -135,6 +135,7 @@ jobs:
               if: ${{ always() && inputs.post_report }}
               env:
                   BUILD: ${{ steps.build.outcome }}
+                  BROWSERS: ${{ steps.browsers.outcome }}
                   UNIT_TESTS: ${{ steps.unit_tests.outcome }}
                   E2E_TESTS: ${{ steps.e2e_tests.outcome }}
                   GAME_TESTS: ${{ steps.game_tests.outcome }}
