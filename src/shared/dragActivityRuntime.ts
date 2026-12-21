@@ -409,7 +409,7 @@ function layOutPiecesIn(target: HTMLElement, pieces: HTMLElement[]): Place[] {
                     ? top + (height - pieceHeight) / 2
                     : y,
         };
-        x = Math.max(x + pieceWidth, place.x + pieceWidth);
+        x += pieceWidth;
         rowHeight = Math.max(rowHeight, place.y + pieceHeight - y);
         return place;
     });
@@ -417,7 +417,10 @@ function layOutPiecesIn(target: HTMLElement, pieces: HTMLElement[]): Place[] {
 
 // Where a target that holds several pieces last put each piece (putPieceIn). A piece that is still
 // there is on that target, though it overflowed it; once it moves, the entry no longer counts.
-const piecesLaidOut = new WeakMap<HTMLElement, { target: HTMLElement } & Place>();
+const piecesLaidOut = new WeakMap<
+    HTMLElement,
+    { target: HTMLElement } & Place
+>();
 
 function putPieceIn(target: HTMLElement, piece: HTMLElement, place: Place) {
     piece.style.left = place.x + "px";
@@ -468,6 +471,7 @@ const getOccupantsOf = (target: HTMLElement, piece: HTMLElement) =>
 // to its start (stopDrag), as on an ordinary target that already holds a piece, and the dropped piece
 // takes its turn. "any", or anything else that is not a number, holds every piece dropped on it.
 type PlacementInTarget = {
+    target: HTMLElement;
     // Where each piece of the target goes, the dropped piece last.
     layout: { piece: HTMLElement; place: Place }[];
     replaces: HTMLElement | undefined;
@@ -485,6 +489,7 @@ function getPlacementIn(
     const pieces = [...occupants, piece];
     const places = layOutPiecesIn(target, pieces);
     return {
+        target,
         layout: pieces.map((p, i) => ({ piece: p, place: places[i] })),
         replaces,
     };
@@ -1216,54 +1221,43 @@ const stopDrag = (e: PointerEvent) => {
     dragTarget.removeEventListener("pointerup", stopDrag);
     dragTarget.removeEventListener("pointermove", elementDrag);
 
-    // If there was already a draggable in that slot, move the one we are replacing
-    // back to its original position.
-    // Enhance: animate?
-    const page = dragTarget.closest(".bloom-page") as HTMLElement;
-    const draggables = Array.from(
-        page.querySelectorAll<HTMLElement>("[data-draggable-id]"),
-    );
-    const replaced: { elt: HTMLElement; left: string; top: string }[] = [];
-    draggables.forEach((elt: HTMLElement) => {
-        if (elt === dragTarget || !snapped) {
-            return;
-        }
-        // In a target that holds several pieces, only the piece that the placement names.
-        const isReplaced = snappedPlacement
-            ? elt === snappedPlacement.replaces
-            : rightPosition(elt, dragTarget);
-        if (isReplaced) {
-            const originalPosition = originalPositions.get(elt);
-            if (originalPosition) {
-                replaced.push({
-                    elt,
-                    left: elt.style.left,
-                    top: elt.style.top,
-                });
-                elt.style.left = originalPosition.x + "px";
-                elt.style.top = originalPosition.y + "px";
-                elt.classList.remove("bloom-draggedToTarget");
-            }
-        }
-    });
-    // A target that holds several pieces lays its pieces out again, the dropped one last.
-    const laidOutAgain: {
+    // Every piece other than the dragged one that the drop moves, as it was before, so that a drop
+    // that the host refuses can put it back.
+    const movedByDrop: {
         elt: HTMLElement;
         left: string;
         top: string;
+        onTarget: boolean;
         laidOut: ReturnType<typeof piecesLaidOut.get>;
     }[] = [];
-    if (snapped && snappedTarget && snappedPlacement) {
-        for (const { piece, place } of snappedPlacement.layout) {
-            if (piece !== dragTarget) {
-                laidOutAgain.push({
-                    elt: piece,
-                    left: piece.style.left,
-                    top: piece.style.top,
-                    laidOut: piecesLaidOut.get(piece),
-                });
+    const rememberBeforeDrop = (elt: HTMLElement) =>
+        movedByDrop.push({
+            elt,
+            left: elt.style.left,
+            top: elt.style.top,
+            onTarget: elt.classList.contains("bloom-draggedToTarget"),
+            laidOut: piecesLaidOut.get(elt),
+        });
+    if (snapped) {
+        // A piece already in that place goes back to its start; in a target that holds several
+        // pieces, only the piece that the placement names.
+        // Enhance: animate?
+        getPiecesOfPageOf(dragTarget).forEach((elt: HTMLElement) => {
+            if (elt === dragTarget || !originalPositions.has(elt)) return;
+            const isReplaced = snappedPlacement
+                ? elt === snappedPlacement.replaces
+                : rightPosition(elt, dragTarget);
+            if (isReplaced) {
+                rememberBeforeDrop(elt);
+                putPieceBackAtItsStart(elt);
             }
-            putPieceIn(snappedTarget, piece, place);
+        });
+    }
+    // A target that holds several pieces lays its pieces out again, the dropped one last.
+    if (snappedPlacement) {
+        for (const { piece, place } of snappedPlacement.layout) {
+            if (piece !== dragTarget) rememberBeforeDrop(piece);
+            putPieceIn(snappedPlacement.target, piece, place);
         }
     }
 
@@ -1276,15 +1270,11 @@ const stopDrag = (e: PointerEvent) => {
             false
     ) {
         putPieceBackAtItsStart(dragTarget);
-        laidOutAgain.forEach(({ elt, left, top, laidOut }) => {
+        movedByDrop.forEach(({ elt, left, top, onTarget, laidOut }) => {
             elt.style.left = left;
             elt.style.top = top;
+            elt.classList.toggle("bloom-draggedToTarget", onTarget);
             if (laidOut) piecesLaidOut.set(elt, laidOut);
-        });
-        replaced.forEach(({ elt, left, top }) => {
-            elt.style.left = left;
-            elt.style.top = top;
-            elt.classList.add("bloom-draggedToTarget");
         });
     }
 };
@@ -1588,6 +1578,14 @@ function checkDraggables(page: HTMLElement) {
     const draggables = Array.from(
         page.querySelectorAll<HTMLElement>("[data-draggable-id]"),
     );
+    // The pieces on each target that holds several, found once for the whole check.
+    const piecesOnTarget = new Map<HTMLElement, HTMLElement[]>();
+    const getPiecesOn = (target: HTMLElement) => {
+        if (!piecesOnTarget.has(target)) {
+            piecesOnTarget.set(target, findPiecesOn(target));
+        }
+        return piecesOnTarget.get(target)!;
+    };
     draggables.forEach((draggableToCheck: HTMLElement) => {
         const targetId = draggableToCheck.getAttribute("data-draggable-id");
         const target = page.querySelector(
@@ -1609,7 +1607,7 @@ function checkDraggables(page: HTMLElement) {
             // its own is right anywhere on it.
             if (
                 !isHidden(target) &&
-                !findPiecesOn(target).includes(draggableToCheck)
+                !getPiecesOn(target).includes(draggableToCheck)
             ) {
                 allCorrect = false;
             }

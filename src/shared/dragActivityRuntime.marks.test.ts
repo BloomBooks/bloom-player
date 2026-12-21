@@ -758,7 +758,7 @@ describe("data-target-count", () => {
         return { beans, pebble };
     }
 
-    test("Check is right when the target holds that many of its pieces, and wrong with one more or one less", () => {
+    test("Check is right when the target holds that many of its pieces, and wrong with one more", () => {
         const { beans } = makeBowlPage(3);
         beans.slice(0, 3).forEach((bean, i) => putAt(bean, 200 + 20 * i, 200));
         expect(isAnswerRight()).toBe(true);
