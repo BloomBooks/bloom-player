@@ -429,28 +429,36 @@ function layOutPiecesIn(target: HTMLElement, pieces: HTMLElement[]): Place[] {
     });
 }
 
-// Where a target that holds several pieces last put each piece (putPieceIn). A piece that is still
-// there is on that target, though it overflowed it; once it moves, the entry no longer counts.
+// Where a target that holds several pieces last put each piece (putPiecesIn), and its turn in that
+// target's layout. A piece that is still there is on that target, though it overflowed it; once it
+// moves, the entry no longer counts.
 const piecesLaidOut = new WeakMap<
     HTMLElement,
-    { target: HTMLElement } & Place
+    { target: HTMLElement; turn: number } & Place
 >();
 
-function putPieceIn(target: HTMLElement, piece: HTMLElement, place: Place) {
-    piece.style.left = place.x + "px";
-    piece.style.top = place.y + "px";
-    piecesLaidOut.set(piece, { target, ...place });
+// Puts each piece in its place in the target, in turn.
+function putPiecesIn(
+    target: HTMLElement,
+    layout: { piece: HTMLElement; place: Place }[],
+) {
+    layout.forEach(({ piece, place }, turn) => {
+        piece.style.left = place.x + "px";
+        piece.style.top = place.y + "px";
+        piecesLaidOut.set(piece, { target, turn, ...place });
+    });
 }
 
-// The target that laid the piece out where it now is, or undefined when none did.
-const getTargetThatLaidOut = (piece: HTMLElement) => {
+// Where a target laid the piece out, while it is still there; otherwise undefined.
+const getLaidOut = (piece: HTMLElement) => {
     const laidOut = piecesLaidOut.get(piece);
     return laidOut &&
         Math.abs(laidOut.x - piece.offsetLeft) < 0.6 &&
         Math.abs(laidOut.y - piece.offsetTop) < 0.6
-        ? laidOut.target
+        ? laidOut
         : undefined;
 };
+const getTargetThatLaidOut = (piece: HTMLElement) => getLaidOut(piece)?.target;
 
 // The whole number that the attribute holds, or undefined when it holds none.
 function readNumberAttribute(
@@ -470,14 +478,20 @@ function getHeightOf(elt: HTMLElement): number {
     return elt.offsetHeight || Number.parseInt(elt.style.height, 10) || 0;
 }
 
-// The pieces other than this one that are on the target, in the order of their places: top to
-// bottom, then left to right.
-const getOccupantsOf = (target: HTMLElement, piece: HTMLElement) =>
-    findPiecesOn(target)
+// The pieces other than this one that are on the target, in the order of their places: first any
+// that the target did not lay out, top to bottom and then left to right, then the rest in their turn
+// in its layout, which a piece kept on the page (layOutPiecesIn) may show out of order.
+const getOccupantsOf = (target: HTMLElement, piece: HTMLElement) => {
+    const turnOf = (elt: HTMLElement) => getLaidOut(elt)?.turn ?? -1;
+    return findPiecesOn(target)
         .filter((other) => other !== piece)
         .sort(
-            (a, b) => a.offsetTop - b.offsetTop || a.offsetLeft - b.offsetLeft,
+            (a, b) =>
+                turnOf(a) - turnOf(b) ||
+                a.offsetTop - b.offsetTop ||
+                a.offsetLeft - b.offsetLeft,
         );
+};
 
 // What a drop of the piece on a target that holds several pieces does: the target lays out its
 // pieces again with the dropped piece last, so that the room that a piece dragged away left is filled.
@@ -1052,7 +1066,10 @@ const showCorrect = (e: MouseEvent) => {
         });
     piecesPutInTarget.forEach((pieces, target) => {
         const places = layOutPiecesIn(target, pieces);
-        pieces.forEach((piece, i) => putPieceIn(target, piece, places[i]));
+        putPiecesIn(
+            target,
+            pieces.map((piece, i) => ({ piece, place: places[i] })),
+        );
     });
     Array.from(
         currentPage.getElementsByClassName(
@@ -1267,10 +1284,10 @@ const stopDrag = (e: PointerEvent) => {
     }
     // A target that holds several pieces lays its pieces out again, the dropped one last.
     if (snappedPlacement) {
-        for (const { piece, place } of snappedPlacement.layout) {
+        snappedPlacement.layout.forEach(({ piece }) => {
             if (piece !== dragTarget) rememberBeforeDrop(piece);
-            putPieceIn(snappedPlacement.target, piece, place);
-        }
+        });
+        putPiecesIn(snappedPlacement.target, snappedPlacement.layout);
     }
 
     // Once the drop has settled, the host hears of it, unless the piece was only tapped. When the
@@ -1299,6 +1316,9 @@ const getVisibleText = (elt: HTMLElement): string => {
 };
 
 const rightPosition = (draggableToCheck: HTMLElement, target: HTMLElement) => {
+    // A piece that a target that holds several pieces laid out belongs to that target alone, though
+    // the page's edge put it where another target's piece would go.
+    if (getTargetThatLaidOut(draggableToCheck)) return false;
     // Note: in some cases, some of the draggables and their targets are hidden (e.g.,
     // the word spelling game keeps letter draggables that are not needed for the
     // current word in case they are needed in another language.)

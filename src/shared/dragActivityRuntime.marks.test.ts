@@ -610,6 +610,57 @@ describe("data-target-holds", () => {
         expect(findPiecesOn(bowl)).toHaveLength(3);
     });
 
+    test("a full target near the page's edge replaces the piece that came last in its layout", () => {
+        // Devin's example on PR 474: the tall third piece stops at the page's edge, above the
+        // second piece, but it is still the last piece in the target's layout.
+        const pieces: HTMLElement[] = [];
+        makePage((add) => {
+            add({
+                ...target("bean", 200, 450, { "data-target-holds": "3" }),
+                width: "20px",
+                height: "20px",
+            });
+            pieces.push(add(piece("bean", 10, 10)));
+            pieces.push(add(piece("bean", 10, 40)));
+            pieces.push(add({ ...piece("bean", 10, 70), height: "50px" }));
+            pieces.push(add(piece("bean", 10, 130)));
+        });
+        dragPieceTo(pieces[0], 200, 450);
+        dragPieceTo(pieces[1], 200, 450);
+        // The tall piece's middle must be over the target.
+        dragPieceTo(pieces[2], 200, 435);
+        expect(positionOf(pieces[2]), "test setup").toEqual([200, 450]);
+
+        dragPieceTo(pieces[3], 200, 450);
+
+        expect(positionOf(pieces[2])).toEqual([10, 70]);
+        expect(positionOf(pieces[1])).toEqual([200, 470]);
+    });
+
+    test("a piece that the page's edge put on another target's place stays when that target is filled", () => {
+        // Devin's example on PR 474.
+        const beans: HTMLElement[] = [];
+        let pea!: HTMLElement;
+        makePage((add) => {
+            add({
+                ...target("bean", 200, 450, { "data-target-holds": "any" }),
+                width: "20px",
+                height: "20px",
+            });
+            add({ ...target("pea", 200, 480), width: "20px", height: "20px" });
+            for (let i = 0; i < 3; i++)
+                beans.push(add(piece("bean", 10, 10 + 30 * i)));
+            pea = add(piece("pea", 10, 100));
+        });
+        beans.forEach((bean) => dragPieceTo(bean, 200, 450));
+        expect(positionOf(beans[2]), "test setup").toEqual([200, 480]);
+
+        dragPieceTo(pea, 200, 480);
+
+        expect(positionOf(pea)).toEqual([200, 480]);
+        expect(positionOf(beans[2])).toEqual([200, 480]);
+    });
+
     test("a piece that Try Again puts back where it had overflowed a target is no longer on it", () => {
         // Devin's example on PR 474: the third bean starts where the bowl puts it when it overflows.
         makePage((add) => {
