@@ -310,6 +310,21 @@ pnpm test:e2e
 
 `pnpm test:e2e:build` does both in one step, and `pnpm test:e2e:ui` opens the Playwright UI. The suite serves `dist/` plus the hermetic `public/testBooks/` fixtures via `e2e/server.mjs`; no network access or external books are required. See [E2E-TESTING-PLAN.md](E2E-TESTING-PLAN.md) for the design and the initial list of specs.
 
+### Game tests
+
+The specs in `e2e/games/` play the games of the books in `public/testBooks/` with the real mouse: dragging items onto targets, putting words in order, choosing answers, and checking that the game marks each answer right or wrong and that Try Again and Show Answer work. Each spec plays one book, and `e2e/games/games.ts` holds the helpers that do the work. They are meant for a nightly run, so `pnpm test:e2e` (which the release workflow runs) leaves them out. Run them with:
+
+```bash
+pnpm build:standalone
+pnpm test:e2e:games
+```
+
+`public/testBooks/Bloom 6.6 Games` has a page of every game that Bloom 6.6 can make. `scripts/make-bloom-6.6-games-book.mjs` made it from an installed Bloom 6.6, and its opening comment says how.
+
+`public/testBooks/Bloom games-2027 Games` has a page of each kind of game that Bloom's `games-2027` branch can make beyond Bloom 6.6: Multiple Choice pages, game page settings, marks on targets and pieces, and a page whose play comes from a script. `scripts/make-bloom-games-2027-book.mjs` made it from a build of that branch. Where bloom-player cannot yet play what the editor makes (the Multiple Choice pages and the scripted page), its tests are marked as expected failures (`test.fail`) with the reason; when bloom-player learns to play it, Playwright will report the test as failing until the mark is taken away.
+
+Both scripts share `scripts/game-books/makeGamesBook.mjs`.
+
 ## Version Info
 
 If you click in the player and hold down the CTRL key, Bloom Player will display its version, build date and the book's Instance ID.

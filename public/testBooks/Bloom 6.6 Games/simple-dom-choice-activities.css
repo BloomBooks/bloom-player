@@ -1,0 +1,208 @@
+[data-activity="simple-dom-choice"].bloom-interactive-page {
+  color: var(--game-text-color);
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page .marginBox {
+  display: flex;
+  flex-direction: column;
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page .marginBox .bloom-content2,
+[data-activity="simple-dom-choice"].bloom-interactive-page .marginBox .bloom-content3 {
+  display: none;
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page .marginBox > .bloom-translationGroup:first-child {
+  margin-top: calc(var(--page-margin-top) * -1);
+  margin-left: calc(var(--page-margin-left) * -1);
+  margin-right: calc(var(--page-margin-right) * -1);
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page .marginBox .bloom-backgroundImage {
+  padding: 5px;
+  box-sizing: border-box;
+  background-color: white;
+  border-radius: 8px;
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page .marginBox .player-button {
+  display: block;
+  border: 1px solid var(--game-button-outline-color);
+  margin-bottom: 11px;
+  margin-right: 7px;
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page .marginBox .player-button .bloom-translationGroup.childOverflowingThis:after {
+  border-bottom: unset !important;
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page .marginBox .player-button .bloom-translationGroup .bloom-editable {
+  border: none;
+  min-height: unset;
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page .marginBox .player-button .bloom-translationGroup .bloom-editable.bloom-visibility-code-on {
+  min-height: 1.5em;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page .marginBox .player-button .bloom-translationGroup .bloom-editable.bloom-visibility-code-on p {
+  display: table;
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page .imageThenChoices {
+  display: flex;
+  flex-grow: 1;
+  overflow: hidden;
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page .imageThenChoices .choices {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  justify-content: space-evenly;
+  align-items: center;
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page[class*="Landscape"] .imageThenChoices {
+  flex-direction: row;
+  align-items: center;
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page[class*="Landscape"] .imageThenChoices div.bloom-canvas {
+  margin-right: 10px;
+  width: 50%;
+  height: 80%;
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page[class*="Landscape"] .imageThenChoices .choices {
+  height: 258px;
+  width: 50%;
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page[class*="Landscape"] .imageThenChoices .player-button {
+  width: 90%;
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page[class*="Portrait"] .imageThenChoices {
+  flex-direction: column;
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page[class*="Portrait"] .imageThenChoices div.bloom-canvas {
+  height: 40% !important;
+  margin-bottom: 10px;
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page[class*="Portrait"] .imageThenChoices .choices .player-button {
+  width: 85%;
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page.Cm13Landscape .imageThenChoices {
+  flex-direction: column;
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page.Cm13Landscape .imageThenChoices div.bloom-canvas {
+  height: 70% !important;
+  margin-bottom: 10px;
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page.Cm13Landscape .imageThenChoices .choices {
+  flex-direction: row;
+  justify-content: space-between;
+  width: 100%;
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page.Cm13Landscape .imageThenChoices .choices .player-button {
+  padding: 6px;
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page .wordThenChoices {
+  display: flex;
+  flex-grow: 1;
+  flex-direction: column;
+  overflow: hidden;
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page .wordThenChoices .bloom-translationGroup {
+  min-width: 40%;
+  flex-grow: 1;
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page .wordThenChoices .bloom-translationGroup .bloom-editable {
+  min-height: unset;
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page .wordThenChoices .bloom-translationGroup .bloom-editable.bloom-visibility-code-on {
+  min-height: 1.5em;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page .wordThenChoices .bloom-translationGroup .bloom-editable.bloom-visibility-code-on p {
+  display: table;
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page .wordThenChoices .choices {
+  display: flex;
+  overflow: hidden;
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page .wordThenChoices .choices .player-button {
+  margin: 1rem;
+  padding: 6px;
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page .wordThenChoices .choices .player-button .bloom-canvas {
+  height: 100%;
+  margin-left: auto;
+  margin-right: auto;
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page[class*="Landscape"] .marginBox .wordThenChoices {
+  align-items: center;
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page[class*="Landscape"] .marginBox .wordThenChoices .choices {
+  height: 100%;
+  width: 100%;
+  justify-content: space-between;
+  flex-direction: row;
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page[class*="Landscape"] .marginBox .wordThenChoices .choices .player-button {
+  flex-grow: 1;
+  height: 80%;
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page[class*="Portrait"] .marginBox .wordThenChoices .word-to-match {
+  margin-bottom: 10px;
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page[class*="Portrait"] .marginBox .wordThenChoices .choices {
+  flex-grow: 6;
+  flex-direction: column;
+  align-items: center;
+  margin-top: -1rem;
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page[class*="Portrait"] .marginBox .wordThenChoices .choices .player-button {
+  height: 25%;
+  width: 50%;
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page.Cm13Landscape .marginBox .wordThenChoices {
+  flex-direction: column;
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page.Cm13Landscape .marginBox .wordThenChoices .word-to-match {
+  margin-bottom: 30px;
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page.Cm13Landscape .marginBox .wordThenChoices .choices {
+  flex-direction: row;
+  justify-content: space-between;
+  min-width: 100%;
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page.Cm13Landscape .marginBox .wordThenChoices .choices .player-button {
+  height: 30%;
+  width: 30%;
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page.numberedPage::after {
+  color: var(--game-page-number-color);
+  --pageNumber-background-color: var(--page-background-color);
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page .player-button {
+  box-shadow: 0 5px 10px rgba(0, 0, 0, 0.19), 0 6px 6px rgba(0, 0, 0, 0.09);
+  border-radius: 10px;
+  background-color: white;
+  color: var(--game-button-text-color);
+  background-color: var(--game-button-bg-color);
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page .player-button.chosen-correct {
+  color: var(--game-button-correct-color);
+  background-color: var(--game-button-correct-bg-color);
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page .player-button.chosen-wrong {
+  color: var(--game-button-wrong-color);
+  background-color: var(--game-button-wrong-bg-color);
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page .player-button:active {
+  box-shadow: none;
+  transform: translateY(1px);
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page .imageThenChoices .bloom-canvas {
+  background-color: transparent;
+  border-radius: 8px;
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page .wordThenChoices .TextToMatch-style {
+  color: var(--game-text-color);
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page .wordThenChoices .bloom-canvas {
+  background-color: white;
+}
+/*# sourceMappingURL=simple-dom-choice-activities.css.map */
+/*# sourceMappingURL=simple-dom-choice-activities.css.map */

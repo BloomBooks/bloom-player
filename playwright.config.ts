@@ -9,6 +9,9 @@ const PORT = Number(process.env.BP_E2E_PORT ?? 8085);
 
 export default defineConfig({
     testDir: "./e2e",
+    // The game tests in e2e/games are for a nightly run, not for the release gate; they have
+    // their own config, playwright.games.config.ts (pnpm test:e2e:games).
+    testIgnore: "**/e2e/games/**",
     timeout: 30_000,
     // player startup (500ms stabilization timer) + swiper transitions are slow-ish
     expect: { timeout: 10_000 },
