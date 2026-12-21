@@ -115,6 +115,7 @@
         "src/shared/event.ts",
         "src/shared/narration.ts",
         "src/shared/dragActivityRuntime.ts",
+        "src/shared/multipleChoiceRuntime.ts",
         "src/shared/scrolling.ts",
         "src/shared/index.ts",
         "dist/*.css",

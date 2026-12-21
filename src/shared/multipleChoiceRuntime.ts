@@ -1,0 +1,184 @@
+// The part of playing a Multiple Choice game page that the drag games do not have: the reader taps
+// canvas elements (the choices) to select them, and then taps Check, Try Again and Show Answer, as
+// in the drag games.
+//
+// prepareActivity() and undoPrepareActivity() in dragActivityRuntime.ts call
+// prepareMultipleChoice() and undoPrepareMultipleChoice() on every page, and its Check, Try Again
+// and Show Answer handlers ask this file whether the selection is right, clear it, and select the
+// right answers. So a host (Bloom Player, or Bloom desktop's Play tab) plays a Multiple Choice page
+// with the same two calls as any other game page.
+//
+// The markup:
+// - the page has data-activity="multiple-choice";
+// - data-choice-mode on the page is "single" (selecting a choice deselects the others) or
+//   "multiple" (any number may be selected). Absent means single;
+// - data-show-choice-markers on the page is "false" when the choices show no radio button or
+//   checkbox (the CSS in Bloom's Games.less draws those);
+// - a choice is a canvas element with the class game-choice; a right answer also has
+//   game-choice-correct;
+// - during play a selected choice has game-choice-selected. Play adds it;
+//   undoPrepareMultipleChoice removes it, and it must never be saved.
+
+// The data-activity of a Multiple Choice page.
+export const kMultipleChoiceActivity = "multiple-choice";
+export const kSelectedChoiceClass = "game-choice-selected";
+const kChoiceClass = "game-choice";
+const kCorrectChoiceClass = "game-choice-correct";
+
+export function isMultipleChoicePage(page: HTMLElement): boolean {
+    return page.getAttribute("data-activity") === kMultipleChoiceActivity;
+}
+
+function getChoices(page: HTMLElement): HTMLElement[] {
+    return Array.from(page.querySelectorAll<HTMLElement>(`.${kChoiceClass}`));
+}
+
+/**
+ * True if the choices that are selected are exactly the ones that are right answers: no right
+ * answer missed, and no wrong one selected.
+ */
+export function isSelectionCorrect(page: HTMLElement): boolean {
+    return getChoices(page).every(
+        (choice) =>
+            choice.classList.contains(kSelectedChoiceClass) ===
+            choice.classList.contains(kCorrectChoiceClass),
+    );
+}
+
+/** Deselects every choice on the page. */
+export function clearSelection(page: HTMLElement): void {
+    getChoices(page).forEach((choice) =>
+        choice.classList.remove(kSelectedChoiceClass),
+    );
+}
+
+/**
+ * What Show Answer does to the choices: selects exactly the right answers. Returns the videos
+ * among them, in document order.
+ */
+export function selectRightAnswers(page: HTMLElement): HTMLVideoElement[] {
+    getChoices(page).forEach((choice) =>
+        choice.classList.toggle(
+            kSelectedChoiceClass,
+            choice.classList.contains(kCorrectChoiceClass),
+        ),
+    );
+    return Array.from(
+        page.querySelectorAll<HTMLVideoElement>(
+            `.${kCorrectChoiceClass} video`,
+        ),
+    );
+}
+
+/**
+ * Lets the reader select the page's choices, starting with none selected. Does nothing on a page
+ * with no choices.
+ */
+export function prepareMultipleChoice(page: HTMLElement): void {
+    clearSelection(page);
+    getChoices(page).forEach((choice) => {
+        choice.addEventListener("pointerdown", handleChoicePointerDown);
+        choice.addEventListener("click", handleChoiceClickOnTheWayDown, {
+            capture: true,
+        });
+        choice.addEventListener("click", handleChoiceClick);
+    });
+}
+
+/**
+ * Undoes prepareMultipleChoice(). Safe on a page that was never prepared, and works on a detached
+ * copy of the page (which has none of the listeners): on a copy it removes only the selection.
+ */
+export function undoPrepareMultipleChoice(page: HTMLElement): void {
+    getChoices(page).forEach((choice) => {
+        choice.removeEventListener("pointerdown", handleChoicePointerDown);
+        choice.removeEventListener("click", handleChoiceClickOnTheWayDown, {
+            capture: true,
+        });
+        choice.removeEventListener("click", handleChoiceClick);
+    });
+    clearSelection(page);
+}
+
+// What a tap on a choice does to the selection. In multiple mode it toggles the choice. In single
+// mode it selects the choice and deselects every other one; like a radio button, tapping the
+// selected choice again leaves it selected.
+function tapChoice(page: HTMLElement, choice: HTMLElement): void {
+    if (page.getAttribute("data-choice-mode") === "multiple") {
+        choice.classList.toggle(kSelectedChoiceClass);
+        return;
+    }
+    getChoices(page).forEach((other) =>
+        other.classList.toggle(kSelectedChoiceClass, other === choice),
+    );
+}
+
+// Whether the choices on the page show a radio button or checkbox.
+function areChoiceMarkersShown(page: HTMLElement): boolean {
+    return page.getAttribute("data-show-choice-markers") !== "false";
+}
+
+// True if the event happened on the video inside a choice, rather than on the choice itself
+// (which includes its marker, drawn as a pseudo-element of the choice).
+function isOnVideo(e: Event): boolean {
+    return !!(e.target as Element).closest(".bloom-videoContainer, video");
+}
+
+// Stop a press on a choice from selecting its text, focusing it, or starting the browser's own
+// drag of its picture. A press on a video is left alone, so the video's own handling can play it.
+function handleChoicePointerDown(e: PointerEvent): void {
+    if (!isOnVideo(e)) {
+        e.preventDefault();
+    }
+}
+
+// A tap on a choice selects or deselects it (see tapChoice).
+// A video choice: a tap on the video plays it, as on any game page, and when the choices show
+// markers, it leaves the selection alone, so the reader can watch a choice without choosing it.
+// The reader selects it by tapping its radio button or checkbox. When the choices show no
+// markers, a tap on the video both plays it and selects it, since there is nothing else to tap;
+// handleChoiceClickOnTheWayDown does that.
+function handleChoiceClick(e: MouseEvent): void {
+    const choice = e.currentTarget as HTMLElement;
+    if (isOnVideo(e)) {
+        // handleChoiceClickOnTheWayDown has already answered a tap that selects the choice.
+        if (!areChoiceMarkersShown(getPageOf(choice))) {
+            e.stopPropagation();
+        }
+        return;
+    }
+    selectOrDeselect(choice);
+    // In Bloom Player, a click that reaches the page toggles between full screen and showing
+    // the toolbars.
+    e.stopPropagation();
+}
+
+// A tap on the video of a choice that shows no marker selects the choice. This listens in the
+// capture phase, on the way down to the video, because the video's own click handler, which plays
+// it, may stop the click there (handleVideoClick in Bloom's bloomVideo.ts does), so
+// handleChoiceClick would never hear it. The click goes on down to the video, which plays.
+function handleChoiceClickOnTheWayDown(e: MouseEvent): void {
+    const choice = e.currentTarget as HTMLElement;
+    if (isOnVideo(e) && !areChoiceMarkersShown(getPageOf(choice))) {
+        selectOrDeselect(choice);
+    }
+}
+
+// What a tap on a choice does, unless the answer has been checked or shown, when Try Again starts
+// over.
+function selectOrDeselect(choice: HTMLElement): void {
+    const page = getPageOf(choice);
+    const pageParent = page.parentElement;
+    if (
+        pageParent?.classList.contains("drag-activity-correct") ||
+        pageParent?.classList.contains("drag-activity-wrong") ||
+        pageParent?.classList.contains("drag-activity-solution")
+    ) {
+        return;
+    }
+    tapChoice(page, choice);
+}
+
+function getPageOf(choice: HTMLElement): HTMLElement {
+    return choice.closest(".bloom-page") as HTMLElement;
+}
