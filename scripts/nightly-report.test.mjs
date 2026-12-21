@@ -31,7 +31,13 @@ const jsonWithRetry = JSON.stringify({
         {
             title: "audio.spec.ts",
             file: "audio.spec.ts",
-            specs: [{ title: "plays at once", file: "audio.spec.ts", tests: [{ status: "expected" }] }],
+            specs: [
+                {
+                    title: "plays at once",
+                    file: "audio.spec.ts",
+                    tests: [{ status: "expected" }],
+                },
+            ],
             suites: [
                 {
                     title: "narration",
@@ -58,10 +64,18 @@ const allPassed = {
 
 describe("countJUnit", () => {
     it("sums the counts of every <testsuite>, skipped ones apart", () => {
-        expect(countJUnit(vitestJUnit)).toEqual({ failed: 0, passed: 4, skipped: 1 });
+        expect(countJUnit(vitestJUnit)).toEqual({
+            failed: 0,
+            passed: 4,
+            skipped: 1,
+        });
     });
     it("counts an erroring test as a failing one", () => {
-        expect(countJUnit(failingPlaywrightJUnit)).toEqual({ failed: 2, passed: 4, skipped: 0 });
+        expect(countJUnit(failingPlaywrightJUnit)).toEqual({
+            failed: 2,
+            passed: 4,
+            skipped: 0,
+        });
     });
     it("gives null for a missing, empty or unreadable file", () => {
         expect(countJUnit(undefined)).toBeNull();
@@ -86,7 +100,8 @@ describe("formatDuration", () => {
 });
 
 describe("composeReport", () => {
-    const runUrl = "https://github.com/BloomBooks/bloom-player/actions/runs/123";
+    const runUrl =
+        "https://github.com/BloomBooks/bloom-player/actions/runs/123";
 
     it("reports a passing night with each suite's counts, times and the run's link", () => {
         const message = composeReport({
@@ -96,7 +111,11 @@ describe("composeReport", () => {
                 "e2e-junit.xml": passingPlaywrightJUnit,
                 "games-junit.xml": passingPlaywrightJUnit,
             },
-            timings: { "Run unit tests": 40, "Run end-to-end tests": 130, total: 400 },
+            timings: {
+                "Run unit tests": 40,
+                "Run end-to-end tests": 130,
+                total: 400,
+            },
             branch: "master",
             runUrl,
         });
@@ -124,7 +143,9 @@ describe("composeReport", () => {
             branch: "master",
             runUrl,
         });
-        expect(message.split("\n")[0]).toBe("❌ **bloom-player nightly run failed** on master");
+        expect(message.split("\n")[0]).toBe(
+            "❌ **bloom-player nightly run failed** on master",
+        );
         expect(message).toContain("* ❌ End-to-end tests - 2 failed, 4 passed");
         expect(message).toContain(`[The run](${runUrl})`);
     });
@@ -150,7 +171,10 @@ describe("composeReport", () => {
     it("counts a suite that ran and left no results as a failure", () => {
         const message = composeReport({
             outcomes: allPassed,
-            results: { "vitest-junit.xml": vitestJUnit, "e2e-junit.xml": passingPlaywrightJUnit },
+            results: {
+                "vitest-junit.xml": vitestJUnit,
+                "e2e-junit.xml": passingPlaywrightJUnit,
+            },
             branch: "master",
             runUrl,
         });
@@ -160,7 +184,12 @@ describe("composeReport", () => {
 
     it("says that the build failed, and that the suites did not run", () => {
         const message = composeReport({
-            outcomes: { BUILD: "failure", UNIT_TESTS: "skipped", E2E_TESTS: "skipped", GAME_TESTS: "skipped" },
+            outcomes: {
+                BUILD: "failure",
+                UNIT_TESTS: "skipped",
+                E2E_TESTS: "skipped",
+                GAME_TESTS: "skipped",
+            },
             results: {},
             branch: "master",
             runUrl,
@@ -173,11 +202,16 @@ describe("composeReport", () => {
     it("reports a cancelled night as cancelled", () => {
         const message = composeReport({
             outcomes: { ...allPassed, GAME_TESTS: "cancelled" },
-            results: { "vitest-junit.xml": vitestJUnit, "e2e-junit.xml": passingPlaywrightJUnit },
+            results: {
+                "vitest-junit.xml": vitestJUnit,
+                "e2e-junit.xml": passingPlaywrightJUnit,
+            },
             branch: "master",
             runUrl,
         });
-        expect(message.split("\n")[0]).toBe("🚫 **bloom-player nightly run cancelled** on master");
+        expect(message.split("\n")[0]).toBe(
+            "🚫 **bloom-player nightly run cancelled** on master",
+        );
     });
 
     it("says when a suite's results are counted as passing although its step failed", () => {
@@ -203,12 +237,28 @@ describe("stepTimings", () => {
             stepTimings({
                 started_at: "2026-12-21T04:00:00Z",
                 steps: [
-                    { name: "Build the player", started_at: "2026-12-21T04:01:00Z", completed_at: "2026-12-21T04:02:30Z" },
-                    { name: "Run game tests", started_at: "2026-12-21T04:03:00Z", completed_at: "2026-12-21T04:05:00Z" },
-                    { name: "Compose the nightly report", started_at: "2026-12-21T04:05:01Z", completed_at: null },
+                    {
+                        name: "Build the player",
+                        started_at: "2026-12-21T04:01:00Z",
+                        completed_at: "2026-12-21T04:02:30Z",
+                    },
+                    {
+                        name: "Run game tests",
+                        started_at: "2026-12-21T04:03:00Z",
+                        completed_at: "2026-12-21T04:05:00Z",
+                    },
+                    {
+                        name: "Compose the nightly report",
+                        started_at: "2026-12-21T04:05:01Z",
+                        completed_at: null,
+                    },
                 ],
             }),
-        ).toEqual({ "Build the player": 90, "Run game tests": 120, total: 300 });
+        ).toEqual({
+            "Build the player": 90,
+            "Run game tests": 120,
+            total: 300,
+        });
     });
 });
 

@@ -85,7 +85,10 @@ export function testsPassedOnRetry(report) {
         }
         for (const child of suite.suites ?? []) {
             // A file's own suite is titled with the file name, which the line already gives.
-            visit(child, child.title === child.file ? titles : [...titles, child.title]);
+            visit(
+                child,
+                child.title === child.file ? titles : [...titles, child.title],
+            );
         }
     };
     for (const suite of report?.suites ?? []) visit(suite, []);
@@ -123,47 +126,74 @@ export function formatSuite(label, outcome, counts, seconds) {
     if (outcome === "failure" && counts.failed === 0) {
         parts.push("reported failure with no failing test");
     }
-    const glyph = counts.failed > 0 ? glyphs.failure : (glyphs[outcome] ?? "❓");
+    const glyph =
+        counts.failed > 0 ? glyphs.failure : (glyphs[outcome] ?? "❓");
     return `${glyph} ${label} - ${parts.join(", ")}${time}`;
 }
 
 /** The whole message. `outcomes` maps each suite's outcomeVariable, and BUILD, to its step's
  * outcome; `results` maps each suite's file names to their text (absent when missing); `timings`
  * maps step names to seconds, with `total` the whole job's time. */
-export function composeReport({ outcomes, results, timings = {}, branch, runUrl }) {
+export function composeReport({
+    outcomes,
+    results,
+    timings = {},
+    branch,
+    runUrl,
+}) {
     const lines = [];
     // The build is a prerequisite, not a suite, so it gets a line only when it is why the suites
     // below have nothing to say.
-    if (outcomes.BUILD !== "success") lines.push(formatOutcome("Build", outcomes.BUILD));
+    if (outcomes.BUILD !== "success")
+        lines.push(formatOutcome("Build", outcomes.BUILD));
     const retried = [];
     for (const suite of suites) {
         const outcome = outcomes[suite.outcomeVariable];
         lines.push(
-            formatSuite(suite.label, outcome, countJUnit(results[suite.junit]), timings[suite.step]),
+            formatSuite(
+                suite.label,
+                outcome,
+                countJUnit(results[suite.junit]),
+                timings[suite.step],
+            ),
         );
         if (suite.json && results[suite.json]) {
             try {
-                retried.push(...testsPassedOnRetry(JSON.parse(results[suite.json])));
+                retried.push(
+                    ...testsPassedOnRetry(JSON.parse(results[suite.json])),
+                );
             } catch {
-                lines.push(`${glyphs.failure} ${suite.label} - its JSON report could not be read`);
+                lines.push(
+                    `${glyphs.failure} ${suite.label} - its JSON report could not be read`,
+                );
             }
         }
     }
 
-    const cancelled = [outcomes.BUILD, ...suites.map((s) => outcomes[s.outcomeVariable])].includes(
-        "cancelled",
-    );
+    const cancelled = [
+        outcomes.BUILD,
+        ...suites.map((s) => outcomes[s.outcomeVariable]),
+    ].includes("cancelled");
     const anyFailed = lines.some((line) => line.startsWith(glyphs.failure));
     const headline = cancelled
         ? "🚫 **bloom-player nightly run cancelled**"
         : anyFailed || outcomes.BUILD !== "success"
           ? "❌ **bloom-player nightly run failed**"
           : "✅ **bloom-player nightly run passed**";
-    const elapsed = timings.total == null ? "" : ` · ${formatDuration(timings.total)}`;
+    const elapsed =
+        timings.total == null ? "" : ` · ${formatDuration(timings.total)}`;
 
-    const message = [`${headline} on ${branch}${elapsed}`, "", ...lines.map((l) => `* ${l}`)];
+    const message = [
+        `${headline} on ${branch}${elapsed}`,
+        "",
+        ...lines.map((l) => `* ${l}`),
+    ];
     if (retried.length > 0) {
-        message.push("", "Passed only on a retry:", ...retried.map((t) => `* ${t}`));
+        message.push(
+            "",
+            "Passed only on a retry:",
+            ...retried.map((t) => `* ${t}`),
+        );
     }
     message.push("", `[The run](${runUrl})`);
     return message.join("\n");
@@ -185,12 +215,17 @@ async function readTimings() {
                 },
             },
         );
-        if (!response.ok) throw new Error(`the jobs API answered ${response.status}`);
-        const job = (await response.json()).jobs.find((j) => j.name === JOB_NAME);
+        if (!response.ok)
+            throw new Error(`the jobs API answered ${response.status}`);
+        const job = (await response.json()).jobs.find(
+            (j) => j.name === JOB_NAME,
+        );
         if (!job) throw new Error(`no job named ${JOB_NAME}`);
         return stepTimings(job);
     } catch (error) {
-        console.error(`Could not read step timings, continuing without them: ${error}`);
+        console.error(
+            `Could not read step timings, continuing without them: ${error}`,
+        );
         return {};
     }
 }
@@ -218,7 +253,8 @@ function readResults(folder) {
         for (const name of [suite.junit, suite.json]) {
             if (!name) continue;
             const file = path.join(folder, name);
-            if (fs.existsSync(file)) results[name] = fs.readFileSync(file, "utf8");
+            if (fs.existsSync(file))
+                results[name] = fs.readFileSync(file, "utf8");
         }
     }
     return results;
@@ -256,15 +292,22 @@ async function post() {
     });
     const reply = await response.json();
     // Slack answers HTTP 200 even when it refuses a message; `ok` says which.
-    if (!reply.ok) throw new Error(`Slack refused the nightly report: ${reply.error}`);
+    if (!reply.ok)
+        throw new Error(`Slack refused the nightly report: ${reply.error}`);
 }
 
 async function main() {
     if (process.argv[2] === "--post") return post();
     const folder = process.argv[2];
-    if (!folder) throw new Error("usage: node scripts/nightly-report.mjs <results folder>");
+    if (!folder)
+        throw new Error(
+            "usage: node scripts/nightly-report.mjs <results folder>",
+        );
     const outcomes = Object.fromEntries(
-        ["BUILD", ...suites.map((s) => s.outcomeVariable)].map((v) => [v, process.env[v] ?? ""]),
+        ["BUILD", ...suites.map((s) => s.outcomeVariable)].map((v) => [
+            v,
+            process.env[v] ?? "",
+        ]),
     );
     const content = composeReport({
         outcomes,
@@ -282,6 +325,9 @@ async function main() {
     }
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (
+    process.argv[1] &&
+    path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+) {
     await main();
 }
