@@ -541,6 +541,56 @@ describe("data-target-holds", () => {
         expect(isAnswerRight()).toBe(true);
     });
 
+    test("Check finds a piece that overflowed a target with no count right", () => {
+        const beans: HTMLElement[] = [];
+        makePage(
+            (add) => {
+                add({
+                    ...target("bean", 200, 200, { "data-target-holds": "any" }),
+                    width: "40px",
+                    height: "20px",
+                });
+                for (let i = 0; i < 3; i++)
+                    beans.push(add(piece("bean", 10, 10 + 30 * i)));
+            },
+            { tryAgainKeepsPlayersWork: true },
+        );
+
+        beans.forEach((bean) => dragPieceTo(bean, 205, 200));
+
+        expect(positionOf(beans[2])).toEqual([200, 220]);
+        expect(isAnswerRight()).toBe(true);
+    });
+
+    test("a piece that overflowed onto the target below is on its own target only", () => {
+        let upper!: HTMLElement;
+        let lower!: HTMLElement;
+        const beans: HTMLElement[] = [];
+        makePage((add) => {
+            upper = add({
+                ...target("bean", 200, 200, { "data-target-holds": "any" }),
+                width: "40px",
+                height: "20px",
+            });
+            lower = add({
+                ...target("pea", 200, 220, {
+                    "data-target-holds": "any",
+                    "data-target-count": "0",
+                }),
+                width: "40px",
+                height: "20px",
+            });
+            for (let i = 0; i < 3; i++)
+                beans.push(add(piece("bean", 10, 10 + 30 * i)));
+        });
+
+        beans.forEach((bean) => dragPieceTo(bean, 205, 200));
+
+        expect(positionOf(beans[2])).toEqual([200, 220]);
+        expect(findPiecesOn(upper)).toHaveLength(3);
+        expect(findPiecesOn(lower)).toHaveLength(0);
+    });
+
     test("a full target takes a piece of any size in place of its last one", () => {
         // Devin's example on PR 474: a 100px square target that holds three, with a 60×80, a 30×40
         // and a 30×20 piece in it, takes a 20×60 piece in place of the 30×20 one.

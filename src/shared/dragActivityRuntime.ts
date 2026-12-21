@@ -425,13 +425,14 @@ function putPieceIn(target: HTMLElement, piece: HTMLElement, place: Place) {
     piecesLaidOut.set(piece, { target, ...place });
 }
 
-const isWhereTargetLaidItOut = (piece: HTMLElement, target: HTMLElement) => {
+// The target that laid the piece out where it now is, or undefined when none did.
+const getTargetThatLaidOut = (piece: HTMLElement) => {
     const laidOut = piecesLaidOut.get(piece);
-    return (
-        laidOut?.target === target &&
+    return laidOut &&
         Math.abs(laidOut.x - piece.offsetLeft) < 0.6 &&
         Math.abs(laidOut.y - piece.offsetTop) < 0.6
-    );
+        ? laidOut.target
+        : undefined;
 };
 
 // The whole number that the attribute holds, or undefined when it holds none.
@@ -497,14 +498,16 @@ const getPlaceOfDroppedPiece = (placement: PlacementInTarget) =>
 const isHidden = (elt: HTMLElement) =>
     elt.offsetWidth === 0 && elt.offsetHeight === 0;
 
-// The pieces that a player has put on the target: those whose middle is inside it, and those that a
-// target that holds several pieces laid out below itself, where they overflowed it.
+// The pieces that a player has put on the target. A piece that a target that holds several pieces
+// laid out is on that target alone, though it overflowed it onto another; any other piece is on the
+// target that its middle is inside.
 export function findPiecesOn(target: HTMLElement): HTMLElement[] {
-    return getPiecesOfPageOf(target).filter(
-        (piece) =>
-            isMiddleOfPieceInside(piece, target) ||
-            isWhereTargetLaidItOut(piece, target),
-    );
+    return getPiecesOfPageOf(target).filter((piece) => {
+        const laidOutBy = getTargetThatLaidOut(piece);
+        return laidOutBy
+            ? laidOutBy === target
+            : isMiddleOfPieceInside(piece, target);
+    });
 }
 
 const getPiecesOfPageOf = (elt: HTMLElement) =>
@@ -1606,7 +1609,7 @@ function checkDraggables(page: HTMLElement) {
             // its own is right anywhere on it.
             if (
                 !isHidden(target) &&
-                !isMiddleOfPieceInside(draggableToCheck, target)
+                !findPiecesOn(target).includes(draggableToCheck)
             ) {
                 allCorrect = false;
             }
