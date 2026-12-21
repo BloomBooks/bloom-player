@@ -430,8 +430,8 @@ function layOutPiecesIn(target: HTMLElement, pieces: HTMLElement[]): Place[] {
 }
 
 // Where a target that holds several pieces last put each piece (putPiecesIn), and its turn in that
-// target's layout. A piece that is still there is on that target, though it overflowed it; once it
-// moves, the entry no longer counts.
+// target's layout. A piece that is still there is on that target, though it overflowed it. A drag
+// or a reset deletes the entry, and any other move makes it stop counting.
 const piecesLaidOut = new WeakMap<
     HTMLElement,
     { target: HTMLElement; turn: number } & Place
@@ -1282,6 +1282,9 @@ const stopDrag = (e: PointerEvent) => {
             }
         });
     }
+    // A player's move ends the piece's old place in a target's layout, even where it lands on that
+    // place; a target that holds several pieces gives it a new one below.
+    if (pieceMoved) piecesLaidOut.delete(dragTarget);
     // A target that holds several pieces lays its pieces out again, the dropped one last.
     if (snappedPlacement) {
         snappedPlacement.layout.forEach(({ piece }) => {

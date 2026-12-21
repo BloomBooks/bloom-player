@@ -661,6 +661,37 @@ describe("data-target-holds", () => {
         expect(positionOf(beans[2])).toEqual([200, 480]);
     });
 
+    test("a piece dragged from a target's overflow onto its own target, at the same place, is right there", () => {
+        // Devin's example on PR 474: the pea overflows the bowl exactly onto the pea's own target.
+        const beans: HTMLElement[] = [];
+        let pea!: HTMLElement;
+        makePage(
+            (add) => {
+                add({
+                    ...target("bean", 200, 450, { "data-target-holds": "any" }),
+                    width: "20px",
+                    height: "20px",
+                });
+                add({
+                    ...target("pea", 200, 480),
+                    width: "20px",
+                    height: "20px",
+                });
+                for (let i = 0; i < 2; i++)
+                    beans.push(add(piece("bean", 10, 10 + 30 * i)));
+                pea = add(piece("pea", 10, 100));
+            },
+            { tryAgainKeepsPlayersWork: true },
+        );
+        [...beans, pea].forEach((p) => dragPieceTo(p, 200, 450));
+        expect(positionOf(pea), "test setup").toEqual([200, 480]);
+
+        dragPieceTo(pea, 200, 480);
+
+        expect(positionOf(pea)).toEqual([200, 480]);
+        expect(isAnswerRight()).toBe(true);
+    });
+
     test("a piece that Try Again puts back where it had overflowed a target is no longer on it", () => {
         // Devin's example on PR 474: the third bean starts where the bowl puts it when it overflows.
         makePage((add) => {
