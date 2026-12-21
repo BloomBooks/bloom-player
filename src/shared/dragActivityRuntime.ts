@@ -41,7 +41,12 @@ import {
 // and if we define it here we don't have to share another file with bloom editor.
 export const kLegacyCanvasElementSelector =
     ".bloom-textOverPicture, .bloom-canvas-element";
+// The page's targets, each with where it was when play began, which is where pieces snap to.
 let targetPositions: {
+    target: HTMLElement;
+    // The ids of the only pieces that the target takes, or undefined when it takes any.
+    accepts: string[] | undefined;
+    holdsSeveral: boolean;
     x: number;
     y: number;
     width: number;
@@ -53,16 +58,42 @@ let currentPage: HTMLElement | undefined;
 // Our latest templates don't have their own change page buttons, just encourage the user
 // to leave room for the player to add them.
 let currentChangePageAction: (next: boolean) => void | undefined;
-// Where each draggable was when play began, keyed by its draggable id rather than by the element
-// itself. The id is what lets us put a COPY of the page back to its starting state as well as the
-// page we prepared -- see restorePositions.
+// Where each draggable was when play began, keyed by its draggable id and its place among the
+// page's draggables with that id (keyOfEachDraggable), rather than by the element itself. That key
+// is what lets us put a COPY of the page back to its starting state as well as the page we
+// prepared -- see restorePositions. Several pieces can share an id, such as beans that all belong
+// in one bowl.
 let positionsToRestore = new Map<string, { x: string; y: string }>();
+// The pieces that savePositions recorded, and the start of each piece that code added to the page
+// later (prepareDraggables). An added piece is left out of the keys, so that one added among pieces
+// of the same id does not change their keys.
+let piecesWithSavedPositions = new WeakSet<HTMLElement>();
+let piecesAddedDuringPlay = new Map<HTMLElement, { x: string; y: string }>();
+
+// Calls back with each draggable of the page and its key: its draggable id, and how many draggables
+// with that id come before it in the page.
+function forEachDraggableWithKey(
+    page: HTMLElement,
+    callback: (draggable: HTMLElement, key: string) => void,
+) {
+    const countOfId = new Map<string, number>();
+    page.querySelectorAll<HTMLElement>("[data-draggable-id]").forEach((elt) => {
+        if (piecesAddedDuringPlay.has(elt)) return;
+        const id = elt.getAttribute("data-draggable-id")!;
+        const count = countOfId.get(id) ?? 0;
+        countOfId.set(id, count + 1);
+        callback(elt, `${id}#${count}`);
+    });
+}
 
 // Save the current positions of all draggables (when entering Play tab, so we can restore them when leaving).
 const savePositions = (page: HTMLElement) => {
     positionsToRestore = new Map();
-    page.querySelectorAll<HTMLElement>("[data-draggable-id]").forEach((elt) => {
-        positionsToRestore.set(elt.getAttribute("data-draggable-id")!, {
+    piecesWithSavedPositions = new WeakSet<HTMLElement>();
+    piecesAddedDuringPlay = new Map<HTMLElement, { x: string; y: string }>();
+    forEachDraggableWithKey(page, (elt, key) => {
+        piecesWithSavedPositions.add(elt);
+        positionsToRestore.set(key, {
             x: elt.style.left,
             y: elt.style.top,
         });
@@ -76,15 +107,23 @@ const savePositions = (page: HTMLElement) => {
 // an id needing escaping would break the activity well before it got here -- but there is no reason
 // to add another.)
 const restorePositions = (page: HTMLElement) => {
-    page.querySelectorAll<HTMLElement>("[data-draggable-id]").forEach((elt) => {
-        const saved = positionsToRestore.get(
-            elt.getAttribute("data-draggable-id")!,
-        );
-        if (!saved) return;
-        elt.style.left = saved.x;
-        elt.style.top = saved.y;
-        elt.classList.remove("bloom-draggedToTarget");
+    forEachDraggableWithKey(page, (elt, key) => {
+        restorePosition(elt, positionsToRestore.get(key));
     });
+    piecesAddedDuringPlay.forEach((saved, elt) => {
+        if (page.contains(elt)) restorePosition(elt, saved);
+    });
+};
+
+const restorePosition = (
+    elt: HTMLElement,
+    saved: { x: string; y: string } | undefined,
+) => {
+    if (!saved) return;
+    elt.style.left = saved.x;
+    elt.style.top = saved.y;
+    elt.classList.remove("bloom-draggedToTarget");
+    piecesLaidOut.delete(elt);
 };
 
 // This method may be specific to BloomDesktop.
@@ -166,37 +205,8 @@ export function prepareActivity(
         img.setAttribute("draggable", "false");
     });
 
-    // Record the positions of targets as snap locations and the original positions of draggables.
-    // Add event listeners to draggables to start dragging.
-    targetPositions = [];
     originalPositions = new Map<HTMLElement, { x: number; y: number }>();
-    const draggables = Array.from(
-        page.querySelectorAll<HTMLElement>("[data-draggable-id]"),
-    );
-    const targets: HTMLElement[] = [];
-    draggables.forEach((elt: HTMLElement) => {
-        const targetId = elt.getAttribute("data-draggable-id");
-        const target = page.querySelector(
-            `[data-target-of="${targetId}"]`,
-        ) as HTMLElement;
-        if (target) {
-            const x = target.offsetLeft;
-            const y = target.offsetTop;
-            targetPositions.push({
-                x,
-                y,
-                width: target.offsetWidth,
-                height: target.offsetHeight,
-            });
-            targets.push(target);
-        }
-        // if it has data-draggable-id, it should be draggable, just not needed
-        // for the right answer.
-        originalPositions.set(elt, { x: elt.offsetLeft, y: elt.offsetTop });
-        // Allow pointermove events even on touch devices.  See BL-14502.
-        elt.style.touchAction = "none";
-        elt.addEventListener("pointerdown", startDrag, { capture: true });
-    });
+    const { draggables, targets } = prepareDraggables(page);
 
     const videos = Array.from(page.getElementsByTagName("video"));
     videos.forEach((video) => {
@@ -294,6 +304,291 @@ export function prepareActivity(
 
     //     showARandomWord(page, false);
     //     setupSliderImageEvents(page);
+}
+
+// Records where the page's targets are, as the places that pieces snap to, and where each piece
+// starts, and lets each piece be dragged. prepareActivity calls it, and code that adds pieces or
+// targets to a page being played (a game's script) calls it again for them: a piece that it has
+// already seen keeps the start it had, so that a piece dropped nowhere still goes back there.
+// Returns the page's pieces and targets.
+export function prepareDraggables(page: HTMLElement): {
+    draggables: HTMLElement[];
+    targets: HTMLElement[];
+} {
+    const draggables = Array.from(
+        page.querySelectorAll<HTMLElement>("[data-draggable-id]"),
+    );
+    const targets: HTMLElement[] = [];
+    const addTarget = (target: HTMLElement | null) => {
+        if (target && targets.indexOf(target) < 0) targets.push(target);
+    };
+    draggables.forEach((elt: HTMLElement) => {
+        addTarget(getTarget(elt) ?? null);
+        // if it has data-draggable-id, it should be draggable, just not needed
+        // for the right answer.
+        if (!originalPositions.has(elt)) {
+            originalPositions.set(elt, {
+                x: elt.offsetLeft,
+                y: elt.offsetTop,
+            });
+        }
+        if (
+            !piecesWithSavedPositions.has(elt) &&
+            !piecesAddedDuringPlay.has(elt)
+        ) {
+            piecesAddedDuringPlay.set(elt, {
+                x: elt.style.left,
+                y: elt.style.top,
+            });
+        }
+        // Allow pointermove events even on touch devices.  See BL-14502.
+        elt.style.touchAction = "none";
+        // Adding the same listener again does nothing.
+        elt.addEventListener("pointerdown", startDrag, { capture: true });
+    });
+    // A target that names the pieces it accepts, or that holds several pieces, may be the target
+    // of none of them.
+    page.querySelectorAll<HTMLElement>(
+        `[${kTargetAcceptsAttribute}], [${kTargetHoldsAttribute}]`,
+    ).forEach(addTarget);
+    targetPositions = targets.map((target) => ({
+        target,
+        accepts: target.getAttribute(kTargetAcceptsAttribute)?.split(/\s+/),
+        holdsSeveral: doesTargetHoldSeveral(target),
+        x: target.offsetLeft,
+        y: target.offsetTop,
+        width: target.offsetWidth,
+        height: target.offsetHeight,
+    }));
+    return { draggables, targets };
+}
+
+// The marks that a game page can put on its targets and pieces (design §2.7 item 3). A page with
+// none of them plays as drag pages always have.
+// On a target: it holds several pieces, up to the given number or "any", each in a place of its own.
+export const kTargetHoldsAttribute = "data-target-holds";
+// On a target that holds several pieces: the answer is how many pieces of its own (those whose
+// data-draggable-id is its data-target-of) it holds, not where they are.
+export const kTargetCountAttribute = "data-target-count";
+// On a target: the ids of the only pieces that may be dropped on it, separated by spaces.
+export const kTargetAcceptsAttribute = "data-target-accepts";
+// On a piece: dropped where no target takes it, it stays where it was let go.
+export const kDropAnywhereAttribute = "data-drop-anywhere";
+
+const doesTargetHoldSeveral = (target: HTMLElement) =>
+    target.hasAttribute(kTargetHoldsAttribute);
+
+// A target that holds several pieces lays them out as a paragraph lays out words: from its top left
+// corner, left to right, each piece at its own size, and on to a new row, below the tallest piece of
+// the row before, when the next piece is wider than the room left in its row. A piece wider than the
+// target has a row of its own and is centred on the target across, and a piece taller than the
+// target, in the first row, is centred on it up and down, so that its middle stays on the target. The
+// rows go on below the target when it has no more room: a target never refuses a piece for want of
+// room, and the pieces that overflow it still count as on it (findPiecesOn). A piece that would go
+// past the edge of the page stops at that edge, over the pieces there, so that the player can still
+// see it and drag it.
+type Place = { x: number; y: number };
+function layOutPiecesIn(target: HTMLElement, pieces: HTMLElement[]): Place[] {
+    const left = target.offsetLeft;
+    const top = target.offsetTop;
+    const width = target.offsetWidth;
+    const height = target.offsetHeight;
+    // The page, or whatever the pieces are positioned in.
+    const area =
+        (target.offsetParent as HTMLElement | null) ??
+        (target.closest(".bloom-page") as HTMLElement | null);
+    const areaWidth = area?.offsetWidth ?? 0;
+    const areaHeight = area?.offsetHeight ?? 0;
+    const keepOnArea = (value: number, size: number, areaSize: number) =>
+        areaSize > 0 ? Math.max(0, Math.min(value, areaSize - size)) : value;
+    let x = left;
+    let y = top;
+    let rowHeight = 0;
+    return pieces.map((piece) => {
+        // A piece whose size cannot be found takes the whole target.
+        const pieceWidth = getWidthOf(piece) || width || 1;
+        const pieceHeight = getHeightOf(piece) || height || 1;
+        if (x > left && x + pieceWidth > left + width + 0.5) {
+            x = left;
+            y += rowHeight;
+            rowHeight = 0;
+        }
+        const place = {
+            x: pieceWidth > width ? left + (width - pieceWidth) / 2 : x,
+            y:
+                y === top && pieceHeight > height
+                    ? top + (height - pieceHeight) / 2
+                    : y,
+        };
+        x += pieceWidth;
+        rowHeight = Math.max(rowHeight, place.y + pieceHeight - y);
+        return {
+            x: keepOnArea(place.x, pieceWidth, areaWidth),
+            y: keepOnArea(place.y, pieceHeight, areaHeight),
+        };
+    });
+}
+
+// Where a target that holds several pieces last put each piece (putPiecesIn), and its turn in that
+// target's layout. A piece that is still there is on that target, though it overflowed it. A drag
+// or a reset deletes the entry, and any other move makes it stop counting.
+const piecesLaidOut = new WeakMap<
+    HTMLElement,
+    { target: HTMLElement; turn: number } & Place
+>();
+
+// Puts each piece in its place in the target, in turn.
+function putPiecesIn(
+    target: HTMLElement,
+    layout: { piece: HTMLElement; place: Place }[],
+) {
+    layout.forEach(({ piece, place }, turn) => {
+        piece.style.left = place.x + "px";
+        piece.style.top = place.y + "px";
+        piecesLaidOut.set(piece, { target, turn, ...place });
+    });
+}
+
+// Where a target laid the piece out, while it is still there; otherwise undefined.
+const getLaidOut = (piece: HTMLElement) => {
+    const laidOut = piecesLaidOut.get(piece);
+    return laidOut &&
+        Math.abs(laidOut.x - piece.offsetLeft) < 0.6 &&
+        Math.abs(laidOut.y - piece.offsetTop) < 0.6
+        ? laidOut
+        : undefined;
+};
+const getTargetThatLaidOut = (piece: HTMLElement) => getLaidOut(piece)?.target;
+
+// The whole number that the attribute holds, or undefined when it holds none.
+function readNumberAttribute(
+    elt: HTMLElement,
+    name: string,
+): number | undefined {
+    const value = parseInt(elt.getAttribute(name) ?? "", 10);
+    return isNaN(value) ? undefined : value;
+}
+
+// A piece made invisible by the check answer response has offsetWidth and offsetHeight of 0, so
+// fall back to the size in its style attribute. See BL-14600.
+function getWidthOf(elt: HTMLElement): number {
+    return elt.offsetWidth || Number.parseInt(elt.style.width, 10) || 0;
+}
+function getHeightOf(elt: HTMLElement): number {
+    return elt.offsetHeight || Number.parseInt(elt.style.height, 10) || 0;
+}
+
+// The pieces other than this one that are on the target, in the order of their places: first any
+// that the target did not lay out, top to bottom and then left to right, then the rest in their turn
+// in its layout, which a piece kept on the page (layOutPiecesIn) may show out of order.
+const getOccupantsOf = (target: HTMLElement, piece: HTMLElement) => {
+    const turnOf = (elt: HTMLElement) => getLaidOut(elt)?.turn ?? -1;
+    return findPiecesOn(target)
+        .filter((other) => other !== piece)
+        .sort(
+            (a, b) =>
+                turnOf(a) - turnOf(b) ||
+                a.offsetTop - b.offsetTop ||
+                a.offsetLeft - b.offsetLeft,
+        );
+};
+
+// What a drop of the piece on a target that holds several pieces does: the target lays out its
+// pieces again with the dropped piece last, so that the room that a piece dragged away left is filled.
+// When the target already holds as many pieces as its number, the piece in its last place goes back
+// to its start (stopDrag), as on an ordinary target that already holds a piece, and the dropped piece
+// takes its turn. "any", or anything else that is not a number, holds every piece dropped on it.
+type PlacementInTarget = {
+    target: HTMLElement;
+    // Where each piece of the target goes, the dropped piece last.
+    layout: { piece: HTMLElement; place: Place }[];
+    replaces: HTMLElement | undefined;
+};
+function getPlacementIn(
+    target: HTMLElement,
+    piece: HTMLElement,
+): PlacementInTarget {
+    const occupants = getOccupantsOf(target, piece);
+    const holds = readNumberAttribute(target, kTargetHoldsAttribute);
+    const replaces =
+        holds !== undefined && occupants.length >= Math.max(1, holds)
+            ? occupants.pop()
+            : undefined;
+    const pieces = [...occupants, piece];
+    const places = layOutPiecesIn(target, pieces);
+    return {
+        target,
+        layout: pieces.map((p, i) => ({ piece: p, place: places[i] })),
+        replaces,
+    };
+}
+
+const getPlaceOfDroppedPiece = (placement: PlacementInTarget) =>
+    placement.layout[placement.layout.length - 1].place;
+
+// A target that the page's language hides (adjustDraggablesForLanguage) has no size; its pieces are
+// hidden too, and nothing is asked of them.
+const isHidden = (elt: HTMLElement) =>
+    elt.offsetWidth === 0 && elt.offsetHeight === 0;
+
+// The pieces that a player has put on the target. A piece that a target that holds several pieces
+// laid out is on that target alone, though it overflowed it onto another; any other piece is on the
+// target that its middle is inside.
+export function findPiecesOn(target: HTMLElement): HTMLElement[] {
+    return getPiecesOfPageOf(target).filter((piece) => {
+        const laidOutBy = getTargetThatLaidOut(piece);
+        return laidOutBy
+            ? laidOutBy === target
+            : isMiddleOfPieceInside(piece, target);
+    });
+}
+
+const getPiecesOfPageOf = (elt: HTMLElement) =>
+    Array.from(
+        (
+            elt.closest(".bloom-page") as HTMLElement
+        ).querySelectorAll<HTMLElement>("[data-draggable-id]"),
+    );
+
+function isMiddleOfPieceInside(piece: HTMLElement, target: HTMLElement) {
+    return isPointInside(
+        piece.offsetLeft + getWidthOf(piece) / 2,
+        piece.offsetTop + getHeightOf(piece) / 2,
+        {
+            x: target.offsetLeft,
+            y: target.offsetTop,
+            width: target.offsetWidth,
+            height: target.offsetHeight,
+        },
+    );
+}
+
+const isPointInside = (
+    x: number,
+    y: number,
+    rect: { x: number; y: number; width: number; height: number },
+) =>
+    x >= rect.x &&
+    x < rect.x + rect.width &&
+    y >= rect.y &&
+    y < rect.y + rect.height;
+
+// The host (a game's script, through Bloom) may set a function that hears of each drop once it has
+// settled: the piece, and the target that it snapped to or undefined. When the function returns
+// false, the piece goes back where it was before it was dragged. Until a host sets one, every drop
+// stands.
+let reportPieceDropped: (
+    piece: HTMLElement,
+    target: HTMLElement | undefined,
+) => boolean | void = () => {};
+
+export function setReportPieceDropped(
+    report: (
+        piece: HTMLElement,
+        target: HTMLElement | undefined,
+    ) => boolean | void,
+) {
+    reportPieceDropped = report;
 }
 
 // Break any order-sentence element into words and
@@ -404,6 +699,8 @@ export function undoPrepareActivity(page: HTMLElement) {
     // The same goes for the record of what narration did to the page's sentences.
     if (page === currentPage) {
         positionsToRestore.clear();
+        piecesAddedDuringPlay.clear();
+        targetPositions = [];
         stopRecordingHighlightingFixes();
     }
 
@@ -733,6 +1030,8 @@ const showCorrect = (e: MouseEvent) => {
         return; // huh?? but makes TS happy
     }
     restorePositions(currentPage); // any distractors return to start positions.
+    // The pieces that Show Answer puts into each target that holds several, laid out together below.
+    const piecesPutInTarget = new Map<HTMLElement, HTMLElement[]>();
     currentPage
         .querySelectorAll<HTMLElement>("[data-draggable-id]")
         .forEach((elt: HTMLElement) => {
@@ -743,25 +1042,35 @@ const showCorrect = (e: MouseEvent) => {
             if (!target) {
                 return; // this one is not required to be in a right place
             }
+            if (doesTargetHoldSeveral(target)) {
+                // The target takes its pieces in document order, as many as its count asks, or
+                // else as many as it holds; the rest stay where they started.
+                const wanted =
+                    readNumberAttribute(target, kTargetCountAttribute) ??
+                    readNumberAttribute(target, kTargetHoldsAttribute);
+                const pieces = piecesPutInTarget.get(target) ?? [];
+                if (wanted !== undefined && pieces.length >= wanted) return;
+                piecesPutInTarget.set(target, [...pieces, elt]);
+                return;
+            }
             // IF the element has not been moved to a target, elt is showing up here with
             // an offsetWidth of 0 and an offsetHeight of 0 because the element has been
-            // made invisible by the check answer response.  So we'll fall back to getting
-            // the width and height from the style attribute.  See BL-14600
-            let eltWidth = elt.offsetWidth;
-            if (!eltWidth) {
-                const w = elt.style.width.replace("px", "");
-                eltWidth = Number.parseInt(w, 10);
-            }
-            let eltHeight = elt.offsetHeight;
-            if (!eltHeight) {
-                const h = elt.style.height.replace("px", "");
-                eltHeight = Number.parseInt(h, 10);
-            }
+            // made invisible by the check answer response, so getWidthOf and getHeightOf fall
+            // back to the width and height from the style attribute.  See BL-14600
+            const eltWidth = getWidthOf(elt);
+            const eltHeight = getHeightOf(elt);
             const x = target.offsetLeft + (target.offsetWidth - eltWidth) / 2;
             const y = target.offsetTop + (target.offsetHeight - eltHeight) / 2;
             elt.style.left = x + "px";
             elt.style.top = y + "px";
         });
+    piecesPutInTarget.forEach((pieces, target) => {
+        const places = layOutPiecesIn(target, pieces);
+        putPiecesIn(
+            target,
+            pieces.map((piece, i) => ({ piece, place: places[i] })),
+        );
+    });
     Array.from(
         currentPage.getElementsByClassName(
             "drag-item-random-sentence",
@@ -809,6 +1118,17 @@ let dragStartX = 0;
 let dragStartY = 0;
 let dragTarget: HTMLElement;
 let snapped = false;
+// The target that the piece being dragged would snap to if let go now.
+let snappedTarget: HTMLElement | undefined;
+// Whether the piece has moved since the pointer went down on it; a tap is not a drop.
+let pieceMoved = false;
+// For the piece being dragged: its id, and where it would go in each target that holds several
+// pieces. No other piece moves during a drag, so each placement is worked out once.
+let dragTargetId = "";
+let placementOfDragTargetIn = new Map<HTMLElement, PlacementInTarget>();
+// The placement that the piece would take if let go now, when that is in a target that holds
+// several pieces.
+let snappedPlacement: PlacementInTarget | undefined;
 
 // Bloom desktop has a function getScale, but we do NOT want to use that here
 // because it is not available in Bloom Reader and we don't want to add a dependency.
@@ -833,6 +1153,10 @@ const startDrag = (e: PointerEvent) => {
     playAudioOf(target);
     target.classList.add("bloom-ui-dragging");
     dragTarget.classList.remove("bloom-draggedToTarget");
+    pieceMoved = false;
+    dragTargetId = target.getAttribute("data-draggable-id") ?? "";
+    placementOfDragTargetIn = new Map();
+    snappedPlacement = undefined;
 };
 
 const elementDrag = (e: PointerEvent) => {
@@ -842,10 +1166,43 @@ const elementDrag = (e: PointerEvent) => {
     let x = e.clientX / scale - dragStartX;
     let y = e.clientY / scale - dragStartY;
     let deltaMin = Number.MAX_VALUE;
+    pieceMoved = true;
     snapped = false;
+    snappedTarget = undefined;
+    snappedPlacement = undefined;
+    let placementBest: PlacementInTarget | undefined;
     let xBest = x;
     let yBest = y;
+    let targetBest: HTMLElement | undefined;
     for (const slot of targetPositions) {
+        // A target that names the pieces it accepts takes no other.
+        if (slot.accepts && slot.accepts.indexOf(dragTargetId) < 0) continue;
+        if (slot.holdsSeveral) {
+            // A target that holds several pieces takes the piece whenever its middle is over the
+            // target, after the pieces that it already holds.
+            if (
+                isPointInside(
+                    x + dragTarget.offsetWidth / 2,
+                    y + dragTarget.offsetHeight / 2,
+                    slot,
+                )
+            ) {
+                if (!placementOfDragTargetIn.has(slot.target)) {
+                    placementOfDragTargetIn.set(
+                        slot.target,
+                        getPlacementIn(slot.target, dragTarget),
+                    );
+                }
+                const placement = placementOfDragTargetIn.get(slot.target)!;
+                const place = getPlaceOfDroppedPiece(placement);
+                deltaMin = 0;
+                xBest = place.x;
+                yBest = place.y;
+                targetBest = slot.target;
+                placementBest = placement;
+            }
+            continue;
+        }
         const offsetX = (slot.width - dragTarget.offsetWidth) / 2;
         const offsetY = (slot.height - dragTarget.offsetHeight) / 2;
         // if this target were centered in this slot, it would be at slot.x + offsetX, slot.y + offsetY
@@ -856,6 +1213,8 @@ const elementDrag = (e: PointerEvent) => {
             deltaMin = delta;
             xBest = slot.x + offsetX;
             yBest = slot.y + offsetY;
+            targetBest = slot.target;
+            placementBest = undefined;
         }
     }
     if (deltaMin < 50) {
@@ -863,18 +1222,27 @@ const elementDrag = (e: PointerEvent) => {
         x = xBest;
         y = yBest;
         snapped = true;
+        snappedTarget = targetBest;
+        snappedPlacement = placementBest;
     }
     dragTarget.style.top = y + "px";
     dragTarget.style.left = x + "px";
 };
 
+const putPieceBackAtItsStart = (piece: HTMLElement) => {
+    const start = originalPositions.get(piece);
+    restorePosition(piece, start && { x: start.x + "px", y: start.y + "px" });
+};
+
 const stopDrag = (e: PointerEvent) => {
-    // If they let go at a place that isn't a snap position at all, put it back where it was.
+    // If they let go at a place that isn't a snap position at all, put it back where it was,
+    // unless it is a piece that stays where it is dropped.
     if (!snapped) {
-        const oldPosition = originalPositions.get(dragTarget);
-        dragTarget.style.top = oldPosition?.y + "px";
-        dragTarget.style.left = oldPosition?.x + "px";
-        dragTarget.classList.remove("bloom-draggedToTarget");
+        if (dragTarget.hasAttribute(kDropAnywhereAttribute)) {
+            dragTarget.classList.remove("bloom-draggedToTarget");
+        } else {
+            putPieceBackAtItsStart(dragTarget);
+        }
     } else {
         dragTarget.classList.add("bloom-draggedToTarget");
     }
@@ -882,26 +1250,65 @@ const stopDrag = (e: PointerEvent) => {
     dragTarget.removeEventListener("pointerup", stopDrag);
     dragTarget.removeEventListener("pointermove", elementDrag);
 
-    // If there was already a draggable in that slot, move the one we are replacing
-    // back to its original position.
-    // Enhance: animate?
-    const page = dragTarget.closest(".bloom-page") as HTMLElement;
-    const draggables = Array.from(
-        page.querySelectorAll<HTMLElement>("[data-draggable-id]"),
-    );
-    draggables.forEach((elt: HTMLElement) => {
-        if (elt === dragTarget) {
-            return;
-        }
-        if (rightPosition(elt, dragTarget)) {
-            const originalPosition = originalPositions.get(elt);
-            if (originalPosition) {
-                elt.style.left = originalPosition.x + "px";
-                elt.style.top = originalPosition.y + "px";
-                elt.classList.remove("bloom-draggedToTarget");
+    // Every piece other than the dragged one that the drop moves, as it was before, so that a drop
+    // that the host refuses can put it back.
+    const movedByDrop: {
+        elt: HTMLElement;
+        left: string;
+        top: string;
+        onTarget: boolean;
+        laidOut: ReturnType<typeof piecesLaidOut.get>;
+    }[] = [];
+    const rememberBeforeDrop = (elt: HTMLElement) =>
+        movedByDrop.push({
+            elt,
+            left: elt.style.left,
+            top: elt.style.top,
+            onTarget: elt.classList.contains("bloom-draggedToTarget"),
+            laidOut: piecesLaidOut.get(elt),
+        });
+    if (snapped) {
+        // A piece already in that place goes back to its start; in a target that holds several
+        // pieces, only the piece that the placement names.
+        // Enhance: animate?
+        getPiecesOfPageOf(dragTarget).forEach((elt: HTMLElement) => {
+            if (elt === dragTarget || !originalPositions.has(elt)) return;
+            const isReplaced = snappedPlacement
+                ? elt === snappedPlacement.replaces
+                : rightPosition(elt, dragTarget);
+            if (isReplaced) {
+                rememberBeforeDrop(elt);
+                putPieceBackAtItsStart(elt);
             }
-        }
-    });
+        });
+    }
+    // A player's move ends the piece's old place in a target's layout, even where it lands on that
+    // place; a target that holds several pieces gives it a new one below.
+    if (pieceMoved) piecesLaidOut.delete(dragTarget);
+    // A target that holds several pieces lays its pieces out again, the dropped one last.
+    if (snappedPlacement) {
+        snappedPlacement.layout.forEach(({ piece }) => {
+            if (piece !== dragTarget) rememberBeforeDrop(piece);
+        });
+        putPiecesIn(snappedPlacement.target, snappedPlacement.layout);
+    }
+
+    // Once the drop has settled, the host hears of it, unless the piece was only tapped. When the
+    // host refuses the drop, the piece goes back to its start, and a piece that it replaced or moved
+    // goes back where it was.
+    if (
+        pieceMoved &&
+        reportPieceDropped(dragTarget, snapped ? snappedTarget : undefined) ===
+            false
+    ) {
+        putPieceBackAtItsStart(dragTarget);
+        movedByDrop.forEach(({ elt, left, top, onTarget, laidOut }) => {
+            elt.style.left = left;
+            elt.style.top = top;
+            elt.classList.toggle("bloom-draggedToTarget", onTarget);
+            if (laidOut) piecesLaidOut.set(elt, laidOut);
+        });
+    }
 };
 
 const getVisibleText = (elt: HTMLElement): string => {
@@ -912,6 +1319,9 @@ const getVisibleText = (elt: HTMLElement): string => {
 };
 
 const rightPosition = (draggableToCheck: HTMLElement, target: HTMLElement) => {
+    // A piece that a target that holds several pieces laid out belongs to that target alone, though
+    // the page's edge put it where another target's piece would go.
+    if (getTargetThatLaidOut(draggableToCheck)) return false;
     // Note: in some cases, some of the draggables and their targets are hidden (e.g.,
     // the word spelling game keeps letter draggables that are not needed for the
     // current word in case they are needed in another language.)
@@ -1203,6 +1613,14 @@ function checkDraggables(page: HTMLElement) {
     const draggables = Array.from(
         page.querySelectorAll<HTMLElement>("[data-draggable-id]"),
     );
+    // The pieces on each target that holds several, found once for the whole check.
+    const piecesOnTarget = new Map<HTMLElement, HTMLElement[]>();
+    const getPiecesOn = (target: HTMLElement) => {
+        if (!piecesOnTarget.has(target)) {
+            piecesOnTarget.set(target, findPiecesOn(target));
+        }
+        return piecesOnTarget.get(target)!;
+    };
     draggables.forEach((draggableToCheck: HTMLElement) => {
         const targetId = draggableToCheck.getAttribute("data-draggable-id");
         const target = page.querySelector(
@@ -1213,6 +1631,21 @@ function checkDraggables(page: HTMLElement) {
             // Possibly we might one day need to check that it has NOT been dragged to a target.
             // But for now, we only allow one draggable per target, so if this has been wrongly
             // used some other one will not be in the right place.
+            return;
+        }
+        if (target.hasAttribute(kTargetCountAttribute)) {
+            // Its target counts its pieces, below, whatever their places.
+            return;
+        }
+        if (doesTargetHoldSeveral(target)) {
+            // A target that holds several pieces puts each in a place of its own, so a piece of
+            // its own is right anywhere on it.
+            if (
+                !isHidden(target) &&
+                !getPiecesOn(target).includes(draggableToCheck)
+            ) {
+                allCorrect = false;
+            }
             return;
         }
 
@@ -1246,10 +1679,28 @@ function checkDraggables(page: HTMLElement) {
             }
         }
     });
+    // A target whose answer is a count is right when it holds that many pieces of its own.
+    page.querySelectorAll<HTMLElement>(`[${kTargetCountAttribute}]`).forEach(
+        (target) => {
+            if (isHidden(target)) return;
+            const wanted = readNumberAttribute(target, kTargetCountAttribute);
+            const ownId = target.getAttribute("data-target-of");
+            const held = findPiecesOn(target).filter(
+                (piece) => piece.getAttribute("data-draggable-id") === ownId,
+            ).length;
+            if (held !== wanted) {
+                allCorrect = false;
+            }
+        },
+    );
     return allCorrect;
 }
 
 let placeHolder: HTMLElement | undefined;
+// Where the word being dragged was in its sentence, so that a drop that the host refuses can put
+// it back.
+let wordStartParent: Node | null = null;
+let wordStartNextSibling: Node | null = null;
 let startWidth = 0;
 const draggableWordMargin = 5; // enhance: compute from element
 
@@ -1259,6 +1710,8 @@ function startDragWordInSentence(e: PointerEvent) {
 
     // get the pointer position etc. at startup:
     wordBeingRepositioned = e.currentTarget as HTMLElement;
+    wordStartParent = wordBeingRepositioned.parentNode;
+    wordStartNextSibling = wordBeingRepositioned.nextSibling;
     startWidth = wordBeingRepositioned.offsetWidth; // includes original padding but not margin
     const page = wordBeingRepositioned.closest(".bloom-page") as HTMLElement;
     const scale = getScale(page);
@@ -1417,6 +1870,16 @@ const stopDragWordInSentence = (e: PointerEvent) => {
     wordBeingRepositioned.parentElement?.removeChild(placeHolder!);
     placeHolder = undefined;
     wordBeingRepositioned.style.display = ""; // show it again
+
+    // A word goes to no target; it takes its place in the sentence.
+    if (reportPieceDropped(wordBeingRepositioned, undefined) === false) {
+        wordStartParent?.insertBefore(
+            wordBeingRepositioned,
+            wordStartNextSibling,
+        );
+    }
+    wordStartParent = null;
+    wordStartNextSibling = null;
 };
 
 function makeAnimationPlaceholder(itemBeingRepositioned: HTMLElement) {
