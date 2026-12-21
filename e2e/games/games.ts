@@ -7,15 +7,41 @@ import { PlayerPage } from "../playerPage";
 // what should happen.
 //
 // The games are Bloom's: the drag games that its Game tool makes (dragActivityRuntime.ts plays
-// them), and the choice and quiz pages of its Activity template (SimpleDomChoice.ts and
-// SimpleCheckboxQuiz.ts).
+// them), the Game tool's Multiple Choice pages, and the choice and quiz pages of its Activity
+// template (SimpleDomChoice.ts and SimpleCheckboxQuiz.ts).
 
-/** The state a drag game shows, which dragActivityRuntime.ts sets as a class around the page. */
+/**
+ * The state a game shows, which dragActivityRuntime.ts sets as a class around the page; Bloom's
+ * Multiple Choice pages use the same classes.
+ */
 export type GameState = "start" | "correct" | "wrong" | "solution";
 
-/** The buttons of a drag game, by the start of their class names ("check-button"). */
-const kGameButtons = ["check", "try-again", "show-correct"] as const;
-type GameButton = (typeof kGameButtons)[number];
+/**
+ * The buttons of a game, by their class names. A page whose settings name any setting
+ * (gamePagePlay.ts) shows Next and Play again once it is finished.
+ */
+const kGameButtonClasses = {
+    check: "check-button",
+    "try-again": "try-again-button",
+    "show-correct": "show-correct-button",
+    next: "game-next-button",
+    "play-again": "game-play-again-button",
+} as const;
+type GameButton = keyof typeof kGameButtonClasses;
+
+/**
+ * A draggable item, by what the reader sees or hears (see GamePage.item). Where several items look
+ * the same, `nth` says which of them, counting from 0 in the page's order.
+ */
+type ItemRef = string | { name: string; nth: number };
+const nameOf = (ref: ItemRef) => (typeof ref === "string" ? ref : ref.name);
+const labelOf = (ref: ItemRef) =>
+    typeof ref === "string" ? ref : `${ref.name} ${ref.nth + 1}`;
+
+interface Point {
+    x: number;
+    y: number;
+}
 
 /** One game page that the player is showing. */
 export class GamePage {
@@ -30,9 +56,7 @@ export class GamePage {
      * each picture's file name into a full url.
      */
     private picture(name: string): Locator {
-        return this.page.locator(
-            `img[src$="/${name}.svg"], img[src="${name}.svg"]`,
-        );
+        return this.page.locator(pictureSelector(name));
     }
 
     /** The page itself, while the player shows it. */
@@ -45,37 +69,46 @@ export class GamePage {
     /**
      * A draggable item, found by what the reader sees or hears: the name of its picture's file
      * without the extension ("circle" for circle.svg), its text, or the name of its sound's file.
+     * Given { name, nth }, the nth of the items that look the same.
      */
-    public item(name: string): Locator {
+    public item(ref: ItemRef): Locator {
+        const name = nameOf(ref);
         const draggables = this.element().locator("[data-draggable-id]");
-        return draggables
+        const items = draggables
             .filter({ has: this.picture(name) })
             .or(draggables.and(this.page.locator(`[data-sound="${name}.mp3"]`)))
             .or(draggables.filter({ hasText: wholeText(name) }));
+        return typeof ref === "string" ? items : items.nth(ref.nth);
     }
 
     /** The target that the draggable item named `name` belongs on. */
-    public async targetOf(name: string): Promise<Locator> {
-        const id = await this.item(name).getAttribute("data-draggable-id");
-        if (!id) throw new Error(`The item "${name}" has no draggable id.`);
+    public async targetOf(ref: ItemRef): Promise<Locator> {
+        // Items that look the same may share a target, so the first of them says which it is.
+        const id = await this.item(nameOf(ref))
+            .first()
+            .getAttribute("data-draggable-id");
+        if (!id)
+            throw new Error(`The item "${labelOf(ref)}" has no draggable id.`);
         return this.element().locator(`[data-target-of="${id}"]`);
     }
 
     /**
      * Drag an item with the real mouse to near the top right corner of the page, which is far
-     * from every target in our books, and let go there.
+     * from every target in our books, and let go there. Returns where it let go.
      */
-    public async dragAwayFromTargets(name: string): Promise<void> {
+    public async dragAwayFromTargets(ref: ItemRef): Promise<Point> {
         const pageBox = await boxOf(this.element());
-        await dragWithMouse(this.page, this.item(name), {
+        const end = {
             x: pageBox.x + pageBox.width - 30,
             y: pageBox.y + 30,
-        });
+        };
+        await dragWithMouse(this.page, this.item(ref), end);
+        return end;
     }
 
     /** Drag an item onto the target it belongs on, and check that it stays there. */
-    public async dragToItsTarget(name: string): Promise<void> {
-        await this.dragToTargetOf(name, name);
+    public async dragToItsTarget(ref: ItemRef): Promise<void> {
+        await this.dragToTargetOf(ref, nameOf(ref));
     }
 
     /**
@@ -83,16 +116,28 @@ export class GamePage {
      * that it stays there: the game snaps an item let go near a target onto that target.
      */
     public async dragToTargetOf(
-        name: string,
+        ref: ItemRef,
         otherName: string,
     ): Promise<void> {
+        const target = await this.dropOnTargetOf(ref, otherName);
+        await this.expectItemOn(ref, target);
+    }
+
+    /**
+     * Drag an item with the real mouse onto the middle of the target of an item and let go, with
+     * no check of where it ends up: a target may refuse it. Returns the target.
+     */
+    public async dropOnTargetOf(
+        ref: ItemRef,
+        otherName: string,
+    ): Promise<Locator> {
         const target = await this.targetOf(otherName);
         await dragWithMouse(
             this.page,
-            this.item(name),
+            this.item(ref),
             middleOf(await boxOf(target)),
         );
-        await this.expectItemOn(name, target);
+        return target;
     }
 
     /** Check that the target of an item shows the item's picture, as a shadow does. */
@@ -103,15 +148,35 @@ export class GamePage {
         ).toBeVisible();
     }
 
-    /** Check that the item sits in the middle of the target, as the game puts it when it snaps. */
-    public async expectItemOn(name: string, target: Locator): Promise<void> {
+    /**
+     * Check that the item sits on the target where the game puts it when it snaps: in the middle,
+     * or, on a target that holds several items (data-target-holds), in a place of its own inside it.
+     */
+    public async expectItemOn(ref: ItemRef, target: Locator): Promise<void> {
+        const item = this.item(ref);
         await expect(
-            this.item(name),
-            `"${name}" should be marked as on a target`,
+            item,
+            `"${labelOf(ref)}" should be marked as on a target`,
         ).toHaveClass(/\bbloom-draggedToTarget\b/);
+        if ((await target.getAttribute("data-target-holds")) !== null) {
+            await expect
+                .poll(() => isInside(item, target), {
+                    message: `"${labelOf(ref)}" should be inside the target`,
+                })
+                .toBe(true);
+            return;
+        }
         expect(
-            await distanceBetweenMiddles(this.item(name), target),
-            `"${name}" should sit in the middle of the target (pixels off)`,
+            await distanceBetweenMiddles(item, target),
+            `"${labelOf(ref)}" should sit in the middle of the target (pixels off)`,
+        ).toBeLessThanOrEqual(1);
+    }
+
+    /** Check that the middle of an item is where the mouse let go of it. */
+    public async expectItemWhereLetGo(ref: ItemRef, at: Point): Promise<void> {
+        expect(
+            offBy(middleOf(await boxOf(this.item(ref))), at),
+            `"${labelOf(ref)}" should stay where it was let go (pixels off)`,
         ).toBeLessThanOrEqual(1);
     }
 
@@ -129,19 +194,19 @@ export class GamePage {
     }
 
     /** Check that an item is back where the page started it, off every target. */
-    public async expectItemAtStart(name: string, start: Box): Promise<void> {
-        await expect(this.item(name)).not.toHaveClass(
+    public async expectItemAtStart(ref: ItemRef, start: Box): Promise<void> {
+        await expect(this.item(ref)).not.toHaveClass(
             /\bbloom-draggedToTarget\b/,
         );
         expect(
-            await distanceFrom(this.item(name), start),
-            `"${name}" should be back where it started (pixels off)`,
+            await distanceFrom(this.item(ref), start),
+            `"${labelOf(ref)}" should be back where it started (pixels off)`,
         ).toBeLessThanOrEqual(1);
     }
 
     /** Where an item is on the screen now. */
-    public async whereIs(name: string): Promise<Box> {
-        return boxOf(this.item(name));
+    public async whereIs(ref: ItemRef): Promise<Box> {
+        return boxOf(this.item(ref));
     }
 
     /** The state the game is showing. */
@@ -164,27 +229,47 @@ export class GamePage {
     }
 
     private gameButton(kind: GameButton): Locator {
-        return this.element().locator(`.${kind}-button`);
+        return this.element().locator(`.${kGameButtonClasses[kind]}`);
+    }
+
+    /**
+     * Click one of the game's buttons. A button that never shows fails the test in the time an
+     * expect allows, with the button's name, rather than in the test's whole time.
+     */
+    private async clickGameButton(kind: GameButton): Promise<void> {
+        const button = this.gameButton(kind);
+        await expect(button, `${kind} should show`).toBeVisible();
+        await button.click();
     }
 
     /** Click the Check button, as a reader does when they think they have the answer. */
     public async check(): Promise<void> {
-        await this.gameButton("check").click();
+        await this.clickGameButton("check");
     }
 
     /** Click Try Again, which shows after a wrong answer. */
     public async tryAgain(): Promise<void> {
-        await this.gameButton("try-again").click();
+        await this.clickGameButton("try-again");
     }
 
     /** Click Show Answer, which shows after a wrong answer. */
     public async showAnswer(): Promise<void> {
-        await this.gameButton("show-correct").click();
+        await this.clickGameButton("show-correct");
     }
 
-    /** Check which of the Check, Try Again and Show Answer buttons the reader can see. */
+    /** Click Next, which a finished page shows; it goes to the next page, or the one the page names. */
+    public async next(): Promise<void> {
+        await this.clickGameButton("next");
+    }
+
+    /** Click Play again, which a finished page shows; it starts the page over. */
+    public async playAgain(): Promise<void> {
+        await this.clickGameButton("play-again");
+    }
+
+    /** Check which of the game's buttons the reader can see. */
     public async expectButtonsShowing(showing: GameButton[]): Promise<void> {
-        for (const kind of kGameButtons) {
+        for (const kind of Object.keys(kGameButtonClasses) as GameButton[]) {
             const button = this.gameButton(kind);
             if (showing.includes(kind)) {
                 await expect(button, `${kind} should show`).toBeVisible();
@@ -250,9 +335,12 @@ export class GamePage {
         expect(await this.words()).toEqual(order);
     }
 
-    // ---------- choice pages (Choose Word from Image, Choose Image from Word) ----------
+    // ---------- choice pages ----------
+    // The Activity template's Choose Word from Image and Choose Image from Word pages, whose
+    // answers are buttons, and the Game tool's Multiple Choice pages, whose answers are canvas
+    // elements (game-choice) that the reader selects before clicking Check.
 
-    /** An answer button of a choice page, found by its word or by its picture's name. */
+    /** An answer button of an Activity choice page, found by its word or by its picture's name. */
     public choice(name: string): Locator {
         const buttons = this.element().locator("button.player-button");
         return buttons.filter({ has: this.picture(name) }).or(
@@ -264,6 +352,82 @@ export class GamePage {
                 }),
             }),
         );
+    }
+
+    /** An answer of a Multiple Choice page (a game-choice), found by its word or picture's name. */
+    public gameChoice(name: string): Locator {
+        const answers = this.element().locator(".game-choice");
+        return answers
+            .filter({ has: this.picture(name) })
+            .or(answers.filter({ hasText: wholeText(name) }));
+    }
+
+    /** Click each answer of a Multiple Choice page, as a reader does to select it. */
+    public async choose(...names: string[]): Promise<void> {
+        for (const name of names) await this.gameChoice(name).click();
+    }
+
+    /** Check that these answers of a Multiple Choice page, and no others, are selected. */
+    public async expectChosen(names: string[]): Promise<void> {
+        for (const name of names) {
+            await expect(
+                this.gameChoice(name),
+                `"${name}" should be selected`,
+            ).toHaveClass(/\bgame-choice-selected\b/);
+        }
+        await expect(
+            this.element().locator(".game-choice-selected"),
+            `only ${names.join(", ") || "nothing"} should be selected`,
+        ).toHaveCount(names.length);
+    }
+
+    // ---------- moving between pages ----------
+
+    /** Check that the player shows the page with this id. */
+    public async expectPlayerOnPage(pageId: string): Promise<void> {
+        await expect(
+            this.player.activePage(),
+            `the player should show the page ${pageId}`,
+        ).toHaveAttribute("id", pageId);
+    }
+
+    // ---------- pictures that are not draggable items ----------
+    // A page whose play comes from a script has pictures that the script, not Bloom, lets the
+    // reader drag.
+
+    /** The canvas elements that show the picture `name`. */
+    public pictures(name: string): Locator {
+        return this.element()
+            .locator(".bloom-canvas-element")
+            .filter({ has: this.picture(name) });
+    }
+
+    /** Drag with the real mouse from the middle of `from` to the middle of `onto`, and let go. */
+    public async dragOnto(from: Locator, onto: Locator): Promise<void> {
+        await dragWithMouse(this.page, from, middleOf(await boxOf(onto)));
+    }
+
+    /** How many pictures of `name` the reader sees with their middle inside `area`. */
+    public async countPicturesInside(
+        name: string,
+        area: Locator,
+    ): Promise<number> {
+        const areaBox = await boxOf(area);
+        const middles = await this.element()
+            .locator(pictureSelector(name))
+            .evaluateAll((imgs) =>
+                imgs
+                    .filter(
+                        (img) => getComputedStyle(img).visibility !== "hidden",
+                    )
+                    .map((img) => img.getBoundingClientRect())
+                    .filter((r) => r.width > 0)
+                    .map((r) => ({
+                        x: r.x + r.width / 2,
+                        y: r.y + r.height / 2,
+                    })),
+            );
+        return middles.filter((m) => contains(areaBox, m)).length;
     }
 
     // ---------- Comprehension Quiz ----------
@@ -294,6 +458,11 @@ export async function openGamePage(
         "test setup: the player should show the game page",
     ).toHaveAttribute("id", pageId);
     return new GamePage(player);
+}
+
+/** A picture of the shape `name` (circle.svg). The player turns each picture's file name into a full url. */
+function pictureSelector(name: string): string {
+    return `img[src$="/${name}.svg"], img[src="${name}.svg"]`;
 }
 
 /** Matches an element whose whole text is `text`. */
@@ -390,13 +559,34 @@ async function dragWithMouse(
     }
 }
 
+/** How far apart two points are, in pixels, along whichever axis they are further apart. */
+const offBy = (a: Point, b: Point) =>
+    Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
+
 async function distanceBetweenMiddles(a: Locator, b: Locator): Promise<number> {
     const [boxA, boxB] = [await boxOf(a), await boxOf(b)];
-    const [ma, mb] = [middleOf(boxA), middleOf(boxB)];
-    return Math.max(Math.abs(ma.x - mb.x), Math.abs(ma.y - mb.y));
+    return offBy(middleOf(boxA), middleOf(boxB));
+}
+
+/** Whether the point is inside the box, or within `slack` pixels of it. */
+function contains(box: Box, point: Point, slack = 0): boolean {
+    return (
+        point.x >= box.x - slack &&
+        point.x <= box.x + box.width + slack &&
+        point.y >= box.y - slack &&
+        point.y <= box.y + box.height + slack
+    );
+}
+
+/** Whether the whole of `inner` is inside `outer`, to within a pixel. */
+async function isInside(inner: Locator, outer: Locator): Promise<boolean> {
+    const [a, b] = await Promise.all([boxOf(inner), boxOf(outer)]);
+    return (
+        contains(b, a, 1) &&
+        contains(b, { x: a.x + a.width, y: a.y + a.height }, 1)
+    );
 }
 
 async function distanceFrom(element: Locator, start: Box): Promise<number> {
-    const box = await boxOf(element);
-    return Math.max(Math.abs(box.x - start.x), Math.abs(box.y - start.y));
+    return offBy(await boxOf(element), start);
 }
