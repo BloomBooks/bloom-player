@@ -157,11 +157,26 @@ function handleChoiceClick(e: MouseEvent): void {
 // capture phase, on the way down to the video, because the video's own click handler, which plays
 // it, may stop the click there (handleVideoClick in Bloom's bloomVideo.ts does), so
 // handleChoiceClick would never hear it. The click goes on down to the video, which plays.
+// A tap on one of Bloom Player's Play and Replay buttons, which sit over the video, may choose the
+// answer but never un-chooses it: in multiple mode the reader may only want to watch it again.
 function handleChoiceClickOnTheWayDown(e: MouseEvent): void {
     const choice = e.currentTarget as HTMLElement;
-    if (isOnVideo(e) && !areChoiceMarkersShown(getPageOf(choice))) {
-        selectOrDeselect(choice);
+    if (!isOnVideo(e) || areChoiceMarkersShown(getPageOf(choice))) {
+        return;
     }
+    if (
+        isOnPlaybackButton(e) &&
+        choice.classList.contains(kSelectedChoiceClass)
+    ) {
+        return;
+    }
+    selectOrDeselect(choice);
+}
+
+// True if the event happened on a Play or Replay button that Bloom Player puts over a video
+// (video.ts).
+function isOnPlaybackButton(e: Event): boolean {
+    return !!(e.target as Element).closest(".videoControlContainer");
 }
 
 // What a tap on a choice does, unless the answer has been checked or shown, when Try Again starts

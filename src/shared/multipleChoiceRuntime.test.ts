@@ -188,6 +188,45 @@ describe("selecting choices", () => {
         expect(selected(), "a second tap deselects it").toEqual([]);
     });
 
+    // Bloom Player puts Play and Replay buttons over a video (video.ts).
+    function addPlaybackButtonTo(video: HTMLVideoElement, iconClass: string) {
+        const button = document.createElement("div");
+        button.classList.add("videoControlContainer", iconClass);
+        const icon = document.createElement("svg");
+        button.appendChild(icon);
+        video.parentElement!.appendChild(button);
+        return icon;
+    }
+
+    it.each(["videoReplayIcon", "videoPlayIcon"])(
+        "when markers are hidden, in multiple mode, tapping %s on a chosen video leaves it chosen",
+        (iconClass) => {
+            makePage("multiple", [0]);
+            page.setAttribute("data-show-choice-markers", "false");
+            const video = addVideoTo(choices[1]);
+            const icon = addPlaybackButtonTo(video, iconClass);
+            play();
+            tap(video);
+            expect(selected(), "test setup").toEqual([1]);
+
+            tap(icon);
+
+            expect(selected()).toEqual([1]);
+        },
+    );
+
+    it("when markers are hidden, tapping Replay on a video not yet chosen chooses it", () => {
+        makePage("single", [0]);
+        page.setAttribute("data-show-choice-markers", "false");
+        const video = addVideoTo(choices[1]);
+        const icon = addPlaybackButtonTo(video, "videoReplayIcon");
+        play();
+
+        tap(icon);
+
+        expect(selected()).toEqual([1]);
+    });
+
     it("taps do nothing before play is prepared", () => {
         makePage("single", [0]);
         tap(choices[1]);
