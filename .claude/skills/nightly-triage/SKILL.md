@@ -55,8 +55,12 @@ A developer's own run of the workflow on master counts too.
 
 A run that someone reran (`attempt` above 1) keeps its id, and `gh run list` and `gh run view` show
 its latest attempt. Triage its first attempt: a pass on a rerun does not undo the first attempt's
-failure. So add `--attempt 1` to each `gh run view` below for such a run, and take its conclusion
-from `gh run view <id> --repo BloomBooks/bloom-player --attempt 1 --json conclusion`.
+failure. So for such a run, add `--attempt 1` to the `gh run view` commands of this step and step 2,
+and take its conclusion from `gh run view <id> --repo BloomBooks/bloom-player --attempt 1 --json
+conclusion`. (Step 7 compares the attempts in its own way.) Every attempt uploads its results
+under the same artifact name, so a rerun's `nightly-test-results` may hold a later attempt's
+results: for a rerun, skip the search for retried tests below, and name what failed from the first
+attempt's failed steps alone.
 
 Whether the run passed or failed, find the tests that passed only on a retry. Download the run's
 `nightly-test-results` artifact (`gh run download <id> --repo BloomBooks/bloom-player --name
