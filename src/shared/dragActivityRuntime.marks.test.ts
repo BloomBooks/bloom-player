@@ -494,6 +494,168 @@ describe("data-target-holds", () => {
         expect(positionOf(small)).toEqual([305, 200]);
     });
 
+    test("a piece wider than the room left in its row starts the next row, below the tallest piece", () => {
+        let tall!: HTMLElement;
+        let wide!: HTMLElement;
+        makePage((add) => {
+            add({
+                ...target("bean", 200, 200, { "data-target-holds": "any" }),
+                width: "50px",
+            });
+            tall = add({ ...piece("bean", 10, 10), height: "30px" });
+            wide = add({ ...piece("bean", 10, 50), width: "40px" });
+        });
+
+        dragPieceTo(tall, 205, 205);
+        dragPieceTo(wide, 205, 205);
+
+        expect([tall, wide].map(positionOf)).toEqual([
+            [200, 200],
+            [200, 230],
+        ]);
+    });
+
+    test("pieces that do not fit go on below the target, and still count as on it", () => {
+        let bowl!: HTMLElement;
+        const beans: HTMLElement[] = [];
+        makePage(
+            (add) => {
+                bowl = add({
+                    ...target("bean", 200, 200, {
+                        "data-target-holds": "any",
+                        "data-target-count": "3",
+                    }),
+                    width: "40px",
+                    height: "20px",
+                });
+                for (let i = 0; i < 3; i++)
+                    beans.push(add(piece("bean", 10, 10 + 30 * i)));
+            },
+            { tryAgainKeepsPlayersWork: true },
+        );
+
+        beans.forEach((bean) => dragPieceTo(bean, 205, 200));
+
+        expect(positionOf(beans[2])).toEqual([200, 220]);
+        expect(findPiecesOn(bowl)).toHaveLength(3);
+        expect(isAnswerRight()).toBe(true);
+    });
+
+    test("a full target takes a piece of any size in place of its last one", () => {
+        // Devin's example on PR 474: a 100px square target that holds three, with a 60×80, a 30×40
+        // and a 30×20 piece in it, takes a 20×60 piece in place of the 30×20 one.
+        let bowl!: HTMLElement;
+        const pieces: HTMLElement[] = [];
+        let incoming!: HTMLElement;
+        makePage((add) => {
+            bowl = add(target("bean", 200, 200, { "data-target-holds": "3" }));
+            for (const [width, height] of [
+                [60, 80],
+                [30, 40],
+                [30, 20],
+            ]) {
+                pieces.push(
+                    add({
+                        ...piece("bean", 10, 10 + 90 * pieces.length),
+                        width: `${width}px`,
+                        height: `${height}px`,
+                    }),
+                );
+            }
+            incoming = add({
+                ...piece("bean", 400, 10),
+                width: "20px",
+                height: "60px",
+            });
+        });
+        pieces.forEach((p) => dragPieceTo(p, 220, 220));
+
+        dragPieceTo(incoming, 220, 220);
+
+        expect(findPiecesOn(bowl)).toHaveLength(3);
+        expect(findPiecesOn(bowl)).toContain(incoming);
+        expect(positionOf(pieces[2])).toEqual([10, 190]);
+    });
+
+    test("a full target takes a piece that stays where it is dropped, and holds no more than its number", () => {
+        // Devin's example on PR 474: two 50×40 pieces in a 100×40 target that holds and counts two,
+        // then a 60×40 piece of the same id with data-drop-anywhere.
+        let bowl!: HTMLElement;
+        const halves: HTMLElement[] = [];
+        let incoming!: HTMLElement;
+        makePage(
+            (add) => {
+                bowl = add({
+                    ...target("bean", 200, 200, {
+                        "data-target-holds": "2",
+                        "data-target-count": "2",
+                    }),
+                    height: "40px",
+                });
+                for (let i = 0; i < 2; i++)
+                    halves.push(
+                        add({
+                            ...piece("bean", 10, 10 + 50 * i),
+                            width: "50px",
+                            height: "40px",
+                        }),
+                    );
+                incoming = add({
+                    ...piece("bean", 400, 10),
+                    width: "60px",
+                    height: "40px",
+                    "data-drop-anywhere": "",
+                });
+            },
+            { tryAgainKeepsPlayersWork: true },
+        );
+        halves.forEach((half) => dragPieceTo(half, 220, 200));
+
+        dragPieceTo(incoming, 220, 200);
+
+        expect(findPiecesOn(bowl)).toHaveLength(2);
+        expect(findPiecesOn(bowl)).toContain(incoming);
+        expect(isAnswerRight()).toBe(true);
+    });
+
+    test("the next drop fills the room that a piece dragged away left", () => {
+        const beans: HTMLElement[] = [];
+        makePage((add) => {
+            add(target("bean", 200, 200, { "data-target-holds": "any" }));
+            for (let i = 0; i < 3; i++)
+                beans.push(add(piece("bean", 10, 10 + 30 * i)));
+        });
+        beans.slice(0, 2).forEach((bean) => dragPieceTo(bean, 250, 250));
+        dragPieceTo(beans[0], 400, 400);
+
+        dragPieceTo(beans[2], 250, 250);
+
+        expect([beans[1], beans[2]].map(positionOf)).toEqual([
+            [200, 200],
+            [220, 200],
+        ]);
+    });
+
+    test("a drop that the listener refuses leaves the target's other pieces where they were", () => {
+        const beans: HTMLElement[] = [];
+        makePage((add) => {
+            add(target("bean", 200, 200, { "data-target-holds": "any" }));
+            for (let i = 0; i < 3; i++)
+                beans.push(add(piece("bean", 10, 10 + 30 * i)));
+        });
+        beans.slice(0, 2).forEach((bean) => dragPieceTo(bean, 250, 250));
+        dragPieceTo(beans[0], 400, 400);
+        setReportPieceDropped(() => false);
+
+        dragPieceTo(beans[2], 250, 250);
+
+        expect(beans.map(positionOf)).toEqual([
+            [10, 10],
+            [220, 200],
+            [10, 70],
+        ]);
+    });
+
     test("a target that no piece belongs to still takes pieces", () => {
         let bean!: HTMLElement;
         makePage((add) => {

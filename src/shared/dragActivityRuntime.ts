@@ -377,39 +377,62 @@ export const kDropAnywhereAttribute = "data-drop-anywhere";
 const doesTargetHoldSeveral = (target: HTMLElement) =>
     target.hasAttribute(kTargetHoldsAttribute);
 
-// The places, in order, where a target that holds several pieces can put a piece of this piece's
-// size: rows of places as wide and high as the piece, from the target's top left corner, left to
-// right and then top to bottom, as many as there is room for (at least one). How many pieces the
-// target holds is up to findFreePlaceAmong.
-function getPlacesInTarget(
-    target: HTMLElement,
-    piece: HTMLElement,
-): { x: number; y: number }[] {
-    // A piece whose size cannot be found takes the whole target.
-    const width = getWidthOf(piece) || target.offsetWidth || 1;
-    const height = getHeightOf(piece) || target.offsetHeight || 1;
-    const columns = Math.max(1, Math.floor(target.offsetWidth / width));
-    const rows = Math.max(1, Math.floor(target.offsetHeight / height));
-    const count = columns * rows;
-    // A piece wider or taller than the target is centred on it that way, so that its middle stays
-    // on the target, where Check looks for it.
-    const left =
-        width > target.offsetWidth
-            ? target.offsetLeft + (target.offsetWidth - width) / 2
-            : target.offsetLeft;
-    const top =
-        height > target.offsetHeight
-            ? target.offsetTop + (target.offsetHeight - height) / 2
-            : target.offsetTop;
-    const places: { x: number; y: number }[] = [];
-    for (let i = 0; i < count; i++) {
-        places.push({
-            x: left + (i % columns) * width,
-            y: top + Math.floor(i / columns) * height,
-        });
-    }
-    return places;
+// A target that holds several pieces lays them out as a paragraph lays out words: from its top left
+// corner, left to right, each piece at its own size, and on to a new row, below the tallest piece of
+// the row before, when the next piece is wider than the room left in its row. A piece wider than the
+// target has a row of its own and is centred on the target across, and a piece taller than the
+// target, in the first row, is centred on it up and down, so that its middle stays on the target. The
+// rows go on below the target when it has no more room: a target never refuses a piece for want of
+// room, and the pieces that overflow it still count as on it (findPiecesOn).
+type Place = { x: number; y: number };
+function layOutPiecesIn(target: HTMLElement, pieces: HTMLElement[]): Place[] {
+    const left = target.offsetLeft;
+    const top = target.offsetTop;
+    const width = target.offsetWidth;
+    const height = target.offsetHeight;
+    let x = left;
+    let y = top;
+    let rowHeight = 0;
+    return pieces.map((piece) => {
+        // A piece whose size cannot be found takes the whole target.
+        const pieceWidth = getWidthOf(piece) || width || 1;
+        const pieceHeight = getHeightOf(piece) || height || 1;
+        if (x > left && x + pieceWidth > left + width + 0.5) {
+            x = left;
+            y += rowHeight;
+            rowHeight = 0;
+        }
+        const place = {
+            x: pieceWidth > width ? left + (width - pieceWidth) / 2 : x,
+            y:
+                y === top && pieceHeight > height
+                    ? top + (height - pieceHeight) / 2
+                    : y,
+        };
+        x = Math.max(x + pieceWidth, place.x + pieceWidth);
+        rowHeight = Math.max(rowHeight, place.y + pieceHeight - y);
+        return place;
+    });
 }
+
+// Where a target that holds several pieces last put each piece (putPieceIn). A piece that is still
+// there is on that target, though it overflowed it; once it moves, the entry no longer counts.
+const piecesLaidOut = new WeakMap<HTMLElement, { target: HTMLElement } & Place>();
+
+function putPieceIn(target: HTMLElement, piece: HTMLElement, place: Place) {
+    piece.style.left = place.x + "px";
+    piece.style.top = place.y + "px";
+    piecesLaidOut.set(piece, { target, ...place });
+}
+
+const isWhereTargetLaidItOut = (piece: HTMLElement, target: HTMLElement) => {
+    const laidOut = piecesLaidOut.get(piece);
+    return (
+        laidOut?.target === target &&
+        Math.abs(laidOut.x - piece.offsetLeft) < 0.6 &&
+        Math.abs(laidOut.y - piece.offsetTop) < 0.6
+    );
+};
 
 // The whole number that the attribute holds, or undefined when it holds none.
 function readNumberAttribute(
@@ -429,111 +452,58 @@ function getHeightOf(elt: HTMLElement): number {
     return elt.offsetHeight || Number.parseInt(elt.style.height, 10) || 0;
 }
 
-type Rect = { x: number; y: number; width: number; height: number };
-
-const getRectOf = (elt: HTMLElement): Rect => ({
-    x: elt.offsetLeft,
-    y: elt.offsetTop,
-    width: getWidthOf(elt),
-    height: getHeightOf(elt),
-});
-
-// Whether two rectangles cover any of the same area (more than a rounding error).
-const doRectsOverlap = (a: Rect, b: Rect) =>
-    a.x < b.x + b.width - 0.5 &&
-    b.x < a.x + a.width - 0.5 &&
-    a.y < b.y + b.height - 0.5 &&
-    b.y < a.y + a.height - 0.5;
-
-// The pieces other than this one that are on the target.
+// The pieces other than this one that are on the target, in the order of their places: top to
+// bottom, then left to right.
 const getOccupantsOf = (target: HTMLElement, piece: HTMLElement) =>
-    findPiecesOn(target).filter((other) => other !== piece);
-
-// The first place in a target that holds several pieces where this piece covers none of the pieces
-// already on the target, or undefined when there is none, or when those pieces already number as
-// many as the target holds. "any", or anything else that is not a number, holds as many as there is
-// room for.
-function findFreePlaceAmong(
-    target: HTMLElement,
-    piece: HTMLElement,
-    occupants: HTMLElement[],
-): { x: number; y: number } | undefined {
-    const holds = readNumberAttribute(target, kTargetHoldsAttribute);
-    if (holds !== undefined && occupants.length >= Math.max(1, holds)) {
-        return undefined;
-    }
-    const width = getWidthOf(piece);
-    const height = getHeightOf(piece);
-    // Besides the grid at the piece's own size, the places just right of and just below each piece
-    // already there, where they leave room, so that pieces of other sizes pack together. Top to
-    // bottom, then left to right.
-    const candidates = getPlacesInTarget(target, piece);
-    occupants.forEach((other) => {
-        const rect = getRectOf(other);
-        candidates.push({ x: rect.x + rect.width, y: rect.y });
-        candidates.push({ x: target.offsetLeft, y: rect.y + rect.height });
-    });
-    const fitsInTarget = (place: { x: number; y: number }) =>
-        width > target.offsetWidth ||
-        height > target.offsetHeight ||
-        (place.x + width <= target.offsetLeft + target.offsetWidth + 0.5 &&
-            place.y + height <= target.offsetTop + target.offsetHeight + 0.5);
-    return candidates
-        .filter(fitsInTarget)
-        .sort((a, b) => a.y - b.y || a.x - b.x)
-        .find(
-            (place) =>
-                !occupants.some((other) =>
-                    doRectsOverlap(getRectOf(other), {
-                        ...place,
-                        width,
-                        height,
-                    }),
-                ),
+    findPiecesOn(target)
+        .filter((other) => other !== piece)
+        .sort(
+            (a, b) => a.offsetTop - b.offsetTop || a.offsetLeft - b.offsetLeft,
         );
-}
 
-// Where a piece dropped on a target that holds several pieces goes, and the piece that it replaces:
-// its first free place, replacing none; or, when the target is full, the first place that is free
-// once the piece in its last place (top to bottom, then left to right) has gone back to its start
-// (stopDrag), as on an ordinary target that already holds a piece. Undefined when even that leaves
-// no room, so that the target does not take the piece. Pieces of other targets are never replaced.
+// What a drop of the piece on a target that holds several pieces does: the target lays out its
+// pieces again with the dropped piece last, so that the room that a piece dragged away left is filled.
+// When the target already holds as many pieces as its number, the piece in its last place goes back
+// to its start (stopDrag), as on an ordinary target that already holds a piece, and the dropped piece
+// takes its turn. "any", or anything else that is not a number, holds every piece dropped on it.
 type PlacementInTarget = {
-    place: { x: number; y: number };
+    // Where each piece of the target goes, the dropped piece last.
+    layout: { piece: HTMLElement; place: Place }[];
     replaces: HTMLElement | undefined;
 };
 function getPlacementIn(
     target: HTMLElement,
     piece: HTMLElement,
-): PlacementInTarget | undefined {
+): PlacementInTarget {
     const occupants = getOccupantsOf(target, piece);
-    const free = findFreePlaceAmong(target, piece, occupants);
-    if (free) return { place: free, replaces: undefined };
-    if (occupants.length === 0) {
-        return {
-            place: getPlacesInTarget(target, piece)[0],
-            replaces: undefined,
-        };
-    }
-    const inPlaceOrder = occupants
-        .slice()
-        .sort(
-            (a, b) => a.offsetTop - b.offsetTop || a.offsetLeft - b.offsetLeft,
-        );
-    const last = inPlaceOrder[inPlaceOrder.length - 1];
-    const place = findFreePlaceAmong(target, piece, inPlaceOrder.slice(0, -1));
-    return place ? { place, replaces: last } : undefined;
+    const holds = readNumberAttribute(target, kTargetHoldsAttribute);
+    const replaces =
+        holds !== undefined && occupants.length >= Math.max(1, holds)
+            ? occupants.pop()
+            : undefined;
+    const pieces = [...occupants, piece];
+    const places = layOutPiecesIn(target, pieces);
+    return {
+        layout: pieces.map((p, i) => ({ piece: p, place: places[i] })),
+        replaces,
+    };
 }
+
+const getPlaceOfDroppedPiece = (placement: PlacementInTarget) =>
+    placement.layout[placement.layout.length - 1].place;
 
 // A target that the page's language hides (adjustDraggablesForLanguage) has no size; its pieces are
 // hidden too, and nothing is asked of them.
 const isHidden = (elt: HTMLElement) =>
     elt.offsetWidth === 0 && elt.offsetHeight === 0;
 
-// The pieces whose middle is inside the target: the ones that a player has put on it.
+// The pieces that a player has put on the target: those whose middle is inside it, and those that a
+// target that holds several pieces laid out below itself, where they overflowed it.
 export function findPiecesOn(target: HTMLElement): HTMLElement[] {
-    return getPiecesOfPageOf(target).filter((piece) =>
-        isMiddleOfPieceInside(piece, target),
+    return getPiecesOfPageOf(target).filter(
+        (piece) =>
+            isMiddleOfPieceInside(piece, target) ||
+            isWhereTargetLaidItOut(piece, target),
     );
 }
 
@@ -1024,8 +994,8 @@ const showCorrect = (e: MouseEvent) => {
         return; // huh?? but makes TS happy
     }
     restorePositions(currentPage); // any distractors return to start positions.
-    // How many pieces Show Answer has put into each target that holds several.
-    const piecesPutInTarget = new Map<HTMLElement, number>();
+    // The pieces that Show Answer puts into each target that holds several, laid out together below.
+    const piecesPutInTarget = new Map<HTMLElement, HTMLElement[]>();
     currentPage
         .querySelectorAll<HTMLElement>("[data-draggable-id]")
         .forEach((elt: HTMLElement) => {
@@ -1037,23 +1007,14 @@ const showCorrect = (e: MouseEvent) => {
                 return; // this one is not required to be in a right place
             }
             if (doesTargetHoldSeveral(target)) {
-                // The target's pieces go into its free places in turn, as many as its count asks,
-                // or as it has room for; the rest stay where they started.
-                const count = readNumberAttribute(
-                    target,
-                    kTargetCountAttribute,
-                );
-                const done = piecesPutInTarget.get(target) ?? 0;
-                if (count !== undefined && done >= count) return;
-                const place = findFreePlaceAmong(
-                    target,
-                    elt,
-                    getOccupantsOf(target, elt),
-                );
-                if (!place) return;
-                piecesPutInTarget.set(target, done + 1);
-                elt.style.left = place.x + "px";
-                elt.style.top = place.y + "px";
+                // The target takes its pieces in document order, as many as its count asks, or
+                // else as many as it holds; the rest stay where they started.
+                const wanted =
+                    readNumberAttribute(target, kTargetCountAttribute) ??
+                    readNumberAttribute(target, kTargetHoldsAttribute);
+                const pieces = piecesPutInTarget.get(target) ?? [];
+                if (wanted !== undefined && pieces.length >= wanted) return;
+                piecesPutInTarget.set(target, [...pieces, elt]);
                 return;
             }
             // IF the element has not been moved to a target, elt is showing up here with
@@ -1067,6 +1028,10 @@ const showCorrect = (e: MouseEvent) => {
             elt.style.left = x + "px";
             elt.style.top = y + "px";
         });
+    piecesPutInTarget.forEach((pieces, target) => {
+        const places = layOutPiecesIn(target, pieces);
+        pieces.forEach((piece, i) => putPieceIn(target, piece, places[i]));
+    });
     Array.from(
         currentPage.getElementsByClassName(
             "drag-item-random-sentence",
@@ -1121,10 +1086,7 @@ let pieceMoved = false;
 // For the piece being dragged: its id, and where it would go in each target that holds several
 // pieces. No other piece moves during a drag, so each placement is worked out once.
 let dragTargetId = "";
-let placementOfDragTargetIn = new Map<
-    HTMLElement,
-    PlacementInTarget | undefined
->();
+let placementOfDragTargetIn = new Map<HTMLElement, PlacementInTarget>();
 // The placement that the piece would take if let go now, when that is in a target that holds
 // several pieces.
 let snappedPlacement: PlacementInTarget | undefined;
@@ -1178,7 +1140,7 @@ const elementDrag = (e: PointerEvent) => {
         if (slot.accepts && slot.accepts.indexOf(dragTargetId) < 0) continue;
         if (slot.holdsSeveral) {
             // A target that holds several pieces takes the piece whenever its middle is over the
-            // target, into the target's next free place.
+            // target, after the pieces that it already holds.
             if (
                 isPointInside(
                     x + dragTarget.offsetWidth / 2,
@@ -1192,12 +1154,11 @@ const elementDrag = (e: PointerEvent) => {
                         getPlacementIn(slot.target, dragTarget),
                     );
                 }
-                const placement = placementOfDragTargetIn.get(slot.target);
-                // A full target with no room for this piece does not take it.
-                if (!placement) continue;
+                const placement = placementOfDragTargetIn.get(slot.target)!;
+                const place = getPlaceOfDroppedPiece(placement);
                 deltaMin = 0;
-                xBest = placement.place.x;
-                yBest = placement.place.y;
+                xBest = place.x;
+                yBest = place.y;
                 targetBest = slot.target;
                 placementBest = placement;
             }
@@ -1282,15 +1243,41 @@ const stopDrag = (e: PointerEvent) => {
             }
         }
     });
+    // A target that holds several pieces lays its pieces out again, the dropped one last.
+    const laidOutAgain: {
+        elt: HTMLElement;
+        left: string;
+        top: string;
+        laidOut: ReturnType<typeof piecesLaidOut.get>;
+    }[] = [];
+    if (snapped && snappedTarget && snappedPlacement) {
+        for (const { piece, place } of snappedPlacement.layout) {
+            if (piece !== dragTarget) {
+                laidOutAgain.push({
+                    elt: piece,
+                    left: piece.style.left,
+                    top: piece.style.top,
+                    laidOut: piecesLaidOut.get(piece),
+                });
+            }
+            putPieceIn(snappedTarget, piece, place);
+        }
+    }
 
     // Once the drop has settled, the host hears of it, unless the piece was only tapped. When the
-    // host refuses the drop, the piece goes back to its start and a piece it replaced comes back.
+    // host refuses the drop, the piece goes back to its start, and a piece that it replaced or moved
+    // goes back where it was.
     if (
         pieceMoved &&
         reportPieceDropped(dragTarget, snapped ? snappedTarget : undefined) ===
             false
     ) {
         putPieceBackAtItsStart(dragTarget);
+        laidOutAgain.forEach(({ elt, left, top, laidOut }) => {
+            elt.style.left = left;
+            elt.style.top = top;
+            if (laidOut) piecesLaidOut.set(elt, laidOut);
+        });
         replaced.forEach(({ elt, left, top }) => {
             elt.style.left = left;
             elt.style.top = top;
