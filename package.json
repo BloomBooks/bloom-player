@@ -43,6 +43,8 @@
         "test:e2e": "playwright test",
         "test:e2e:ui": "playwright test --ui",
         "test:e2e:build": "pnpm build:standalone && playwright test",
+        "// test:e2e:games plays the game books in e2e/games, for the nightly run; it is not part of test:e2e. Run build:standalone first": " ",
+        "test:e2e:games": "playwright test --config playwright.games.config.ts",
         "// test:old-chromium: see scripts/old-chromium-smoke.mjs; run build:standalone first": " ",
         "test:old-chromium": "node scripts/old-chromium-smoke.mjs",
         "// blame.ignoreRevsFile - This allows blame to see through commits that are only there to format code.": " ",
