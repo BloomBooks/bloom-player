@@ -24,6 +24,9 @@ export * from "./gamePageSettings";
 export * from "./gamePagePlay";
 export * from "./gameScoreDisplay";
 
+// Re-export from optionShuffling.ts
+export * from "./optionShuffling";
+
 // Re-export from gameScript.ts and scriptedGamePlay.ts, which play a page with data-game-script
 export * from "./gameScript";
 export * from "./scriptedGamePlay";
