@@ -270,6 +270,29 @@ describe("one video at a time", () => {
         expect(playing()).toEqual([1]);
     });
 
+    test("the player's Pause and Play leave one video playing after a game's Show Answer", () => {
+        const { videos, manager, playing } = makePlayingPage(2);
+        playAllVideo([videos[1]], () => {});
+
+        manager.pause();
+        expect(playing()).toEqual([]);
+
+        playAllVideo([videos[1]], () => {});
+        manager.playAllVideo(videos);
+        expect(playing()).toEqual([0]);
+    });
+
+    test("the click that ends a tap on a draggable video leaves it playing", () => {
+        const { videos, playing, click } = makePlayingPage(1);
+        videos[0].parentElement!.setAttribute("data-draggable-id", "piece");
+        // The game starts such a video on pointerdown.
+        void videos[0].play();
+
+        click(0);
+
+        expect(playing()).toEqual([0]);
+    });
+
     test("stopVideosOfPage stops the video, plays none of those after it, and leaves it playable", async () => {
         const { page, videos, manager, playing, click } = makePlayingPage(2);
         manager.playAllVideo(videos);

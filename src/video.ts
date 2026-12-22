@@ -398,12 +398,12 @@ export class Video {
         ev.stopPropagation(); // we don't want the navigation bar to toggle on and off
         ev.preventDefault();
         this.pause();
-        // A game's Show Answer plays its videos without this class (playAllVideo in narration.ts),
-        // so pause() does not reach them.
-        (ev.currentTarget as HTMLVideoElement).pause();
     };
 
     public pause() {
+        // The videos that a game plays, for Show Answer or its Correct and Wrong screens, do not go
+        // through this class.
+        stopPlayAllVideoPlayback();
         if (currentPlaybackMode == PlaybackMode.VideoPaused) {
             return;
         }
@@ -473,8 +473,7 @@ export class Video {
     }
 
     public replaySingleVideo(video: HTMLVideoElement) {
-        // Only one video plays at a time.
-        stopPlayAllVideoPlayback();
+        // Only one video plays at a time (see also playAllVideo).
         if (video !== this.currentVideoElement) {
             this.pauseCurrentVideo();
         }
@@ -597,6 +596,8 @@ export class Video {
      * This method is the public API and hides the generation argument from external callers.
      */
     public playAllVideo(elements: HTMLVideoElement[]) {
+        // Stop any video that a game is playing (playAllVideo in narration.ts).
+        stopPlayAllVideoPlayback();
         this.playAllVideoWithGeneration(
             elements,
             ++this.playAllVideoGeneration,

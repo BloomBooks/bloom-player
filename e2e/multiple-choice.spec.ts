@@ -202,20 +202,23 @@ test("video answers: one plays at a time, and the game's buttons stop it", async
         gamePage.element().locator(".game-choice", {
             has: page.locator(`source[src$="/${name}.mp4"]`),
         });
-    const expectPlaying = (names: string[]) =>
+    // Each video lasts 6 seconds, so a shorter wait cannot be satisfied by one that ran to its end.
+    const expectPlaying = (names: string[], timeout = 2000) =>
         expect
-            .poll(() =>
-                gamePage.element().evaluate((element) =>
-                    Array.from(element.querySelectorAll("video"))
-                        .filter((video) => !video.paused)
-                        .map((video) =>
-                            video.currentSrc.replace(/^.*\/|\.mp4$/g, ""),
-                        ),
-                ),
+            .poll(
+                () =>
+                    gamePage.element().evaluate((element) =>
+                        Array.from(element.querySelectorAll("video"))
+                            .filter((video) => !video.paused)
+                            .map((video) =>
+                                video.currentSrc.replace(/^.*\/|\.mp4$/g, ""),
+                            ),
+                    ),
+                { timeout },
             )
             .toEqual(names);
     // The player plays the videos by itself, in turn, when the page shows.
-    await expectPlaying(["down"]);
+    await expectPlaying(["down"], 10_000);
 
     await answer("left").click();
     await expectPlaying(["left"]);

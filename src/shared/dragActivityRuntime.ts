@@ -1576,6 +1576,8 @@ export function showCorrectOrWrongItems(page: HTMLElement, correct: boolean) {
             videoElements.push(...Array.from(e.getElementsByTagName("video")));
         });
         const playables = getAudioSentences(possibleNarrationElements);
+        // The reader may have started a video of the page while the sound played.
+        if (videoElements.length > 0) stopVideosOfPage(page);
         playAllVideo(videoElements, () => playAllAudio(playables, page));
     };
     playCorrectOrWrongSound(page, correct, playOtherStuff);
