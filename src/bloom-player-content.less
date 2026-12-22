@@ -211,12 +211,22 @@
             padding: 0 8px;
             font-weight: bold;
             white-space: nowrap;
+            // The words get the color that the page's game theme pairs with the button's background,
+            // or black on a page with no theme, whose buttons have no background.
+            color: var(--game-control-button-color, black);
         }
         // Not flex gap, which needs Chrome 84.
         .game-button + .game-button {
             margin-left: 8px;
         }
     }
+}
+// A page that shows its score (src/shared/gameScoreDisplay.ts) is narrower than its slide, which
+// would let a hairline of the next slide show at the slide's edge. The shadow covers it.
+.bloomPlayer-page.page-with-game-score {
+    position: relative;
+    z-index: 1;
+    box-shadow: 0 0 0 2px #2e2e2e; // @bloomGrey in bloom-player-ui.less, the color around the page
 }
 // A page whose settings do not offer Show Answer.
 .drag-activity-play.game-page-hides-show-answer .show-correct-button {

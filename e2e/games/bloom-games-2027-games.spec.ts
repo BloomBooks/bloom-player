@@ -5,6 +5,7 @@ import {
     GamePage,
     openGamePage,
 } from "./games";
+import { serveBookWithChanges } from "../gameBook";
 
 // Plays the games that Bloom's games-2027 branch can make beyond what Bloom 6.6 makes, from the
 // book "Bloom games-2027 Games", with the real mouse (BL-17599): Multiple Choice pages, the page
@@ -40,25 +41,6 @@ const kNoScriptsInPlayer =
 
 function openGame(page: Page, pageId: string): Promise<GamePage> {
     return openGamePage(page, kBook, pageId);
-}
-
-// Serves the book with these pages, none of which has settings of its own, adding to one score.
-async function addPagesToScore(page: Page, pageIds: string[]): Promise<void> {
-    await page.route(
-        (url) => decodeURIComponent(url.pathname) === kBook,
-        async (route) => {
-            const response = await route.fetch();
-            let html = await response.text();
-            for (const id of pageIds) {
-                expect(html).toContain(`id="${id}"`);
-                html = html.replace(
-                    `id="${id}"`,
-                    `id="${id}" data-game-settings='{"addScoreTo":"shapes"}'`,
-                );
-            }
-            await route.fulfill({ response, body: html });
-        },
-    );
 }
 
 // ---------- Multiple Choice ----------
@@ -247,10 +229,18 @@ test.describe("Pages that add to one score", () => {
     test("each page shows the score above it, clear of the page, and Play again returns it to the start", async ({
         page,
     }) => {
-        await addPagesToScore(page, [
-            kPageIds.multipleChoiceWithText,
-            kPageIds.multipleChoiceWithPictures,
-        ]);
+        // Neither page has settings of its own in the book.
+        await serveBookWithChanges(
+            page,
+            kBook,
+            [
+                kPageIds.multipleChoiceWithText,
+                kPageIds.multipleChoiceWithPictures,
+            ].map((id) => [
+                `id="${id}"`,
+                `id="${id}" data-game-settings='{"addScoreTo":"shapes"}'`,
+            ]),
+        );
         const gamePage = await openGame(page, kPageIds.multipleChoiceWithText);
         await gamePage.expectScore("0 / 0");
 

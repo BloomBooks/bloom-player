@@ -39,27 +39,31 @@ export async function openDragImagesPage(
     page: Page,
     changes: [string, string][],
 ): Promise<PlayerPage> {
-    if (changes.length) {
-        await page.route(
-            (url) =>
-                decodeURIComponent(url.pathname).endsWith(
-                    "/drag and drop games/index.htm",
-                ),
-            async (route) => {
-                const response = await route.fetch();
-                let html = await response.text();
-                for (const [text, newText] of changes) {
-                    expect(html).toContain(text);
-                    html = html.replace(text, newText);
-                }
-                await route.fulfill({ response, body: html });
-            },
-        );
-    }
+    if (changes.length) await serveBookWithChanges(page, kGameBook, changes);
     const player = new PlayerPage(page);
     await player.gotoBook(kGameBook, { "start-page": kDragImagesPageIndex });
     await expect(player.activePage()).toHaveAttribute("id", kDragImagesPageId);
     return player;
+}
+
+// Serves the book at bookUrl with each [text, new text] change made; each text must be in the book.
+export async function serveBookWithChanges(
+    page: Page,
+    bookUrl: string,
+    changes: [string, string][],
+): Promise<void> {
+    await page.route(
+        (url) => decodeURIComponent(url.pathname).endsWith(bookUrl),
+        async (route) => {
+            const response = await route.fetch();
+            let html = await response.text();
+            for (const [text, newText] of changes) {
+                expect(html).toContain(text);
+                html = html.replace(text, newText);
+            }
+            await route.fulfill({ response, body: html });
+        },
+    );
 }
 
 // The game buttons of the page that the player shows.

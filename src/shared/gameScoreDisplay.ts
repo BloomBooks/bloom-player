@@ -52,9 +52,10 @@ const getStyles = () => `
 }
 .${kGameScoreNumbersClass} {
     display: inline-block;
+    vertical-align: top;
     font-family: Roboto, "Noto Sans", sans-serif;
-    font-size: 0.68em;
-    line-height: 1.47em;
+    font-size: 0.66em;
+    line-height: 1.4em;
     font-weight: bold;
     padding-left: 1.3em;
     white-space: nowrap;
