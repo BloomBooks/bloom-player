@@ -70,6 +70,7 @@ import {
     pauseNarration,
     getCurrentNarrationPage,
     playNarration,
+    resumeUnfinishedNarration,
     hidingPage as hidingNarrationPage,
     pageHasAudio,
     setIncludeImageDescriptions,
@@ -91,6 +92,8 @@ import {
     isPlayerKeptOnPage,
     setReportGamePageChange,
 } from "./shared/gamePagePlay";
+import { kGameScriptAttribute } from "./shared/gamePageSettings";
+import { setScriptedPageMediaPaused } from "./shared/scriptedGamePlay";
 import { assembleStyleSheets } from "./stylesheets";
 import {
     computeBookUrlParts,
@@ -1355,6 +1358,18 @@ export class BloomPlayerCore extends React.Component<IProps, IPlayerState> {
     }
 
     private handlePausePlay() {
+        setScriptedPageMediaPaused(!!this.props.paused);
+        if (
+            !this.props.paused &&
+            this.currentPage?.hasAttribute(kGameScriptAttribute)
+        ) {
+            // The script decides what plays on its page, so only what was paused goes on.
+            this.video.hidingPage(); // the player itself starts no video there
+            setCurrentNarrationPage(this.currentPage);
+            resumeUnfinishedNarration();
+            this.music.play();
+            return;
+        }
         // props indicates the state we want to be in, typically from the BloomPlayerControls state.
         // Calling this method indicates we are not in that state, so we need to change it to match.
         if (this.props.paused) {
@@ -1404,6 +1419,8 @@ export class BloomPlayerCore extends React.Component<IProps, IPlayerState> {
         this.pauseAllMultimedia();
         setReportGamePageChange(() => {});
         setStopVideosOfPage(() => {});
+        // A game's script may have timers running.
+        this.activityManager.stopCurrentActivity();
         forgetGameScores();
         window.removeEventListener("focus", this.handleWindowFocusEvent);
         window.removeEventListener("blur", this.handleWindowBlurEvent);
@@ -2146,6 +2163,7 @@ export class BloomPlayerCore extends React.Component<IProps, IPlayerState> {
                 this.currentPageHidesNavigationButtons,
             );
         }
+        setScriptedPageMediaPaused(!!this.props.paused);
         // Values this sets are used in the render of the new page, so it must NOT
         // be postponed like the other actions below.
         if (this.activityManager.showingPage(index, bloomPage)) {
@@ -2317,7 +2335,11 @@ export class BloomPlayerCore extends React.Component<IProps, IPlayerState> {
         }
         setCurrentNarrationPage(bloomPage);
         // State must be set before calling HandlePageVisible() and related methods.
-        if (this.currentPageHasVideo) {
+        // On a page whose play comes from a script, each task plays the videos (scriptedGamePlay.ts).
+        if (
+            this.currentPageHasVideo &&
+            !bloomPage.hasAttribute(kGameScriptAttribute)
+        ) {
             const handleVideoAndMusic = () => {
                 this.video.HandlePageVisible(
                     bloomPage,

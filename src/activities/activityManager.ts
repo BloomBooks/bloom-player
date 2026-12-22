@@ -264,17 +264,10 @@ export class ActivityManager {
         if (this.previousPageElement === bloomPageElement) {
             return undefined;
         }
-        this.previousPageElement = bloomPageElement;
-
         // Regardless of what we're showing now, first lets stop any activity that
         // was running on the previous page:
-        if (this.currentActivity && this.currentActivity.module) {
-            this.currentActivity.runningObject!.stop();
-            this.currentActivity.runningObject = undefined;
-            this.currentActivity.context!.stop();
-            this.currentActivity.context = undefined;
-        }
-        this.currentActivity = undefined;
+        this.stopCurrentActivity();
+        this.previousPageElement = bloomPageElement;
 
         // OK, let's look at this page and see if has an activity:
         const activity = this.getActivityOfPage(bloomPageElement);
@@ -295,6 +288,18 @@ export class ActivityManager {
             activity.runningObject!.showingPage(activity.context);
         }
         return !!activity; // return true if this is an activity
+    }
+
+    // Stops the activity of the page that is showing, if it has one. The player calls this when it goes
+    // away; showingPage calls it for the page being left.
+    public stopCurrentActivity() {
+        if (this.currentActivity && this.currentActivity.module) {
+            this.currentActivity.runningObject!.stop();
+            this.currentActivity.runningObject = undefined;
+            this.currentActivity.context!.stop();
+            this.currentActivity.context = undefined;
+        }
+        this.currentActivity = undefined;
     }
 
     private getActivityOfPage(

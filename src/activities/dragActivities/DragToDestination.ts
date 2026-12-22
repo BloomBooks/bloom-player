@@ -12,7 +12,37 @@ import {
     setGoToPage,
 } from "../../shared/gamePagePlay";
 import { setGameScoreWords } from "../../shared/gameScoreDisplay";
+import {
+    GameScriptHost,
+    startGameScript,
+    stopGameScript,
+} from "../../shared/gameScript";
+import { canLoadDynamically, loadDynamically } from "../loadDynamically";
 import { LocalizationManager } from "../../l10n/localizationManager";
+
+const gameScriptHost: GameScriptHost = {
+    importScript: (url) =>
+        canLoadDynamically()
+            ? loadDynamically(url)
+            : Promise.reject(
+                  new Error(
+                      "This browser is too old to load a script as a module.",
+                  ),
+              ),
+    // What is wrong with the page or its script is for the author, who sees it in Bloom's Play tab;
+    // here it goes to the console, and the reader is told only that there is no game to play.
+    getRefusalWords: () =>
+        Promise.resolve(
+            LocalizationManager.getTranslation(
+                "Game.CannotBePlayed",
+                [LocalizationManager.getBloomUiLanguage()],
+                "The game on this page cannot be played.",
+            ),
+        ),
+    // The design does not yet say which page of a book is its contents page.
+    goToContentsPage: () =>
+        console.warn("bloom-player does not know which page is the contents."),
+};
 
 // This class is basically an adapter that implements IActivityObject so that activities that
 // are created by Bloom's DragActivityTool (the 2024 Bloom Games) can connect to the
@@ -108,12 +138,14 @@ class DragToDestinationActivity implements IActivityObject {
                 activityContext.navigateToPreviousPage();
             }
         });
+        startGameScript(activityContext.pageElement, gameScriptHost);
     }
 
     // When our page is not the selected one, the bloom-player calls this.
     // It will also tell our context to stop, which will disconnect the listeners we registered with it
     public stop() {
         if (this.activityContext) {
+            stopGameScript(this.activityContext.pageElement);
             undoPrepareActivity(this.activityContext.pageElement);
             this.activityContext.pageElement.parentElement?.classList.remove(
                 "drag-activity-play",

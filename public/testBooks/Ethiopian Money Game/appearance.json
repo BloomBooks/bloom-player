@@ -1,0 +1,15 @@
+{
+  "cssThemeName": "edge-to-edge",
+  "fullBleed": false,
+  "pageNumber-position": "hidden",
+  "cover-creditsRow-show": false,
+  "cover-title-L1-show": true,
+  "cover-title-L2-show": true,
+  "cover-title-L3-show": false,
+  "cover-topic-show": true,
+  "cover-languageName-show": true,
+  "pageNumber-show": false,
+  "pageNumber-left-margin-override": "unset",
+  "pageNumber-right-margin-override": "unset",
+  "cover-background-color": "#ffffff"
+}

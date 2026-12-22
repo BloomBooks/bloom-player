@@ -36,6 +36,7 @@ import {
     startPlayingGamePage,
     stopPlayingGamePage,
 } from "./gamePagePlay";
+import { kGameScriptAttribute } from "./gamePageSettings";
 import {
     clearSelection,
     isMultipleChoicePage,
@@ -869,6 +870,8 @@ function changePageButtonClicked(e: MouseEvent) {
 }
 
 export function playInitialElements(page: HTMLElement, playVideos: boolean) {
+    // The play of the script starts the page's recordings and videos (scriptedGamePlay.ts).
+    if (page.hasAttribute(kGameScriptAttribute)) return;
     const initialFilter = (e) => {
         const ce = e.closest(kLegacyCanvasElementSelector) as HTMLElement;
         if (!ce) {
@@ -939,6 +942,11 @@ let stopVideosOfPage: (page: HTMLElement) => void = () => {};
 
 export function setStopVideosOfPage(stop: (page: HTMLElement) => void) {
     stopVideosOfPage = stop;
+}
+
+// Reports a score to the host, for the play of a page that performCheck does not judge.
+export function reportScoreToHost(possible: number, actual: number) {
+    reportScore(possible, actual);
 }
 
 function getAudioSentences(editables: HTMLElement[]) {
@@ -1544,7 +1552,7 @@ export function playCorrectOrWrongSound(
 }
 
 // Show the Correct or Wrong state, play its sound, and then play the narration and videos of the
-// items that state shows. Bloom calls it too, for a page whose play comes from a script.
+// items that state shows. A page whose play comes from a script (scriptedGamePlay.ts) uses it too.
 export function showCorrectOrWrongItems(page: HTMLElement, correct: boolean) {
     stopVideosOfPage(page);
     classSetter(page, "drag-activity-correct", correct);
@@ -1632,7 +1640,9 @@ function playSound(
     audio.addEventListener(
         "ended",
         () => {
-            someElt.removeChild(audio);
+            if (audio.parentElement === someElt) {
+                someElt.removeChild(audio);
+            }
             finish();
         },
         { once: true },
