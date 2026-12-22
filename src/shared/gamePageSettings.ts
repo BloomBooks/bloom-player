@@ -31,6 +31,10 @@ export type GamePageSettings = {
     keepPlayerOnPageUntilFinished: boolean;
     // The id of the page that the finished page's Next goes to. Undefined: the next page.
     goToPageWhenFinished: string | undefined;
+    // Whether the choices of a Multiple Choice page, or the starting places of a drag page's pieces,
+    // are in a random order: a new one each time the page starts, and on Play again, but not on Try
+    // Again, when the player is still answering the same question.
+    shuffleOptions: boolean;
     // Whether the page names any of the settings above, even at its default. A page that names
     // none plays as game pages did before these settings existed: its finished page offers no
     // Next and no Play again.
@@ -44,6 +48,7 @@ export const kDefaultGamePageSettings: Readonly<GamePageSettings> = {
     addScoreTo: undefined,
     keepPlayerOnPageUntilFinished: false,
     goToPageWhenFinished: undefined,
+    shuffleOptions: false,
     pageSetsAnySetting: false,
 };
 
@@ -75,6 +80,7 @@ const kSettingKinds: Record<SettingName, SettingKind> = {
     addScoreTo: kNonEmptyText,
     keepPlayerOnPageUntilFinished: kTrueOrFalse,
     goToPageWhenFinished: kNonEmptyText,
+    shuffleOptions: kTrueOrFalse,
 };
 
 // Returns the page's settings, each at its default when the page does not name it.

@@ -30,7 +30,7 @@ export function isMultipleChoicePage(page: HTMLElement): boolean {
     return page.getAttribute("data-activity") === kMultipleChoiceActivity;
 }
 
-function getChoices(page: HTMLElement): HTMLElement[] {
+export function getChoices(page: HTMLElement): HTMLElement[] {
     return Array.from(page.querySelectorAll<HTMLElement>(`.${kChoiceClass}`));
 }
 

@@ -12,6 +12,7 @@ import {
     setGoToPage,
 } from "../../shared/gamePagePlay";
 import { setGameScoreWords } from "../../shared/gameScoreDisplay";
+import { doesPageShuffleOptions } from "../../shared/optionShuffling";
 import {
     GameScriptHost,
     startGameScript,
@@ -79,6 +80,11 @@ class DragToDestinationActivity implements IActivityObject {
     // NOT the real DOM the user will eventually interact with.
     public initializePageHtml(activityContext: ActivityContext) {
         prepareGamePageForScore(activityContext.pageElement, document);
+        // Play shuffles the options when the page shows. Until then the reader, who may see the page
+        // slide in, must not see them in the author's order.
+        if (doesPageShuffleOptions(activityContext.pageElement)) {
+            activityContext.pageElement.classList.add("game-shuffles-options");
+        }
     }
 
     // The context removes event listeners each time the page is shown, so we have to put them back.

@@ -234,6 +234,14 @@
 .drag-activity-play.game-page-hides-show-answer .show-correct-button {
     display: none !important;
 }
+// A page that puts its options in a random order when play starts shows none until then (and none once
+// play has ended and put them back).
+:not(.drag-activity-play) > .bloom-page.game-shuffles-options {
+    .game-choice,
+    [data-draggable-id] {
+        opacity: 0;
+    }
+}
 // Pages whose play comes from a script (src/shared/scriptedGamePlay.ts): one that shows no Check
 // button, and one whose script judges no answers, so shows no game button.
 .drag-activity-play.game-page-hides-check .check-button,

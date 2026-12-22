@@ -19,11 +19,12 @@ describe("readGamePageSettings", () => {
             addScoreTo: undefined,
             keepPlayerOnPageUntilFinished: false,
             goToPageWhenFinished: undefined,
+            shuffleOptions: false,
             pageSetsAnySetting: false,
         });
     });
 
-    test("each of the six settings is read", () => {
+    test("each of the seven settings is read", () => {
         const settings = readGamePageSettings(
             pageWithSettings(
                 JSON.stringify({
@@ -33,6 +34,7 @@ describe("readGamePageSettings", () => {
                     addScoreTo: "vowels",
                     keepPlayerOnPageUntilFinished: true,
                     goToPageWhenFinished: "menu-page",
+                    shuffleOptions: true,
                 }),
             ),
         );
@@ -43,6 +45,7 @@ describe("readGamePageSettings", () => {
             addScoreTo: "vowels",
             keepPlayerOnPageUntilFinished: true,
             goToPageWhenFinished: "menu-page",
+            shuffleOptions: true,
             pageSetsAnySetting: true,
         });
     });

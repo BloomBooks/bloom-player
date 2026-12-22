@@ -37,8 +37,10 @@ import {
     stopPlayingGamePage,
 } from "./gamePagePlay";
 import { kGameScriptAttribute } from "./gamePageSettings";
+import { doesPageShuffleOptions, drawPlacesForOptions } from "./optionShuffling";
 import {
     clearSelection,
+    getChoices,
     isMultipleChoicePage,
     isSelectionCorrect,
     prepareMultipleChoice,
@@ -72,7 +74,15 @@ let currentChangePageAction: (next: boolean) => void | undefined;
 // is what lets us put a COPY of the page back to its starting state as well as the page we
 // prepared -- see restorePositions. Several pieces can share an id, such as beans that all belong
 // in one bowl.
+// The choices of a Multiple Choice page are here too, since play may shuffle them.
 let positionsToRestore = new Map<string, { x: string; y: string }>();
+// Where each piece and choice starts in this play of the page: where the author put it, unless the
+// page shuffles its options. Same keys.
+let startPositions = new Map<string, { x: string; y: string }>();
+// The numbers that this play of the page draws its order of options from.
+let randomForPlay: () => number = Math.random;
+// On a page that has shuffled its choices, the choices in the order of their places.
+let choicesInPlaceOrder: HTMLElement[] = [];
 // The pieces that savePositions recorded, and the start of each piece that code added to the page
 // later (prepareDraggables). An added piece is left out of the keys, so that one added among pieces
 // of the same id does not change their keys.
@@ -95,29 +105,80 @@ function forEachDraggableWithKey(
     });
 }
 
-// Save the current positions of all draggables (when entering Play tab, so we can restore them when leaving).
+// Calls back with each draggable and each choice of the page and its key. The key of a choice names its
+// page, since choices, unlike draggables, have no id of their own.
+function forEachOptionWithKey(
+    page: HTMLElement,
+    callback: (option: HTMLElement, key: string) => void,
+) {
+    forEachDraggableWithKey(page, callback);
+    getChoices(page).forEach((choice, i) =>
+        callback(choice, `${page.id} choice ${i}`),
+    );
+}
+
+// Save the current positions of all draggables and choices (when entering Play tab, so we can restore them when leaving).
 const savePositions = (page: HTMLElement) => {
     positionsToRestore = new Map();
     piecesWithSavedPositions = new WeakSet<HTMLElement>();
     piecesAddedDuringPlay = new Map<HTMLElement, { x: string; y: string }>();
-    forEachDraggableWithKey(page, (elt, key) => {
+    forEachOptionWithKey(page, (elt, key) => {
         piecesWithSavedPositions.add(elt);
         positionsToRestore.set(key, {
             x: elt.style.left,
             y: elt.style.top,
         });
     });
+    startPositions = positionsToRestore;
 };
-// Restore the positions saved by savePositions (when leaving the Play tab, or leaving this page altogether
+// On a page whose settings ask for that, puts its options (which are where the author put them) in a new
+// random order, where they then start.
+const shuffleOptionsIfAsked = (page: HTMLElement) => {
+    choicesInPlaceOrder = [];
+    if (!doesPageShuffleOptions(page)) return;
+    const isMultipleChoice = isMultipleChoicePage(page);
+    const options = (
+        isMultipleChoice
+            ? getChoices(page)
+            : Array.from(
+                  page.querySelectorAll<HTMLElement>("[data-draggable-id]"),
+              )
+    ).filter((option) => !option.classList.contains("bloom-unused-in-lang"));
+    const placed = drawPlacesForOptions(options, randomForPlay);
+    placed.forEach(({ option, place }) => {
+        option.style.left = place.x;
+        option.style.top = place.y;
+    });
+    if (isMultipleChoice) {
+        choicesInPlaceOrder = placed.map(({ option }) => option);
+    }
+    startPositions = new Map();
+    forEachOptionWithKey(page, (elt, key) =>
+        startPositions.set(key, { x: elt.style.left, y: elt.style.top }),
+    );
+};
+
+// Puts the options of a page that shuffles them in another order, for Play again.
+const shuffleOptionsAgain = (page: HTMLElement) => {
+    if (!doesPageShuffleOptions(page)) return;
+    restorePositions(page, positionsToRestore);
+    shuffleOptionsIfAsked(page);
+    page.querySelectorAll<HTMLElement>("[data-draggable-id]").forEach((elt) =>
+        originalPositions.set(elt, { x: elt.offsetLeft, y: elt.offsetTop }),
+    );
+};
+
+// Put every piece where it started in this play or, given positionsToRestore, every piece and choice
+// where the author put it (when leaving the Play tab, or leaving this page altogether
 // after being in that tab or when clicking the retry button during play).
 // Walk the page's draggables once and ask what we recorded for each, rather than searching the page
 // once per recorded id: one pass instead of one per draggable, and no selector built out of an id.
 // (That last is worth little on its own -- getTarget and others still interpolate the same ids, so
 // an id needing escaping would break the activity well before it got here -- but there is no reason
 // to add another.)
-const restorePositions = (page: HTMLElement) => {
-    forEachDraggableWithKey(page, (elt, key) => {
-        restorePosition(elt, positionsToRestore.get(key));
+const restorePositions = (page: HTMLElement, positions = startPositions) => {
+    forEachOptionWithKey(page, (elt, key) => {
+        restorePosition(elt, positions.get(key));
     });
     piecesAddedDuringPlay.forEach((saved, elt) => {
         if (page.contains(elt)) restorePosition(elt, saved);
@@ -172,6 +233,9 @@ export function prepareActivity(
     // Possibly obsolete: an action to take when the user clicks a change page button.
     // Current plan is to just let BP add its own change page buttons.
     changePageAction: (next: boolean) => void,
+    // Gives the numbers from which a page that shuffles its options draws their order, so that a test
+    // can fix it.
+    random: () => number = Math.random,
 ) {
     currentPage = page;
     adjustDraggablesForLanguage(page);
@@ -183,6 +247,8 @@ export function prepareActivity(
     );
     // not sure we need this in BP, but definitely for when Bloom desktop goes to another tab.
     savePositions(page);
+    randomForPlay = random;
+    shuffleOptionsIfAsked(page);
     // So that undoPrepareActivity can undo what playing the page's audio does to its text.
     startRecordingHighlightingFixesFor(page);
 
@@ -631,11 +697,12 @@ const prepareOrderSentenceActivity = (page: HTMLElement) => {
 };
 
 // Puts a page being played back as it was when play began, for Play again: no result screen,
-// every piece where the author put it, and an Order Words sentence shuffled again (Show Answer
+// every piece where it started (or the options in another order, on a page that shuffles them), and an Order Words sentence shuffled again (Show Answer
 // replaces its shuffled words with the answer).
 const putPageBackAsAtStart = (page: HTMLElement) => {
     removeResultScreen(page);
     clearPlayersWork(page);
+    shuffleOptionsAgain(page);
     removeShuffledSentences(page);
     prepareOrderSentenceActivity(page);
     stopPlayAllVideoPlayback();
@@ -700,7 +767,7 @@ export function undoPrepareActivity(page: HTMLElement) {
     }
 
     undoPrepareMultipleChoice(page);
-    restorePositions(page);
+    restorePositions(page, positionsToRestore);
     undoHighlightingFixes(page);
     removeNarrationHighlights(page);
     // The Next and Play again buttons, and the classes that the page's settings put on it.
@@ -712,6 +779,8 @@ export function undoPrepareActivity(page: HTMLElement) {
     // The same goes for the record of what narration did to the page's sentences.
     if (page === currentPage) {
         positionsToRestore.clear();
+        startPositions.clear();
+        choicesInPlaceOrder = [];
         piecesAddedDuringPlay.clear();
         targetPositions = [];
         stopRecordingHighlightingFixes();
@@ -869,6 +938,19 @@ function changePageButtonClicked(e: MouseEvent) {
     currentChangePageAction?.(next);
 }
 
+// The same text boxes, with those of shuffled choices in the order in which the player sees the choices.
+function readChoicesInPlaceOrder(editables: HTMLElement[]): HTMLElement[] {
+    const placeOf = (elt: HTMLElement) =>
+        choicesInPlaceOrder.findIndex((choice) => choice.contains(elt));
+    const inChoices = editables
+        .filter((elt) => placeOf(elt) >= 0)
+        .sort((a, b) => placeOf(a) - placeOf(b));
+    let next = 0;
+    return editables.map((elt) =>
+        placeOf(elt) >= 0 ? inChoices[next++] : elt,
+    );
+}
+
 export function playInitialElements(page: HTMLElement, playVideos: boolean) {
     // The play of the script starts the page's recordings and videos (scriptedGamePlay.ts).
     if (page.hasAttribute(kGameScriptAttribute)) return;
@@ -899,7 +981,9 @@ export function playInitialElements(page: HTMLElement, playVideos: boolean) {
         }
         return true;
     };
-    const audioElements = getVisibleEditables(page).filter(initialFilter);
+    const audioElements = readChoicesInPlaceOrder(
+        getVisibleEditables(page).filter(initialFilter),
+    );
 
     //Slider: // This is used in drag-word-chooser-slider to mark the text item the user is currently
     // // finding a matching image for. In that activity, it should be played last (after
