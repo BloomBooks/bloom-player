@@ -211,9 +211,11 @@
             padding: 0 8px;
             font-weight: bold;
             white-space: nowrap;
-            // The words get the color that the page's game theme pairs with the button's background,
-            // or black on a page with no theme, whose buttons have no background.
-            color: var(--game-control-button-color, black);
+            // The button's background is the theme's primary color. --game-button-correct-color is the
+            // theme's color for words on a button filled with it, and can be read there in every
+            // theme. --game-control-button-color cannot: it is the page's color, such as blue on
+            // orange. A page with no theme has no button background, and gets black.
+            color: var(--game-button-correct-color, black);
         }
         // Not flex gap, which needs Chrome 84.
         .game-button + .game-button {
