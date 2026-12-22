@@ -397,11 +397,11 @@ export function prepareDraggables(page: HTMLElement): {
         page.querySelectorAll<HTMLElement>("[data-draggable-id]"),
     );
     const targets: HTMLElement[] = [];
-    const addTarget = (target: HTMLElement | null) => {
-        if (target && targets.indexOf(target) < 0) targets.push(target);
+    const addTarget = (target: HTMLElement) => {
+        if (targets.indexOf(target) < 0) targets.push(target);
     };
     draggables.forEach((elt: HTMLElement) => {
-        addTarget(getTarget(elt) ?? null);
+        getTargetsOfId(elt).forEach(addTarget);
         // if it has data-draggable-id, it should be draggable, just not needed
         // for the right answer.
         if (!originalPositions.has(elt)) {
@@ -1163,10 +1163,7 @@ const putPiecesInTheirTargets = (page: HTMLElement): HTMLVideoElement[] => {
     const piecesPutInTarget = new Map<HTMLElement, HTMLElement[]>();
     page.querySelectorAll<HTMLElement>("[data-draggable-id]").forEach(
         (elt: HTMLElement) => {
-            const targetId = elt.getAttribute("data-draggable-id");
-            const target = page.querySelector(
-                `[data-target-of="${targetId}"]`,
-            ) as HTMLElement;
+            const target = getTarget(elt);
             if (!target) {
                 return; // this one is not required to be in a right place
             }
@@ -1214,11 +1211,7 @@ const putPiecesInTheirTargets = (page: HTMLElement): HTMLVideoElement[] => {
     const videoElements: HTMLVideoElement[] = [];
     page.querySelectorAll<HTMLElement>("[data-draggable-id]").forEach(
         (elt: HTMLElement) => {
-            const targetId = elt.getAttribute("data-draggable-id");
-            const target = page.querySelector(
-                `[data-target-of="${targetId}"]`,
-            ) as HTMLElement;
-            if (!target) {
+            if (!getTarget(elt)) {
                 return; // not a required draggable
             }
             videoElements.push(
@@ -1758,6 +1751,9 @@ function checkDraggables(page: HTMLElement) {
         return piecesOnTarget.get(target)!;
     };
     draggables.forEach((draggableToCheck: HTMLElement) => {
+        if (hasInterchangeableTargets(draggableToCheck)) {
+            return; // areInterchangeableTargetsRight judges its targets, below.
+        }
         const targetId = draggableToCheck.getAttribute("data-draggable-id");
         const target = page.querySelector(
             `[data-target-of="${targetId}"]`,
@@ -1788,13 +1784,7 @@ function checkDraggables(page: HTMLElement) {
         if (!rightPosition(draggableToCheck, target)) {
             // It's not in the expected place. But perhaps one with the same text is?
             // This only applies if it's a text item.
-            // (don't use getElementsByClassName here...there could be a TG on an image description of
-            // a picture. To be a text item it must have a direct child that is a TG.)
-            if (
-                !Array.from(draggableToCheck.children).some((x) =>
-                    x.classList.contains("bloom-translationGroup"),
-                )
-            ) {
+            if (!isTextItem(draggableToCheck)) {
                 // not a text item. Two images or videos with the same (empty) text are not equivalent.
                 allCorrect = false;
                 return;
@@ -1829,7 +1819,67 @@ function checkDraggables(page: HTMLElement) {
             }
         },
     );
-    return allCorrect;
+    return (
+        allCorrect && areInterchangeableTargetsRight(page, rightPosition, true)
+    );
+}
+
+// (Don't use getElementsByClassName here...there could be a TG on an image description of a picture.
+// To be a text item it must have a direct child that is a TG.)
+const isTextItem = (draggable: HTMLElement) =>
+    Array.from(draggable.children).some((x) =>
+        x.classList.contains("bloom-translationGroup"),
+    );
+
+// Whether the page has several targets for this piece's id, any of which it may go to. Such targets are
+// judged by what each holds (areInterchangeableTargetsRight), not by where each piece is.
+export const hasInterchangeableTargets = (draggable: HTMLElement) =>
+    getTargetsOfId(draggable).length > 1;
+
+// Whether each target that shares its id with others holds a piece with that id, whichever it is. Spare
+// pieces may be anywhere, unless one of the targets holds several with no count: such a target asks for
+// every piece, as one with an id of its own does, so each must be on some target of its id. A target
+// with a count is not judged here. Pieces and targets that the page's language hides ask nothing.
+//
+// isOn says whether a piece is on a target. When sameWordsWillDo, a text piece with another id but the
+// same words as a right one is as good. Both are given so that these targets are judged as the caller
+// judges targets with an id of their own.
+export function areInterchangeableTargetsRight(
+    page: HTMLElement,
+    isOn: (piece: HTMLElement, target: HTMLElement) => boolean,
+    sameWordsWillDo: boolean,
+): boolean {
+    const draggables = Array.from(
+        page.querySelectorAll<HTMLElement>("[data-draggable-id]"),
+    ).filter((piece) => !isHidden(piece));
+    const piecesOfId = new Map<string, HTMLElement[]>();
+    draggables.filter(hasInterchangeableTargets).forEach((piece) => {
+        const id = piece.getAttribute("data-draggable-id")!;
+        piecesOfId.set(id, [...(piecesOfId.get(id) ?? []), piece]);
+    });
+    return Array.from(piecesOfId.values()).every((pieces) => {
+        const words = sameWordsWillDo
+            ? pieces.filter(isTextItem).map(getVisibleText)
+            : [];
+        const willDo = draggables.filter(
+            (p) =>
+                pieces.includes(p) ||
+                words.includes(getVisibleText(p)),
+        );
+        const targets = getTargetsOfId(pieces[0]).filter((t) => !isHidden(t));
+        const uncounted = targets.filter(
+            (t) => !t.hasAttribute(kTargetCountAttribute),
+        );
+        return (
+            uncounted
+                .filter((t) => !doesTargetHoldSeveral(t))
+                .every((t) => willDo.some((p) => isOn(p, t))) &&
+            (!uncounted.some(doesTargetHoldSeveral) ||
+                pieces.every((p) =>
+                    targets.some((t) => findPiecesOn(t).includes(p)),
+                ))
+        );
+    });
 }
 
 let placeHolder: HTMLElement | undefined;
@@ -2191,17 +2241,46 @@ export function copyContentToTarget(draggable: HTMLElement) {
     }
 }
 
-export const getTarget = (draggable: HTMLElement): HTMLElement | undefined => {
+// The targets of the page that carry the piece's id.
+function getTargetsOfId(draggable: HTMLElement): HTMLElement[] {
     const targetId = draggable.getAttribute("data-draggable-id");
     if (!targetId) {
-        return undefined;
+        return [];
     }
     // Restrict the search to the current page, so that we don't accidentally find a target on another page.
     // This is important because the targetId is not necessarily unique across pages if users use the default
     // draggables that come with the page.
-    return draggable
-        .closest(".bloom-page")
-        .querySelector(`[data-target-of="${targetId}"]`) as HTMLElement;
+    return Array.from(
+        draggable
+            .closest(".bloom-page")!
+            .querySelectorAll<HTMLElement>(`[data-target-of="${targetId}"]`),
+    );
+}
+
+// The target that the piece belongs on, or undefined when it belongs on none. When several targets
+// carry the piece's id, any of them is right for it in play; this gives the one that Show Answer puts it
+// on and that shows its shadow. The pieces with that id go to those targets in document order, as many
+// to each as it asks for (one, unless it has a count or holds several), and any piece left over
+// belongs on none.
+export const getTarget = (draggable: HTMLElement): HTMLElement | undefined => {
+    const targets = getTargetsOfId(draggable);
+    if (targets.length < 2) {
+        return targets[0];
+    }
+    const id = draggable.getAttribute("data-draggable-id");
+    let piecesBefore = getPiecesOfPageOf(draggable)
+        .filter((piece) => piece.getAttribute("data-draggable-id") === id)
+        .indexOf(draggable);
+    return targets.find((target) => {
+        const asksFor = doesTargetHoldSeveral(target)
+            ? (readNumberAttribute(target, kTargetCountAttribute) ??
+              readNumberAttribute(target, kTargetHoldsAttribute) ??
+              Infinity)
+            : 1;
+        if (piecesBefore < asksFor) return true;
+        piecesBefore -= asksFor;
+        return false;
+    });
 };
 
 function removeContentFromTarget(draggable: HTMLElement) {

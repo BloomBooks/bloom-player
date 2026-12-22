@@ -1,8 +1,10 @@
 import {
+    areInterchangeableTargetsRight,
     classSetter,
     findPiecesOn,
     getAudioSentencesOfVisibleEditables,
     getTarget,
+    hasInterchangeableTargets,
     kTargetCountAttribute,
     playCorrectOrWrongSound,
     prepareDraggables,
@@ -254,7 +256,8 @@ function doesPageShowCheckButton(
 
 // Bloom's own check, for a page with Check whose script gives no isPlayersAnswerRight (design §2.7
 // item 2): every piece that has a target is on it, except that a target whose answer is a count
-// holds that many of its own pieces. A target that the page's language hides asks nothing.
+// holds that many of its own pieces, and each of several targets that share an id holds any piece with
+// that id. A target that the page's language hides asks nothing.
 export function isDragAnswerRight(page: HTMLElement): boolean {
     const countTargets = Array.from(
         page.querySelectorAll<HTMLElement>(`[${kTargetCountAttribute}]`),
@@ -262,6 +265,9 @@ export function isDragAnswerRight(page: HTMLElement): boolean {
     const piecesRight = Array.from(
         page.querySelectorAll<HTMLElement>("[data-draggable-id]"),
     ).every((piece) => {
+        if (hasInterchangeableTargets(piece)) {
+            return true; // areInterchangeableTargetsRight judges its targets.
+        }
         const target = getTarget(piece);
         if (!target || isHidden(target) || countTargets.includes(target)) {
             return true;
@@ -281,7 +287,15 @@ export function isDragAnswerRight(page: HTMLElement): boolean {
             ).length === wanted
         );
     });
-    return piecesRight && countsRight;
+    return (
+        piecesRight &&
+        countsRight &&
+        areInterchangeableTargetsRight(
+            page,
+            (piece, target) => findPiecesOn(target).includes(piece),
+            false,
+        )
+    );
 }
 
 const isHidden = (elt: HTMLElement) =>
