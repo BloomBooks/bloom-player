@@ -140,6 +140,27 @@ export function forgetGameScores() {
     playingPagesOfScore.clear();
 }
 
+// The player followed a link to the page with this id. When that is the first page of the book that adds
+// to a score, the score starts again, so that a button that links there plays the whole game again.
+// Following a link is something that the player chose to press; bloom-player does not call this when the
+// player turns pages, presses Next or goes back, so looking back through a finished game keeps the
+// score. pages are those of the book, in order. Call it before going to the page.
+export function startScoreAgainForLinkTo(pageId: string, pages: HTMLElement[]) {
+    const linkedPage = pages.find((page) => page.getAttribute("id") === pageId);
+    if (!linkedPage) return;
+    const getScoreName = (page: HTMLElement) =>
+        readSettingsOrDefaults(page).addScoreTo;
+    const scoreName = getScoreName(linkedPage);
+    if (
+        scoreName === undefined ||
+        pages.find((page) => getScoreName(page) === scoreName) !== linkedPage
+    ) {
+        return;
+    }
+    pagesOfScore.delete(scoreName);
+    showScoreOnItsPages(scoreName);
+}
+
 // Whether the host should keep the player on this page now: the page's settings ask for that, and
 // its task is not finished yet. False for a page that is not being played.
 export function isPlayerKeptOnPage(page: HTMLElement): boolean {

@@ -46,6 +46,13 @@ export function isSelectionCorrect(page: HTMLElement): boolean {
     );
 }
 
+/** Whether the reader has selected any choice. */
+export function isAnyChoiceSelected(page: HTMLElement): boolean {
+    return getChoices(page).some((choice) =>
+        choice.classList.contains(kSelectedChoiceClass),
+    );
+}
+
 /** Deselects every choice on the page. */
 export function clearSelection(page: HTMLElement): void {
     getChoices(page).forEach((choice) =>
@@ -71,11 +78,18 @@ export function selectRightAnswers(page: HTMLElement): HTMLVideoElement[] {
     );
 }
 
+// Hears whenever the reader selects or deselects a choice.
+let reportSelectionChange: (page: HTMLElement) => void = () => {};
+
 /**
  * Lets the reader select the page's choices, starting with none selected. Does nothing on a page
- * with no choices.
+ * with no choices. selectionChanged hears of each choice that the reader selects or deselects.
  */
-export function prepareMultipleChoice(page: HTMLElement): void {
+export function prepareMultipleChoice(
+    page: HTMLElement,
+    selectionChanged: (page: HTMLElement) => void = () => {},
+): void {
+    reportSelectionChange = selectionChanged;
     clearSelection(page);
     getChoices(page).forEach((choice) => {
         choice.addEventListener("pointerdown", handleChoicePointerDown);
@@ -193,6 +207,7 @@ function selectOrDeselect(choice: HTMLElement): void {
         return;
     }
     tapChoice(page, choice);
+    reportSelectionChange(page);
 }
 
 function getPageOf(choice: HTMLElement): HTMLElement {

@@ -1,6 +1,7 @@
 import { expect, Page, test } from "@playwright/test";
 import {
     buttonsOfShownPage,
+    giveWrongAnswer,
     kDragImagesPageId,
     openDragImagesPageWithSettings,
 } from "./gameBook";
@@ -66,7 +67,7 @@ test("the page's own Next turns the page once the last try finishes it", async (
     const buttons = buttonsOfShownPage(page);
     await player.waitForPlayerToSettle();
 
-    await buttons.check.click();
+    await giveWrongAnswer(page);
     await buttons.next.click();
 
     await expect(player.activePage()).not.toHaveAttribute(
@@ -82,7 +83,7 @@ test("Play again keeps the player on the page again", async ({ page }) => {
     });
     const buttons = buttonsOfShownPage(page);
     await player.waitForPlayerToSettle();
-    await buttons.check.click();
+    await giveWrongAnswer(page);
     await expect(player.nextButton()).toBeVisible();
 
     await buttons.playAgain.click();

@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import {
     buttonsOfShownPage,
+    giveWrongAnswer,
     kDragLettersPageId,
     openDragImagesPageWithSettings,
 } from "./gameBook";
@@ -40,11 +41,11 @@ test("when the tries run out, Next and Play again take the places of Try Again a
     });
     const buttons = buttonsOfShownPage(page);
 
-    await buttons.check.click();
+    await giveWrongAnswer(page);
     await expect(buttons.tryAgain).toBeVisible();
     await expect(buttons.next).toHaveCount(0);
     await buttons.tryAgain.click();
-    await buttons.check.click();
+    await giveWrongAnswer(page);
 
     await expect(buttons.tryAgain).toBeHidden();
     await expect(buttons.showAnswer).toBeHidden();
@@ -62,7 +63,7 @@ test("when the tries run out, Next and Play again take the places of Try Again a
 test("Play again brings back Check, with no tries used", async ({ page }) => {
     await openDragImagesPageWithSettings(page, { allowTriesPerTask: 1 });
     const buttons = buttonsOfShownPage(page);
-    await buttons.check.click();
+    await giveWrongAnswer(page);
     await expect(buttons.playAgain).toBeVisible();
 
     await buttons.playAgain.click();

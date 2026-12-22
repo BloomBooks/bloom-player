@@ -67,8 +67,8 @@ type DragPage = {
     showAnswerButton: HTMLElement;
 };
 
-// A drag page like the Games template's: one piece, its target, and the three fixed buttons. The
-// piece starts 90px away from its target, so a Check without moving it is a wrong answer.
+// A drag page like the Games template's: one piece, its target, a piece that belongs nowhere, and the
+// three fixed buttons. The first piece starts 90px away from its target, so a Check without moving it is a wrong answer.
 function makeDragPage(settings?: object): DragPage {
     document.body.innerHTML = "";
     const wrapper = document.createElement("div");
@@ -98,6 +98,10 @@ function makeDragPage(settings?: object): DragPage {
     piece.style.width = "20px";
     piece.style.height = "20px";
     page.appendChild(piece);
+    const wrongPiece = piece.cloneNode() as HTMLElement;
+    wrongPiece.setAttribute("data-draggable-id", "wrong");
+    wrongPiece.style.top = "200px";
+    page.appendChild(wrongPiece);
 
     const makeButton = (className: string, style: string) => {
         const button = document.createElement("button");
@@ -135,9 +139,24 @@ const nextButtonOf = (page: HTMLElement) =>
 const playAgainButtonOf = (page: HTMLElement) =>
     page.querySelector<HTMLElement>(".game-play-again-button");
 
+// Drags the piece, by its top left corner, onto the target.
 function putPieceOnItsTarget(piece: HTMLElement) {
-    piece.style.left = "100px";
-    piece.style.top = "100px";
+    const page = piece.closest<HTMLElement>(".bloom-page")!;
+    page.style.width = "500px";
+    page.getBoundingClientRect = () => ({ width: 500 }) as DOMRect;
+    piece.setPointerCapture = () => {};
+    const send = (type: string, x: number, y: number) =>
+        piece.dispatchEvent(new MouseEvent(type, { clientX: x, clientY: y }));
+    send("pointerdown", piece.offsetLeft, piece.offsetTop);
+    send("pointermove", 100, 100);
+    send("pointerup", 100, 100);
+}
+
+// Puts the piece that belongs nowhere on the target, and presses Check.
+function giveWrongAnswer(checkButton: HTMLElement) {
+    const page = checkButton.closest(".bloom-page")!;
+    putPieceOnItsTarget(page.querySelector('[data-draggable-id="wrong"]')!);
+    click(checkButton);
 }
 
 describe("a drag page's settings", () => {
@@ -238,7 +257,7 @@ describe("a drag page's settings", () => {
             const { page, wrapper, checkButton, tryAgainButton } = makeDragPage(
                 { allowTriesPerTask: 2 },
             );
-            click(checkButton);
+            giveWrongAnswer(checkButton);
             expect(wrapper.classList.contains("drag-activity-wrong")).toBe(
                 true,
             );
@@ -248,7 +267,7 @@ describe("a drag page's settings", () => {
             expect(nextButtonOf(page)).toBeNull();
 
             click(tryAgainButton);
-            click(checkButton);
+            giveWrongAnswer(checkButton);
 
             // The one Wrong screen, without Try Again and Show Answer (the finished class hides
             // them), and with Next.
@@ -272,6 +291,89 @@ describe("a drag page's settings", () => {
         });
     });
 
+    describe("Check with nothing placed", () => {
+        test("does nothing on a page that limits the tries, until a piece is on a target", () => {
+            const { wrapper, page, piece, checkButton } = makeDragPage({
+                allowTriesPerTask: 1,
+            });
+            const check = checkButton as HTMLButtonElement;
+            expect(check.disabled).toBe(true);
+            click(check);
+            expect(wrapper.className).toBe("");
+            expect(nextButtonOf(page)).toBeNull();
+
+            putPieceOnItsTarget(piece);
+            expect(check.disabled).toBe(false);
+            click(check);
+            expect(wrapper.classList.contains("drag-activity-correct")).toBe(
+                true,
+            );
+            click(playAgainButtonOf(page)!);
+            expect(check.disabled, "after Play again").toBe(true);
+        });
+
+        test.each([
+            [{ allowTriesPerTask: 3 }, true],
+            [{ allowTriesPerTask: 3, tryAgainKeepsPlayersWork: true }, false],
+        ])(
+            "is off again after a Try Again that gives a fresh start: %j",
+            (settings, isOff) => {
+                const p = makeDragPage(settings);
+                giveWrongAnswer(p.checkButton);
+                click(p.tryAgainButton);
+                expect((p.checkButton as HTMLButtonElement).disabled).toBe(
+                    isOff,
+                );
+            },
+        );
+
+        test("is a wrong answer, as before, on a page that does not limit the tries", () => {
+            const p = makeDragPage({ offerShowAnswer: false });
+            expect((p.checkButton as HTMLButtonElement).disabled).toBe(false);
+            click(p.checkButton);
+            expect(p.wrapper.classList.contains("drag-activity-wrong")).toBe(
+                true,
+            );
+        });
+
+        test("leaves no trace on the page or a copy of it when play ends", () => {
+            const p = makeDragPage({ allowTriesPerTask: 1 });
+            const copy = p.page.cloneNode(true) as HTMLElement;
+            for (const page of [copy, p.page]) {
+                undoPrepareActivity(page);
+                const check =
+                    page.querySelector<HTMLButtonElement>(".check-button")!;
+                expect(check.disabled).toBe(false);
+                expect(check.style.opacity).toBe("");
+            }
+        });
+
+        test("stays on where giving no answer is right", () => {
+            const p = makeDragPage({ allowTriesPerTask: 1 });
+            undoPrepareActivity(p.page);
+            // The target should hold no pieces.
+            const target = p.page.querySelector("[data-target-of]")!;
+            target.setAttribute("data-target-holds", "any");
+            target.setAttribute("data-target-count", "0");
+            prepareActivity(p.page, () => {});
+            click(p.checkButton);
+            expect(p.wrapper.classList.contains("drag-activity-correct")).toBe(
+                true,
+            );
+        });
+
+        test("stays on for Order Words, which always has an answer", () => {
+            const p = makeDragPage({ allowTriesPerTask: 1 });
+            undoPrepareActivity(p.page);
+            const sentence = document.createElement("div");
+            sentence.classList.add("drag-item-order-sentence");
+            sentence.innerHTML = `<div class="bloom-content1 bloom-visibility-code-on">the cat sat</div>`;
+            p.page.appendChild(sentence);
+            prepareActivity(p.page, () => {});
+            expect((p.checkButton as HTMLButtonElement).disabled).toBe(false);
+        });
+    });
+
     describe("Next", () => {
         test("goes to the page that goToPageWhenFinished names", () => {
             const { page, piece, checkButton } = makeDragPage({
@@ -290,7 +392,7 @@ describe("a drag page's settings", () => {
             const { page, checkButton } = makeDragPage({
                 allowTriesPerTask: 1,
             });
-            click(checkButton);
+            giveWrongAnswer(checkButton);
 
             click(nextButtonOf(page)!);
 
@@ -301,7 +403,7 @@ describe("a drag page's settings", () => {
             const { page, wrapper, checkButton } = makeDragPage({
                 allowTriesPerTask: 1,
             });
-            click(checkButton);
+            giveWrongAnswer(checkButton);
             const reachedWrapper = vi.fn();
             wrapper.addEventListener("click", reachedWrapper);
 
@@ -323,14 +425,14 @@ describe("a drag page's settings", () => {
             [
                 "after Show Answer",
                 (p: DragPage) => {
-                    click(p.checkButton);
+                    giveWrongAnswer(p.checkButton);
                     click(p.showAnswerButton);
                 },
             ],
             [
                 "after the last try",
                 (p: DragPage) => {
-                    click(p.checkButton);
+                    giveWrongAnswer(p.checkButton);
                 },
             ],
         ])("%s", (_, finish) => {
@@ -349,7 +451,7 @@ describe("a drag page's settings", () => {
                 playAgain: "Otra vez",
             }));
             const p = makeDragPage({ allowTriesPerTask: 1 });
-            click(p.checkButton);
+            giveWrongAnswer(p.checkButton);
 
             const row = p.page.querySelector<HTMLElement>(
                 ".game-finished-buttons",
@@ -368,7 +470,7 @@ describe("a drag page's settings", () => {
 
         test("only once, however the finished page is pressed", () => {
             const p = makeDragPage({ allowTriesPerTask: 1 });
-            click(p.checkButton);
+            giveWrongAnswer(p.checkButton);
             click(p.showAnswerButton);
             expect(p.page.querySelectorAll(".game-next-button").length).toBe(1);
             expect(
@@ -405,13 +507,13 @@ describe("a drag page's settings", () => {
 
         test("starts with no tries used", () => {
             const p = makeDragPage({ allowTriesPerTask: 2 });
-            click(p.checkButton);
+            giveWrongAnswer(p.checkButton);
             click(p.tryAgainButton);
-            click(p.checkButton);
+            giveWrongAnswer(p.checkButton);
             expect(nextButtonOf(p.page)).not.toBeNull(); // sanity: tries ran out
 
             click(playAgainButtonOf(p.page)!);
-            click(p.checkButton);
+            giveWrongAnswer(p.checkButton);
 
             expect(p.wrapper.classList.contains("drag-activity-wrong")).toBe(
                 true,
@@ -429,7 +531,7 @@ describe("a drag page's settings", () => {
             try {
                 // The player tapped the piece and its clip played to the end.
                 video.currentTime = 4;
-                click(p.checkButton);
+                giveWrongAnswer(p.checkButton);
 
                 click(playAgainButtonOf(p.page)!);
 
@@ -516,15 +618,15 @@ describe("a drag page's settings", () => {
     test("starting play of a page again resets its tries and gives Play again the new action", () => {
         // As code for a kind of page that prepareActivity does not fully reset will do.
         const p = makeDragPage({ allowTriesPerTask: 2 });
-        click(p.checkButton);
+        giveWrongAnswer(p.checkButton);
         click(p.tryAgainButton);
         const putPageBackItsOwnWay = vi.fn();
 
         startPlayingGamePage(p.page, putPageBackItsOwnWay);
-        click(p.checkButton);
+        giveWrongAnswer(p.checkButton);
         expect(nextButtonOf(p.page)).toBeNull(); // the earlier try no longer counts
         click(p.tryAgainButton);
-        click(p.checkButton);
+        giveWrongAnswer(p.checkButton);
         click(playAgainButtonOf(p.page)!);
 
         expect(putPageBackItsOwnWay).toHaveBeenCalledTimes(1);
@@ -536,7 +638,7 @@ describe("a drag page's settings", () => {
                 allowTriesPerTask: 1,
                 offerShowAnswer: false,
             });
-            click(p.checkButton);
+            giveWrongAnswer(p.checkButton);
             const copyWrapper = p.wrapper.cloneNode(true) as HTMLElement;
             const copy = copyWrapper.firstElementChild as HTMLElement;
 
@@ -561,7 +663,7 @@ describe("a drag page's settings", () => {
                 allowTriesPerTask: 1,
                 offerShowAnswer: false,
             });
-            click(p.checkButton);
+            giveWrongAnswer(p.checkButton);
 
             undoPrepareActivity(p.page);
 

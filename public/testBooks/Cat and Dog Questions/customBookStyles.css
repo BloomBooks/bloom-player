@@ -1,0 +1,16 @@
+/* This is for common styling on pages. It is not for UI */
+ .numberedPage::after {display:none;}  
+ 
+ 
+ .Device16x9Landscape .marginBox img {
+  max-width: 177.777778mm;
+  /* was 172.48611111*/
+  max-height: 100mm;
+}
+:not(.bloom-interactive-page).numberedPage.Device16x9Landscape .marginBox {
+  height: 96.2mm;
+  width: 173.7mm;
+  top: 1.7mm;
+  left:1.7mm !important;
+  
+}

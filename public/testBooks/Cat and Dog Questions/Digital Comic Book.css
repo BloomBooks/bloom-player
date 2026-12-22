@@ -1,0 +1,29 @@
+/* This holds common comic book rules
+ (currently used by Paper Comic Book and Digital Comic Book) */
+/* Note: font colors work in our normal user-modifiable style system, so
+   they are defined in the template .htm files instead of here.
+   That way, users can change them (when we eventually offer controls to change text color).
+*/
+.frontCover {
+  background-color: #222222;
+}
+.frontCover .bloom-editable,
+.frontCover div.bloom-canvas:after {
+  border-color: rgba(69, 69, 69, 0.5);
+}
+.comic {
+  background-color: #222222 !important;
+  --bloom-editMode-custom-text-border-color: white;
+  --bloom-editMode-custom-image-border-color: white;
+  --page-margin: 0mm;
+  --pageNumber-show: none;
+}
+.comic .marginBox {
+  --marginBox-background-color: #222222;
+}
+.comic.numberedPage[class*="Ebook"],
+.comic.numberedPage[class*="Device"] {
+  --pageNumber-extra-height: 0mm !important;
+}
+/*# sourceMappingURL=Digital Comic Book.css.map */
+/*# sourceMappingURL=Digital Comic Book.css.map */

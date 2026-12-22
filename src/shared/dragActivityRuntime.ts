@@ -36,11 +36,13 @@ import {
     startPlayingGamePage,
     stopPlayingGamePage,
 } from "./gamePagePlay";
+import { setCheckButtonEnabled } from "./checkButton";
 import { kGameScriptAttribute } from "./gamePageSettings";
 import { doesPageShuffleOptions, drawPlacesForOptions } from "./optionShuffling";
 import {
     clearSelection,
     getChoices,
+    isAnyChoiceSelected,
     isMultipleChoicePage,
     isSelectionCorrect,
     prepareMultipleChoice,
@@ -363,13 +365,14 @@ export function prepareActivity(
 
     prepareOrderSentenceActivity(page);
 
-    prepareMultipleChoice(page);
+    prepareMultipleChoice(page, updateCheckButton);
 
     // Start preloading correct/wrong sounds now so they are buffered by the time the user answers.
     preloadSoundsForActivity(page);
 
     // Count the page's tries and know when it is finished, as its settings ask.
     startPlayingGamePage(page, () => putPageBackAsAtStart(page));
+    updateCheckButton(page);
 
     // Slider:     // for drag-word-chooser-slider
     //     setupWordChooserSlider(page);
@@ -767,6 +770,7 @@ export function undoPrepareActivity(page: HTMLElement) {
     }
 
     undoPrepareMultipleChoice(page);
+    setCheckButtonEnabled(page, true);
     restorePositions(page, positionsToRestore);
     undoHighlightingFixes(page);
     removeNarrationHighlights(page);
@@ -1418,6 +1422,7 @@ const stopDrag = (e: PointerEvent) => {
             if (laidOut) piecesLaidOut.set(elt, laidOut);
         });
     }
+    updateCheckButton(dragTarget.closest(".bloom-page") as HTMLElement);
 };
 
 const getVisibleText = (elt: HTMLElement): string => {
@@ -1452,12 +1457,17 @@ const rightPosition = (draggableToCheck: HTMLElement, target: HTMLElement) => {
     );
 };
 
-export const performCheck = (e: MouseEvent) => {
-    const target = e.currentTarget as HTMLElement;
-    const page = target.closest(".bloom-page") as HTMLElement;
-    const allCorrect = isMultipleChoicePage(page)
+const isAnswerRight = (page: HTMLElement): boolean =>
+    isMultipleChoicePage(page)
         ? isSelectionCorrect(page)
         : checkDraggables(page) && checkRandomSentences(page);
+
+export const performCheck = (e: MouseEvent) => {
+    const target = e.currentTarget as HTMLElement;
+    // Some browsers let a click on the picture in a disabled button through.
+    if ((target as HTMLButtonElement).disabled) return false;
+    const page = target.closest(".bloom-page") as HTMLElement;
+    const allCorrect = isAnswerRight(page);
 
     showCorrectOrWrongItems(page, allCorrect);
     if (allCorrect) {
@@ -1482,6 +1492,25 @@ const clearPlayersWork = (page: HTMLElement) => {
         restorePositions(page);
     }
     shuffleOptionsAgain(page);
+    updateCheckButton(page);
+};
+
+// On a page that limits the tries, Check is off until the player has given some answer (selected a choice,
+// or put a piece on a target), so that a press by accident does not use up a try. Order Words always has
+// an answer to check, and a page whose play comes from a script leaves this to the script. When giving
+// no answer is right, as on a target that should hold no pieces, Check stays on.
+const updateCheckButton = (page: HTMLElement) => {
+    if (page.hasAttribute(kGameScriptAttribute)) return;
+    const needsAnswerFirst =
+        getSettingsOfPlayingPage(page).allowTriesPerTask !== undefined &&
+        !page.querySelector(".drag-item-order-sentence");
+    const hasAnswer = isMultipleChoicePage(page)
+        ? isAnyChoiceSelected(page)
+        : !!page.querySelector("[data-draggable-id].bloom-draggedToTarget");
+    setCheckButtonEnabled(
+        page,
+        !needsAnswerFirst || hasAnswer || isAnswerRight(page),
+    );
 };
 
 export const performTryAgain = (e: MouseEvent) => {

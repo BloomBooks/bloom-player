@@ -455,6 +455,46 @@ describe("page settings", () => {
         expect(playAgainButton()).not.toBeNull();
     });
 
+    it("Check is off on a page that limits the tries, until a choice is selected", () => {
+        const check = () =>
+            page.querySelector<HTMLButtonElement>(".check-button")!;
+        playWithSettings("multiple", [0], { allowTriesPerTask: 1 });
+        expect(check().disabled).toBe(true);
+        clickButton("check-button");
+        expect(state()).toEqual([]);
+        expect(isFinished()).toBe(false);
+
+        tap(choices[1]);
+        expect(check().disabled).toBe(false);
+        tap(choices[1]);
+        expect(check().disabled, "after deselecting it").toBe(true);
+
+        tap(choices[1]);
+        clickButton("check-button");
+        expect(isFinished()).toBe(true);
+        tap(playAgainButton()!);
+        expect(check().disabled, "after Play again").toBe(true);
+    });
+
+    it.each([
+        [false, true],
+        [true, false],
+    ])(
+        "after Try Again, when tryAgainKeepsPlayersWork is %s, Check being off is %s",
+        (keeps, isOff) => {
+            playWithSettings("single", [0], {
+                allowTriesPerTask: 2,
+                tryAgainKeepsPlayersWork: keeps,
+            });
+            answer(1);
+            clickButton("try-again-button");
+            expect(
+                page.querySelector<HTMLButtonElement>(".check-button")!
+                    .disabled,
+            ).toBe(isOff);
+        },
+    );
+
     it("a right answer finishes a page that has settings", () => {
         playWithSettings("single", [0], { allowTriesPerTask: 3 });
         answer(0);

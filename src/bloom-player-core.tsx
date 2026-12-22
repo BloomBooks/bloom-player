@@ -91,6 +91,7 @@ import {
     forgetGameScores,
     isPlayerKeptOnPage,
     setReportGamePageChange,
+    startScoreAgainForLinkTo,
 } from "./shared/gamePagePlay";
 import { kGameScriptAttribute } from "./shared/gamePageSettings";
 import { setScriptedPageMediaPaused } from "./shared/scriptedGamePlay";
@@ -2454,6 +2455,33 @@ export class BloomPlayerCore extends React.Component<IProps, IPlayerState> {
         return result;
     }
 
+    // A link to the first page of a score starts the score again. Not one that goes back, nor one to the
+    // page that shows, which goes nowhere.
+    private startScoreAgainIfLinked(
+        clicked: HTMLElement,
+        { bookUrl, pageId }: { bookUrl?: string; pageId?: string },
+    ) {
+        const link = clicked.closest("[href], [data-href]");
+        const href =
+            link?.getAttribute("href") || link?.getAttribute("data-href");
+        if (
+            bookUrl || // another book has scores of its own
+            !pageId ||
+            href === "back" ||
+            pageId === this.getPageIdFromIndex(this.state.currentSwiperIndex)
+        ) {
+            return;
+        }
+        startScoreAgainForLinkTo(
+            pageId,
+            Array.from(
+                this.htmlElement?.querySelectorAll<HTMLElement>(
+                    ".bloom-page",
+                ) ?? [],
+            ),
+        );
+    }
+
     private handlePageClick(e: React.MouseEvent): void {
         if (
             // Check for special circumstance that should prevent normal click handling. That is,
@@ -2487,6 +2515,10 @@ export class BloomPlayerCore extends React.Component<IProps, IPlayerState> {
                 () => this.getPageIdFromIndex(this.state.currentSwiperIndex),
             );
             if (newLocation) {
+                this.startScoreAgainIfLinked(
+                    e.target as HTMLElement,
+                    newLocation,
+                );
                 this.navigate(newLocation.bookUrl, newLocation.pageId);
                 e.stopPropagation(); // Stop click from propagating up
                 e.preventDefault(); // Prevent default link behavior
