@@ -819,14 +819,11 @@ export class ScriptedPagePlay {
     }
 }
 
-// The url of a file in the folder of the page's book. fileName is the plain name of the file, with "/"
-// after any folder within the book's; like the names of the book's sounds (getSoundUrl in
-// dragActivityRuntime.ts), it is encoded here, when it becomes part of a url.
-export function urlOfBookFile(page: HTMLElement, fileName: string): string {
-    return new URL(
-        `${urlPrefix()}/${fileName.split("/").map(encodeURIComponent).join("/")}`,
-        page.ownerDocument.baseURI,
-    ).href;
+// The url of a file in the folder of the page's book. path is a relative url, such as
+// "audio/tick.mp3", so a caller whose file name may hold a "#", "?" or "%" encodes the name first.
+export function urlOfBookFile(page: HTMLElement, path: string): string {
+    const bookFolder = new URL(`${urlPrefix()}/`, page.ownerDocument.baseURI);
+    return new URL(path, bookFolder).href;
 }
 
 // Where a video's clip starts, in seconds: the start of the media fragment (#t=start,end) that the

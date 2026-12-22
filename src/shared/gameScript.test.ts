@@ -192,6 +192,20 @@ describe("loading a page's script", () => {
     });
 });
 
+describe("urlOfBookFile", () => {
+    test("gives a script the url of a file in the book's folder, whether or not the script encoded its name", async () => {
+        const { module, host } = makeScript();
+        await showPage(makePage(), () => Promise.resolve(module));
+
+        expect(host().urlOfBookFile("audio/two beans.mp3")).toBe(
+            "https://example.org/books/My%20Book/audio/two%20beans.mp3",
+        );
+        expect(
+            host().urlOfBookFile(`audio/${encodeURIComponent("bean #1.mp3")}`),
+        ).toBe("https://example.org/books/My%20Book/audio/bean%20%231.mp3");
+    });
+});
+
 describe("leaving a page whose script is playing", () => {
     test("stops the script and puts the page back as the author made it", async () => {
         const page = makePage();

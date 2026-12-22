@@ -95,6 +95,8 @@ function buildPage(spec) {
     };
     const page = templatePage(spec.label).cloneNode(true);
     page.id = spec.id;
+    // Without a theme, the template draws the page with white buttons on a cream background.
+    if (spec.theme) page.classList.add(spec.theme);
 
     // Puts English text into a translation group, as typing in it does: Bloom keeps the "z"
     // prototype and adds a box for each language that has text.

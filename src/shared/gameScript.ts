@@ -70,7 +70,7 @@ export function startGameScript(page: HTMLElement, host: GameScriptHost): void {
         unblockPagePlay: blockPagePlay(page),
     };
     scriptedGame = game;
-    host.importScript(urlOfBookFile(page, scriptName))
+    host.importScript(urlOfBookFile(page, encodeURIComponent(scriptName)))
         .then((module) => {
             if (scriptedGame === game) {
                 playScript(game, module);
