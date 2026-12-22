@@ -109,6 +109,7 @@ import {
 } from "./navigation";
 import { getBloomPlayerVersion } from "./diagnostic-info-control";
 import { compareVersions } from "compare-versions";
+import { doesPlayerVersionMeet } from "./playerVersion";
 import { ExpandLessSharp } from "@material-ui/icons";
 
 // BloomPlayer takes a URL param that directs it to Bloom book.
@@ -576,8 +577,7 @@ export class BloomPlayerCore extends React.Component<IProps, IPlayerState> {
         if (!highestVersion || !highestFeature) {
             return "";
         }
-        const ourVersion = getBloomPlayerVersion();
-        if (compareVersions(ourVersion, highestVersion) >= 0) {
+        if (doesPlayerVersionMeet(getBloomPlayerVersion(), highestVersion)) {
             return ""; // all is well, we can handle this book
         }
         if (
