@@ -42,6 +42,25 @@ function openGame(page: Page, pageId: string): Promise<GamePage> {
     return openGamePage(page, kBook, pageId);
 }
 
+// Serves the book with these pages, none of which has settings of its own, adding to one score.
+async function addPagesToScore(page: Page, pageIds: string[]): Promise<void> {
+    await page.route(
+        (url) => decodeURIComponent(url.pathname) === kBook,
+        async (route) => {
+            const response = await route.fetch();
+            let html = await response.text();
+            for (const id of pageIds) {
+                expect(html).toContain(`id="${id}"`);
+                html = html.replace(
+                    `id="${id}"`,
+                    `id="${id}" data-game-settings='{"addScoreTo":"shapes"}'`,
+                );
+            }
+            await route.fulfill({ response, body: html });
+        },
+    );
+}
+
 // ---------- Multiple Choice ----------
 
 // The Game tool's Multiple Choice pages. `right` is the answer, all of whose choices the reader
@@ -221,6 +240,34 @@ test.describe("A page that keeps the player on it until it is finished", () => {
 
         await gamePage.player.nextButton().click();
         await gamePage.expectPlayerOnPage(kPageIds.targetThatCounts);
+    });
+});
+
+test.describe("Pages that add to one score", () => {
+    test("each page shows the score above it, clear of the page, and Play again returns it to the start", async ({
+        page,
+    }) => {
+        await addPagesToScore(page, [
+            kPageIds.multipleChoiceWithText,
+            kPageIds.multipleChoiceWithPictures,
+        ]);
+        const gamePage = await openGame(page, kPageIds.multipleChoiceWithText);
+        await gamePage.expectScore("0 / 0");
+
+        await gamePage.choose("triangle");
+        await gamePage.check();
+        await gamePage.expectScore("1 / 1");
+
+        await gamePage.next();
+        await gamePage.expectPlayerOnPage(kPageIds.multipleChoiceWithPictures);
+        await gamePage.expectScore("1 / 1");
+        await gamePage.choose("circle");
+        await gamePage.check();
+        await gamePage.showAnswer();
+        await gamePage.expectScore("1 / 2");
+
+        await gamePage.playAgain();
+        await gamePage.expectScore("0 / 0");
     });
 });
 

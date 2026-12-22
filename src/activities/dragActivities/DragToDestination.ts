@@ -6,7 +6,12 @@ import {
     setReportScore,
     undoPrepareActivity,
 } from "../../shared/dragActivityRuntime";
-import { setGameButtonWords, setGoToPage } from "../../shared/gamePagePlay";
+import {
+    prepareGamePageForScore,
+    setGameButtonWords,
+    setGoToPage,
+} from "../../shared/gamePagePlay";
+import { setGameScoreWords } from "../../shared/gameScoreDisplay";
 import { LocalizationManager } from "../../l10n/localizationManager";
 
 // This class is basically an adapter that implements IActivityObject so that activities that
@@ -42,7 +47,9 @@ class DragToDestinationActivity implements IActivityObject {
     // Do just those things that we only want to do once per read of the book.
     // In the current implementation of activityManager, this is operating on a copy of the page html,
     // NOT the real DOM the user will eventually interact with.
-    public initializePageHtml(activityContext: ActivityContext) {}
+    public initializePageHtml(activityContext: ActivityContext) {
+        prepareGamePageForScore(activityContext.pageElement, document);
+    }
 
     // The context removes event listeners each time the page is shown, so we have to put them back.
     private prepareToDisplayActivityEachTime(activityContext: ActivityContext) {
@@ -84,6 +91,14 @@ class DragToDestinationActivity implements IActivityObject {
                 ),
             };
         });
+        setGameScoreWords(() => ({
+            language: navigator.language,
+            sentence: LocalizationManager.getTranslation(
+                "Game.Score",
+                [LocalizationManager.getBloomUiLanguage()],
+                "Score: {0} of {1}",
+            ),
+        }));
         prepareActivity(activityContext.pageElement, (next) => {
             // Move to the next or previous page. None of our current bloom game activities use this, but it's available
             // if we create an activity with built-in next/previous page buttons.

@@ -279,6 +279,25 @@ export class GamePage {
         }
     }
 
+    /** Check the score that the reader sees, and that it sits above the page, not over it. */
+    public async expectScore(score: string): Promise<void> {
+        const shownScore = this.element()
+            .locator("xpath=..")
+            .locator(".game-score");
+        await expect(shownScore).toBeVisible();
+        await expect(shownScore.locator(".game-score-numbers")).toHaveText(
+            score,
+        );
+        const [scoreBox, pageBox] = [
+            await boxOf(shownScore),
+            await boxOf(this.element()),
+        ];
+        expect(
+            pageBox.y - (scoreBox.y + scoreBox.height),
+            "the page should start where the score ends (pixels between them)",
+        ).toBeGreaterThanOrEqual(-1);
+    }
+
     // ---------- Order Words ----------
 
     /** The words of an Order Words game, in the order the reader sees them. */

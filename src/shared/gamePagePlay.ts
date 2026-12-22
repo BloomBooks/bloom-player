@@ -9,7 +9,8 @@
 // that names none shows neither, as game pages did before these settings existed.
 //
 // Pages whose settings name the same addScoreTo add to one score while the book is open, and Play
-// again on any of them starts all of them again. A page whose settings ask for
+// again on any of them starts all of them again. Each shows that score above it while it is being
+// played (gameScoreDisplay.ts). A page whose settings ask for
 // keepPlayerOnPageUntilFinished keeps the player until it is finished: the host asks
 // isPlayerKeptOnPage, and hears of each change through the function that it gives
 // setReportGamePageChange.
@@ -19,6 +20,11 @@ import {
     kDefaultGamePageSettings,
     readGamePageSettings,
 } from "./gamePageSettings";
+import {
+    makeRoomForGameScore,
+    removeGameScore,
+    showGameScore,
+} from "./gameScoreDisplay";
 
 // Classes put on the element just outside the page (the one that also gets drag-activity-wrong
 // and the like), for the stylesheets of bloom-player and of Bloom's Games template to honor.
@@ -89,7 +95,7 @@ export type GameScoreTotals = { tasksPlayed: number; tasksRight: number };
 
 // The totals of the score that pages name with addScoreTo: how many of its pages have finished
 // their task since the score last started, and how many of those finished with a right answer
-// (whatever tries it took). Nothing shows the score yet.
+// (whatever tries it took).
 export function getTotalsOfScore(scoreName: string): GameScoreTotals {
     const finishedTasks = finishedTasksOfScore.get(scoreName);
     if (!finishedTasks) return { tasksPlayed: 0, tasksRight: 0 };
@@ -118,24 +124,37 @@ export function isPlayerKeptOnPage(page: HTMLElement): boolean {
     );
 }
 
+// Makes the room above the page for its score, if it adds to one, before the page is played, so that
+// it does not change size when play starts or stops. bloom-player calls it on each game page as it
+// loads a book; it is not for a page that will be saved. `shownIn` is the document that will show
+// the page.
+export function prepareGamePageForScore(page: HTMLElement, shownIn: Document) {
+    if (readSettingsOrDefaults(page).addScoreTo !== undefined) {
+        makeRoomForGameScore(page, shownIn);
+    }
+}
+
+// A page whose settings cannot be read is reported with console.error and played as a page that
+// names no setting, so that the player can still turn away from it.
+function readSettingsOrDefaults(page: HTMLElement): GamePageSettings {
+    try {
+        return readGamePageSettings(page);
+    } catch (e) {
+        console.error(e);
+        return { ...kDefaultGamePageSettings };
+    }
+}
+
 // Starts the count of tries and the finished state of a page that is about to be played.
 // putPageBackAsAtStart is what Play again calls to put the page back as it was at the start.
 // Calling it again for the same page starts afresh with the new putPageBackAsAtStart, so code that
 // plays a kind of page that prepareActivity does not fully reset (such as Multiple Choice, whose
 // selection it does not clear) calls it after prepareActivity with its own.
-// A page whose settings cannot be read is reported with console.error and played as a page that
-// names no setting, so that the player can still turn away from it.
 export function startPlayingGamePage(
     page: HTMLElement,
     putPageBackAsAtStart: () => void,
 ) {
-    let settings: GamePageSettings;
-    try {
-        settings = readGamePageSettings(page);
-    } catch (e) {
-        console.error(e);
-        settings = { ...kDefaultGamePageSettings };
-    }
+    const settings = readSettingsOrDefaults(page);
     removeWhatPlayAdded(page);
     forgetPlayingPageOfScore(page);
     playingPages.set(page, {
@@ -151,6 +170,7 @@ export function startPlayingGamePage(
             playingPagesOfScore.set(settings.addScoreTo, pages);
         }
         pages.add(page);
+        showScoreOnItsPages(settings.addScoreTo);
     }
     setWrapperClass(
         page,
@@ -253,6 +273,14 @@ function addToScore(
     }
     const key = page.getAttribute("id") || page;
     if (!finishedTasks.has(key)) finishedTasks.set(key, wasRight);
+    showScoreOnItsPages(settings.addScoreTo);
+}
+
+function showScoreOnItsPages(scoreName: string) {
+    const totals = getTotalsOfScore(scoreName);
+    playingPagesOfScore
+        .get(scoreName)
+        ?.forEach((page) => showGameScore(page, totals));
 }
 
 // Starts the page again from the start, with no tries used. When the page adds to a score, the
@@ -268,6 +296,7 @@ function playAgain(page: HTMLElement) {
         return;
     }
     finishedTasksOfScore.delete(scoreName);
+    showScoreOnItsPages(scoreName);
     // Copy the set first: a page's putPageBackAsAtStart could start the page playing again
     // (startPlayingGamePage), which takes it out of the set and puts it back.
     Array.from(playingPagesOfScore.get(scoreName) ?? []).forEach(
@@ -314,6 +343,7 @@ function removeWhatFinishingAdded(page: HTMLElement) {
 function removeWhatPlayAdded(page: HTMLElement) {
     removeWhatFinishingAdded(page);
     setWrapperClass(page, kGamePageHidesShowAnswerClass, false);
+    removeGameScore(page);
 }
 
 function setWrapperClass(
