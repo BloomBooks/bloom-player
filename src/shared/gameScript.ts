@@ -48,6 +48,10 @@ type ScriptedGame = {
 };
 let scriptedGame: ScriptedGame | undefined;
 
+// How long the script may take to load before the page is refused, since a page that is waiting for
+// one takes no taps, and may keep the player.
+const kLoadingLimitMs = 15000;
+
 // Imports the page's game script from the book's folder and starts it. Does nothing on a page that
 // names no script. Call it once prepareActivity has set up the page.
 //
@@ -70,13 +74,23 @@ export function startGameScript(page: HTMLElement, host: GameScriptHost): void {
         unblockPagePlay: blockPagePlay(page),
     };
     scriptedGame = game;
+    const loadingTimer = window.setTimeout(() => {
+        if (scriptedGame === game) {
+            refuseBecauseOfError(
+                game,
+                new Error(`${scriptName} took too long to load.`),
+            );
+        }
+    }, kLoadingLimitMs);
     host.importScript(urlOfBookFile(page, encodeURIComponent(scriptName)))
         .then((module) => {
-            if (scriptedGame === game) {
+            window.clearTimeout(loadingTimer);
+            if (scriptedGame === game && !game.refusal) {
                 playScript(game, module);
             }
         })
         .catch((error) => {
+            window.clearTimeout(loadingTimer);
             if (scriptedGame === game) {
                 refuseBecauseOfError(game, error);
             }
@@ -121,7 +135,9 @@ function refuse(game: ScriptedGame, reason: ReasonToRefuse): void {
     }
     const { page } = game;
     const english = reason.english.replace("{0}", () => reason.detail ?? "");
-    console.error(`The game script of page ${page.id} was not played: ${english}`);
+    console.error(
+        `The game script of page ${page.id} was not played: ${english}`,
+    );
     stopPlay(game);
     game.unblockPagePlay = game.unblockPagePlay ?? blockPagePlay(page);
     // The page must not keep a player who cannot finish it.

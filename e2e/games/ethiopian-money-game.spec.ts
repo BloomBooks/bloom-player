@@ -84,9 +84,7 @@ const tableOf = (gamePage: GamePage) =>
 const notesOf = (gamePage: GamePage, worth: number) =>
     gamePage.element().locator(`[data-draggable-id="birr${worth}"]`);
 const notesOnTable = (gamePage: GamePage) =>
-    gamePage
-        .element()
-        .locator('[data-game-role="note"].bloom-draggedToTarget');
+    gamePage.element().locator('[data-game-role="note"].bloom-draggedToTarget');
 
 // Drags the top note of a pile in the pocket onto the table.
 async function putNoteOnTable(gamePage: GamePage, worth: number) {
@@ -208,7 +206,7 @@ test.describe("Making an amount", () => {
 
     test("any notes that add up to the amount are right", async ({ page }) => {
         const gamePage = await openPage(page, kLevel2.first);
-        // 185, with none of the four 10s that the other test uses three of.
+        // 185 again, with other notes than kLevel2.right.
         await answer(gamePage, { 50: 3, 10: 2, 5: 3 });
         await gamePage.expectState("correct");
     });

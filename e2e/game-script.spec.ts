@@ -102,10 +102,13 @@ for (const { problem, serve } of [
     });
 }
 
-test("the page's video plays once, and its recorded text is not read aloud", async ({
-    page,
-}) => {
-    // This page has a video and recorded text over it.
+// Turns to a page that has a video and recorded text over it, which a script plays, and records the
+// kind of each file played there. The browser may refuse to play a video before the reader has clicked,
+// so the book opens at the page before. The video lasts 2 seconds at its own speed.
+async function turnToScriptedVideoPage(
+    page: Page,
+    videoSpeed: number,
+): Promise<PlayerPage> {
     const bookUrl =
         "/testBooks/sign-language-with-talking-book/sign-language-with-talking-book.htm";
     const pageId = "77bc9c8b-9771-4e90-b674-b510ba9d39df";
@@ -120,20 +123,56 @@ test("the page's video plays once, and its recorded text is not read aloud", asy
             "bloom-page numberedPage customPage bloom-combinedPage bloom-interactive-page",
         ],
     ]);
-    await page.addInitScript(() => {
+    await page.addInitScript((speed) => {
         const played: string[] = [];
         (window as any).played = played;
         const realPlay = HTMLMediaElement.prototype.play;
         HTMLMediaElement.prototype.play = function () {
             const url = this.currentSrc || this.src;
-            played.push(url.replace(/[?#].*/, "").replace(/.*\./, ""));
+            // Play also restarts the background music, which has no file on this page.
+            if (url) {
+                played.push(url.replace(/[?#].*/, "").replace(/.*\./, ""));
+            }
+            this.playbackRate = speed;
             return realPlay.call(this);
         };
-    });
+    }, videoSpeed);
     const player = new PlayerPage(page);
-    await player.gotoBook(bookUrl, { "start-page": "5" });
+    await player.gotoBook(bookUrl, { "start-page": "4" });
+    await page.evaluate(() => ((window as any).played.length = 0));
+    await player.goToNextPage();
     await expect(player.activePage()).toHaveAttribute("id", pageId);
     await expect(page.locator(".made-by-script")).toBeVisible();
+    return player;
+}
+
+const filesPlayed = (page: Page) => page.evaluate(() => (window as any).played);
+
+test("Pause and Play stop the page's video and go on with it", async ({
+    page,
+}) => {
+    const player = await turnToScriptedVideoPage(page, 0.1);
+    const isPaused = () =>
+        player
+            .activePage()
+            .locator("video")
+            .evaluate((video: HTMLVideoElement) => video.paused);
+    await expect.poll(isPaused).toBe(false);
+
+    await player.playPauseButton().click();
+    await expect.poll(isPaused).toBe(true);
+    await player.playPauseButton().click();
+
+    await expect.poll(isPaused).toBe(false);
+    // The book still shows, and only the video has played.
+    await expect(player.activePage()).toBeVisible();
+    expect(await filesPlayed(page)).toEqual(["mp4", "mp4"]);
+});
+
+test("the page's video plays once, and its recorded text is not read aloud", async ({
+    page,
+}) => {
+    const player = await turnToScriptedVideoPage(page, 1);
 
     // On a page without a script, the player starts the video itself a second after the page shows,
     // and reads the text when the video ends.
@@ -146,5 +185,5 @@ test("the page's video plays once, and its recorded text is not read aloud", asy
         )
         .toBe(true);
     await page.waitForTimeout(500);
-    expect(await page.evaluate(() => (window as any).played)).toEqual(["mp4"]);
+    expect(await filesPlayed(page)).toEqual(["mp4"]);
 });

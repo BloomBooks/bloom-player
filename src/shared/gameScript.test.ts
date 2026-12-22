@@ -17,7 +17,12 @@ import {
 } from "./gameScript";
 import { setPlayerUrlPrefix } from "./narration";
 import * as narration from "./narration";
-import { GameHost, GameScriptModule, PlayingTask } from "./scriptedGamePlay";
+import {
+    GameHost,
+    GameScriptModule,
+    PlayingTask,
+    setScriptedPageMediaPaused,
+} from "./scriptedGamePlay";
 
 // Loading a page's script, starting and stopping its play, and what the page adds to its score.
 // scriptedGamePlay.test.ts tests the play itself.
@@ -239,6 +244,39 @@ describe("leaving a page whose script is playing", () => {
     });
 });
 
+test("a script that leaves the page as it starts is still stopped", async () => {
+    const page = makePage();
+    // Bloom's Play tab ends play at once.
+    setGoToPage(() => leavePage(page));
+    const stopGame = vi.fn();
+    const { module } = makeScript();
+    module.startGame = (_page, host) => {
+        host.goToNextPage();
+        return { stopGame };
+    };
+    await showPage(page, () => Promise.resolve(module));
+
+    expect(stopGame).toHaveBeenCalledTimes(1);
+});
+
+test("the player's moves reach the page only while a task is being played", async () => {
+    const page = makePage({ "data-game-tasks": "[{},{}]" });
+    const { module, host } = makeScript();
+    await showPage(page, () => Promise.resolve(module));
+    const heard = vi.fn();
+    page.querySelector("p")!.addEventListener("click", heard);
+    click(page.querySelector("p"));
+    expect(heard).toHaveBeenCalledTimes(1);
+
+    host().playerAnsweredWrong();
+    click(page.querySelector("p"));
+    expect(heard).toHaveBeenCalledTimes(1);
+
+    click(page.querySelector(".try-again-button"));
+    click(page.querySelector("p"));
+    expect(heard).toHaveBeenCalledTimes(2);
+});
+
 describe("a page that cannot be played", () => {
     const keepsPlayer = settings({ keepPlayerOnPageUntilFinished: true });
     const throwError = () => {
@@ -259,6 +297,28 @@ describe("a page that cannot be played", () => {
         const page = makePage(keepsPlayer);
         await showPage(page, () => Promise.reject(new Error("404")));
         await expectRefused(page);
+    });
+
+    test("shows why, and lets the player go, when its script does not finish loading", async () => {
+        vi.useFakeTimers();
+        try {
+            const page = makePage(keepsPlayer);
+            const { module } = makeScript();
+            let arrive: (module: GameScriptModule) => void = () => {};
+            await showPage(
+                page,
+                () => new Promise((resolve) => (arrive = resolve)),
+            );
+            expect(isPlayerKeptOnPage(page)).toBe(true);
+
+            vi.advanceTimersByTime(20000);
+            // Too late: the page already says that it cannot be played.
+            arrive(module);
+            await expectRefused(page);
+            expect(module.startGame).not.toHaveBeenCalled();
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     test("shows why, and lets the player go, when it lacks what its script needs", async () => {
@@ -285,6 +345,7 @@ describe("a page that cannot be played", () => {
     test.each([
         ["throws", throwError],
         ["rejects", () => Promise.reject(new Error("no bowl"))],
+        ["gives no answer", () => undefined as unknown as boolean],
     ])(
         "shows why, and lets the player go, when its script %s while judging an answer",
         async (_how, isPlayersAnswerRight) => {
@@ -474,7 +535,120 @@ describe("withScriptedGameChangesUndone", () => {
     });
 });
 
+describe("the page's videos", () => {
+    // A page with a video that remembers whether it is playing, which jsdom's does not.
+    function makeVideoPage() {
+        const page = makePage();
+        const video = document.createElement("video");
+        let isPlaying = false;
+        Object.defineProperty(video, "paused", { get: () => !isPlaying });
+        video.play = () => {
+            isPlaying = true;
+            return Promise.resolve();
+        };
+        video.pause = () => {
+            isPlaying = false;
+        };
+        page.appendChild(video);
+        return { page, video };
+    }
+    afterEach(() => setScriptedPageMediaPaused(false));
+
+    test("stop when the player leaves the page", async () => {
+        const { page, video } = makeVideoPage();
+        const { module } = makeScript();
+        await showPage(page, () => Promise.resolve(module));
+        expect(video.paused).toBe(false);
+
+        leavePage(page);
+
+        expect(video.paused).toBe(true);
+    });
+
+    test("show the hint to tap them, when the browser waits for that", async () => {
+        const { page, video } = makeVideoPage();
+        const container = document.createElement("div");
+        container.classList.add("bloom-videoContainer");
+        page.appendChild(container);
+        container.appendChild(video);
+        video.play = () =>
+            Promise.reject(new DOMException("not yet", "NotAllowedError"));
+        const showHint = vi.spyOn(narration, "showVideoAutoplayBlockedHint");
+        const { module } = makeScript();
+        await showPage(page, () => Promise.resolve(module));
+
+        expect(showHint).toHaveBeenCalledWith(video);
+    });
+
+    test("pause and go on with the book", async () => {
+        const { page, video } = makeVideoPage();
+        const { module } = makeScript();
+        await showPage(page, () => Promise.resolve(module));
+
+        setScriptedPageMediaPaused(true);
+        expect(video.paused).toBe(true);
+
+        setScriptedPageMediaPaused(false);
+        await settle();
+        expect(video.paused).toBe(false);
+    });
+
+    test("wait, on a page that the player reaches while the book is paused", async () => {
+        const { page, video } = makeVideoPage();
+        const { module } = makeScript();
+        setScriptedPageMediaPaused(true);
+        await showPage(page, () => Promise.resolve(module));
+        expect(video.paused).toBe(true);
+
+        setScriptedPageMediaPaused(false);
+        await settle();
+        expect(video.paused).toBe(false);
+    });
+});
+
 describe("the page's recordings", () => {
+    // A page whose text box has a recording.
+    function makeRecordedPage() {
+        const page = makePage({ "data-game-tasks": "[{},{}]" });
+        const box = document.createElement("div");
+        box.innerHTML = `<div class="bloom-editable audio-sentence" id="beans">Beans</div>`;
+        page.appendChild(box);
+        vi.spyOn(narration, "playAllAudio").mockImplementation(() => {});
+        return { page, box };
+    }
+
+    test("playRecordingOf resolves when the recording ends", async () => {
+        const { page, box } = makeRecordedPage();
+        const { module, host } = makeScript();
+        await showPage(page, () => Promise.resolve(module));
+        const ended = vi.fn();
+        void host().playRecordingOf(box).then(ended);
+        await settle();
+        expect(narration.playAllAudio).toHaveBeenCalledTimes(1);
+        expect(ended).not.toHaveBeenCalled();
+
+        narration.PlayCompleted.raise();
+        await settle();
+        expect(ended).toHaveBeenCalledTimes(1);
+    });
+
+    test("a recording does not go on into the next task", async () => {
+        const { page, box } = makeRecordedPage();
+        const { module, host } = makeScript();
+        await showPage(page, () => Promise.resolve(module));
+        const ended = vi.fn();
+        void host().playRecordingOf(box).then(ended);
+        const stopNarration = vi.spyOn(narration, "stopNarration");
+        host().playerAnsweredRight();
+        expect(stopNarration).not.toHaveBeenCalled();
+
+        click(page.querySelector(".game-next-button"));
+        await settle();
+
+        expect(stopNarration).toHaveBeenCalled();
+        expect(ended).toHaveBeenCalledTimes(1);
+    });
+
     test("do not play by themselves when the page opens, since its script plays them", () => {
         const playAllAudio = vi
             .spyOn(narration, "playAllAudio")

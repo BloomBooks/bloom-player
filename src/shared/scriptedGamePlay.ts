@@ -27,7 +27,11 @@ import {
     readGamePageSettings,
 } from "./gamePageSettings";
 import {
+    hideVideoAutoplayBlockedHint,
     playAllAudio,
+    PlayCompleted,
+    showVideoAutoplayBlockedHint,
+    stopNarration,
     stopPlayAllVideoPlayback,
     urlPrefix,
 } from "./narration";
@@ -304,12 +308,11 @@ export function blockPagePlay(page: HTMLElement): () => void {
         e.stopImmediatePropagation();
         e.preventDefault();
     };
-    const types = ["pointerdown", "mousedown", "touchstart", "click"];
-    types.forEach((type) =>
+    moveEventTypes.forEach((type) =>
         page.addEventListener(type, block, { capture: true }),
     );
     return () =>
-        types.forEach((type) =>
+        moveEventTypes.forEach((type) =>
             page.removeEventListener(type, block, { capture: true }),
         );
 }
@@ -346,6 +349,19 @@ export function makeScriptedPagePlay(
     }
 }
 
+// Whether the player has paused the book, which holds back the videos and the recording that a task
+// starts. bloom-player says so; Bloom's Play tab has no Pause.
+let isMediaPaused = false;
+let playingPagePlay: ScriptedPagePlay | undefined;
+
+export function setScriptedPageMediaPaused(isPaused: boolean): void {
+    if (isPaused === isMediaPaused) {
+        return;
+    }
+    isMediaPaused = isPaused;
+    playingPagePlay?.pausedOrResumed();
+}
+
 // Playing one scripted page from its first task to its finish, and again with Play again.
 export class ScriptedPagePlay {
     private readonly settings: GamePageSettings;
@@ -371,6 +387,12 @@ export class ScriptedPagePlay {
     // Counts the tasks started (and play ending), so that a report from a task that has ended, or
     // from after play ended, is ignored: each task gets a host of its own.
     private generation = 0;
+    // What goes on when the player resumes: the task's videos that were playing or about to play when
+    // the book was paused, and the recording of a task that started while it was.
+    private videosToResume: HTMLVideoElement[] = [];
+    private recordingToStart: HTMLElement | undefined;
+    // Settles the promise of the recording that is playing (host.playRecordingOf).
+    private endRecording: () => void = () => {};
 
     // restoreAuthoredState puts the page back as it was recorded before the first task (design
     // §4.1), which the caller did.
@@ -390,6 +412,12 @@ export class ScriptedPagePlay {
     }
 
     public start(): void {
+        playingPagePlay = this;
+        moveEventTypes.forEach((type) =>
+            this.page.addEventListener(type, this.ignoreMove, {
+                capture: true,
+            }),
+        );
         this.page.addEventListener("click", this.handleButtonClick, {
             capture: true,
         });
@@ -410,8 +438,17 @@ export class ScriptedPagePlay {
         this.page.removeEventListener("click", this.handleButtonClick, {
             capture: true,
         });
+        moveEventTypes.forEach((type) =>
+            this.page.removeEventListener(type, this.ignoreMove, {
+                capture: true,
+            }),
+        );
+        if (playingPagePlay === this) {
+            playingPagePlay = undefined;
+        }
         setReportPieceDropped(() => {});
         this.stopTask();
+        this.page.querySelectorAll("video").forEach((video) => video.pause());
         this.restoreAuthoredState();
         classSetter(this.page, kGamePageHidesCheckClass, false);
         classSetter(this.page, kGamePageJudgesNothingClass, false);
@@ -419,8 +456,71 @@ export class ScriptedPagePlay {
 
     private stopTask(): void {
         this.callScript(this.task.stopGame);
+        this.videosToResume = [];
+        this.recordingToStart = undefined;
+        this.stopRecording();
         this.task = {};
     }
+
+    private stopRecording(): void {
+        stopNarration();
+        this.endRecording();
+    }
+
+    // The player has paused the book, or gone on with it. bloom-player itself pauses and resumes a
+    // recording that is playing.
+    public pausedOrResumed(): void {
+        if (isMediaPaused) {
+            this.videosToResume = Array.from(
+                this.page.querySelectorAll("video"),
+            ).filter((video) => !video.paused && !video.ended);
+            this.videosToResume.forEach((video) => video.pause());
+            return;
+        }
+        this.videosToResume.forEach(playVideo);
+        this.videosToResume = [];
+        if (this.recordingToStart) {
+            void this.playRecordingOf(this.recordingToStart);
+            this.recordingToStart = undefined;
+        }
+    }
+
+    private playRecordingOf(textBox: HTMLElement): Promise<void> {
+        const sentences = getAudioSentencesOfVisibleEditables(textBox);
+        // Only one recording plays at a time.
+        this.stopRecording();
+        if (sentences.length === 0) {
+            return Promise.resolve();
+        }
+        return new Promise((resolve) => {
+            const end = () => {
+                PlayCompleted.unsubscribe(end);
+                this.endRecording = () => {};
+                resolve();
+            };
+            this.endRecording = end;
+            playAllAudio(sentences, this.page);
+            PlayCompleted.subscribe(end);
+        });
+    }
+
+    // The player's moves reach the page only while a task is being played (design §4.16): not while a
+    // result or the answer shows, nor on a finished page. What answers a tap there still does: the
+    // game's buttons, links, sounds, videos, and the text of the result screen.
+    private ignoreMove = (e: Event): void => {
+        if (this.state === "playing" || !this.judgesAnswers) {
+            return;
+        }
+        const target = e.target as Element;
+        if (
+            !target.closest(
+                ".game-button, a, [data-href], [data-sound], .bloom-videoContainer, " +
+                    ".drag-item-correct, .drag-item-wrong",
+            )
+        ) {
+            e.stopImmediatePropagation();
+        }
+    };
 
     // Calls a function that the script may have returned from startGame, after which play goes on
     // whatever the function does.
@@ -454,14 +554,21 @@ export class ScriptedPagePlay {
         this.setUpButtonsForPlaying();
         this.restartVideos();
         const values = this.row.values ?? {};
-        this.generation++;
-        const host = this.makeHost(this.generation);
+        const generation = ++this.generation;
+        const host = this.makeHost(generation);
+        let task: PlayingTask;
         try {
-            this.task = this.module.startGame(this.page, host, values) ?? {};
+            task = this.module.startGame(this.page, host, values) ?? {};
         } catch (e) {
             this.options.scriptFailed(e);
             return;
         }
+        // The script may have left the page already (host.goToPage, which ends play at once in Bloom).
+        if (generation !== this.generation) {
+            this.callScript(task.stopGame);
+            return;
+        }
+        this.task = task;
         setReportPieceDropped((piece, target) =>
             this.state === "playing"
                 ? this.task.pieceWasDropped?.(piece, target)
@@ -472,8 +579,10 @@ export class ScriptedPagePlay {
             const textBox = this.page.querySelector<HTMLElement>(
                 `[data-game-role="${role}"]`,
             );
-            if (textBox) {
-                void host.playRecordingOf(textBox);
+            if (textBox && isMediaPaused) {
+                this.recordingToStart = textBox;
+            } else if (textBox) {
+                void this.playRecordingOf(textBox);
             }
         }
     }
@@ -489,9 +598,11 @@ export class ScriptedPagePlay {
                 return;
             }
             video.currentTime = readClipStart(video);
-            void Promise.resolve()
-                .then(() => video.play())
-                .catch(() => {});
+            if (isMediaPaused) {
+                this.videosToResume.push(video);
+            } else {
+                playVideo(video);
+            }
         });
     }
 
@@ -569,8 +680,8 @@ export class ScriptedPagePlay {
                     ? this.task.isPlayersAnswerRight()
                     : isDragAnswerRight(this.page),
             ),
-        ).then(
-            (result) => {
+        )
+            .then((result) => {
                 cover.remove();
                 if (!isStillChecking()) {
                     return;
@@ -582,14 +693,14 @@ export class ScriptedPagePlay {
                 } else {
                     this.answeredWrong();
                 }
-            },
-            (error) => {
+            })
+            // The script's judging failed, or gave something that is no answer.
+            .catch((error) => {
                 cover.remove();
                 if (isStillChecking()) {
                     this.options.scriptFailed(error);
                 }
-            },
-        );
+            });
     }
 
     // A clear layer over the page, so that the player's moves do not reach the page while the
@@ -597,7 +708,8 @@ export class ScriptedPagePlay {
     private coverPage(): HTMLElement {
         const cover = this.page.ownerDocument.createElement("div");
         cover.classList.add("bloom-ui", "game-check-cover");
-        cover.style.cssText = "position:absolute;top:0;right:0;bottom:0;left:0;z-index:100000";
+        cover.style.cssText =
+            "position:absolute;top:0;right:0;bottom:0;left:0;z-index:100000";
         this.page.appendChild(cover);
         return cover;
     }
@@ -654,6 +766,7 @@ export class ScriptedPagePlay {
         classSetter(this.page, "drag-activity-wrong", false);
         // The Wrong screen's videos may still be playing.
         stopPlayAllVideoPlayback();
+        this.stopRecording();
         // Play goes on from the player's work only when nothing that the check showed is left on
         // the page: Bloom's own check shows nothing there, and a script that judges takes away
         // what it showed with removeWhatCheckShowed. For any other script (one that reports its
@@ -787,15 +900,8 @@ export class ScriptedPagePlay {
             },
             findPiecesOn: (target) => findPiecesOn(target),
             urlOfBookFile: (fileName) => urlOfBookFile(page, fileName),
-            playRecordingOf: (textBox) => {
-                if (live()) {
-                    playAllAudio(
-                        getAudioSentencesOfVisibleEditables(textBox),
-                        page,
-                    );
-                }
-                return Promise.resolve();
-            },
+            playRecordingOf: (textBox) =>
+                live() ? this.playRecordingOf(textBox) : Promise.resolve(),
             readTextOf: (textBox) => readTextOf(textBox),
             keepAcrossTasks: () => this.kept,
         };
@@ -824,6 +930,22 @@ export class ScriptedPagePlay {
 export function urlOfBookFile(page: HTMLElement, path: string): string {
     const bookFolder = new URL(`${urlPrefix()}/`, page.ownerDocument.baseURI);
     return new URL(path, bookFolder).href;
+}
+
+// The events by which a player touches the page.
+const moveEventTypes = ["pointerdown", "mousedown", "touchstart", "click"];
+
+// A video that the browser will not play now stays where it is. When that is because the player has
+// not touched the page yet, the video shows the hint to tap it, as on other pages.
+function playVideo(video: HTMLVideoElement): void {
+    hideVideoAutoplayBlockedHint(video);
+    void Promise.resolve()
+        .then(() => video.play())
+        .catch((reason) => {
+            if (reason?.name === "NotAllowedError") {
+                showVideoAutoplayBlockedHint(video);
+            }
+        });
 }
 
 // Where a video's clip starts, in seconds: the start of the media fragment (#t=start,end) that the

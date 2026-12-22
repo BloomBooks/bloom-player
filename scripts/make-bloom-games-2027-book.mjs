@@ -140,7 +140,6 @@ const pages = [
         // The make-bloom-game skill's example script: the player drags beans from the heap into
         // the bowl, and Check counts them.
         script: "fillTheBowl.js",
-        theme: "game-theme-blue-on-white",
         tasks: [{ values: { count: 2 } }],
         settings: { tryAgainKeepsPlayersWork: true },
         roles: [

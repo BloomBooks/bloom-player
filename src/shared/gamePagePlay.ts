@@ -261,7 +261,11 @@ function finishGamePage(page: HTMLElement, wasRight: boolean) {
     const state = playingPages.get(page);
     if (!state || state.isFinished) return;
     const right = wasRight ? 1 : 0;
-    recordScoreOfPage(page, { tasksPlayed: 1, tasksRight: right, points: right });
+    recordScoreOfPage(page, {
+        tasksPlayed: 1,
+        tasksRight: right,
+        points: right,
+    });
     markGamePageFinished(page);
     if (state.settings.pageSetsAnySetting) showNextAndPlayAgain(page);
 }

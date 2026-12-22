@@ -1625,7 +1625,9 @@ function playSound(
     audio.addEventListener(
         "ended",
         () => {
-            someElt.removeChild(audio);
+            if (audio.parentElement === someElt) {
+                someElt.removeChild(audio);
+            }
             finish();
         },
         { once: true },
