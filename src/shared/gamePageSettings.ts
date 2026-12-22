@@ -32,9 +32,10 @@ export type GamePageSettings = {
     // The id of the page that the finished page's Next goes to. Undefined: the next page.
     goToPageWhenFinished: string | undefined;
     // Whether the choices of a Multiple Choice page, or the starting places of a drag page's pieces,
-    // are in a random order: a new one each time the page starts, and on Play again, but not on Try
-    // Again, when the player is still answering the same question. On a page whose play comes from a
-    // script, the order is drawn only when the page starts.
+    // are in a random order: a new one each time the page starts, on Play again, and on a Try Again that
+    // is a fresh start. When tryAgainKeepsPlayersWork is true, Try Again keeps the order, since the
+    // player is then correcting that arrangement. On a page whose play comes from a script, the order is
+    // drawn only when the page starts.
     shuffleOptions: boolean;
     // Whether the page names any of the settings above, even at its default. A page that names
     // none plays as game pages did before these settings existed: its finished page offers no

@@ -33,11 +33,13 @@ async function openShuffled(
     book: string,
     pageId: string,
     random: number,
+    otherSettings: object = {},
 ): Promise<GamePage> {
     await setRandom(page, random);
     const settings = JSON.stringify({
         shuffleOptions: true,
         allowTriesPerTask: 2,
+        ...otherSettings,
     });
     await serveBookWithChanges(page, book, [
         [
@@ -48,6 +50,10 @@ async function openShuffled(
     ]);
     return openGamePage(page, book, pageId);
 }
+
+// Changes the order that the page draws next.
+const setNextRandom = (page: Page, value: number) =>
+    page.evaluate((v) => ((window as any).nextRandom = v), value);
 
 const choicesFromTheTop = (gamePage: GamePage) =>
     gamePage
@@ -78,22 +84,48 @@ test("the choices of a page show in another order, and the right one stays right
     await gamePage.choose("circle");
     await gamePage.check();
     await gamePage.expectState("wrong");
+    await setNextRandom(page, kAnotherOrder);
     await gamePage.tryAgain();
     expect(
         await choicesFromTheTop(gamePage),
-        "Try Again should keep the order",
-    ).toEqual(turned);
+        "Try Again should draw another order",
+    ).toEqual(["square", "circle", "star", "triangle"]);
 
     await gamePage.choose("triangle");
     await gamePage.check();
     await gamePage.expectState("correct");
 
-    await page.evaluate((v) => ((window as any).nextRandom = v), kAnotherOrder);
+    await setNextRandom(page, kTurnedByOne);
     await gamePage.playAgain();
     expect(
         await choicesFromTheTop(gamePage),
         "Play again should draw another order",
-    ).toEqual(["square", "circle", "star", "triangle"]);
+    ).toEqual(turned);
+});
+
+test("a Try Again that keeps the reader's work keeps the order of the choices", async ({
+    page,
+}) => {
+    const gamePage = await openShuffled(
+        page,
+        kChoiceBook,
+        kTextChoices,
+        kTurnedByOne,
+        { tryAgainKeepsPlayersWork: true },
+    );
+    await gamePage.choose("circle");
+    await gamePage.check();
+    await setNextRandom(page, kAnotherOrder);
+
+    await gamePage.tryAgain();
+
+    await gamePage.expectChosen(["circle"]);
+    expect(await choicesFromTheTop(gamePage)).toEqual([
+        "triangle",
+        "square",
+        "star",
+        "circle",
+    ]);
 });
 
 test("Show Answer selects the right choice where it landed", async ({
@@ -137,20 +169,47 @@ test("the pieces of a drag page start in each other's places, and go back there"
     await gamePage.dragToTargetOf("circle", "square");
     await gamePage.check();
     await gamePage.expectState("wrong");
+    // Try Again draws new starting places: triangle, circle, square.
+    await setNextRandom(page, kAnotherOrder);
     await gamePage.tryAgain();
-    await gamePage.expectItemAtStart("circle", starts.circle);
+    const newStart = await gamePage.whereIs("triangle");
+    expect(newStart.x).toBeCloseTo(starts.square.x, 0);
+    await gamePage.dragAwayFromTargets("triangle");
+    await gamePage.expectItemAtStart("triangle", newStart);
 
     for (const shape of ["circle", "square", "triangle"])
         await gamePage.dragToItsTarget(shape);
     await gamePage.check();
     await gamePage.expectState("correct");
 
-    await page.evaluate((v) => ((window as any).nextRandom = v), kAnotherOrder);
+    await setNextRandom(page, kTurnedByOne);
     await gamePage.playAgain();
-    const newStart = await gamePage.whereIs("triangle");
-    expect(newStart.x).toBeCloseTo(starts.square.x, 0);
+    await gamePage.expectItemAtStart("circle", starts.circle);
+    await gamePage.dragAwayFromTargets("circle");
+    await gamePage.expectItemAtStart("circle", starts.circle);
+});
+
+test("a Try Again that keeps the reader's work keeps the pieces where they are", async ({
+    page,
+}) => {
+    const gamePage = await openShuffled(
+        page,
+        kDragBook,
+        kDragPage,
+        kTurnedByOne,
+        { tryAgainKeepsPlayersWork: true },
+    );
+    const start = await gamePage.whereIs("triangle");
+    await gamePage.dragToTargetOf("circle", "square");
+    await gamePage.check();
+    await setNextRandom(page, kAnotherOrder);
+
+    await gamePage.tryAgain();
+
+    await gamePage.expectItemOn("circle", await gamePage.targetOf("square"));
+    await gamePage.expectItemAtStart("triangle", start);
     await gamePage.dragAwayFromTargets("triangle");
-    await gamePage.expectItemAtStart("triangle", newStart);
+    await gamePage.expectItemAtStart("triangle", start);
 });
 
 test("the reader does not see the author's order as the page slides in", async ({

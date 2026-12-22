@@ -158,7 +158,8 @@ const shuffleOptionsIfAsked = (page: HTMLElement) => {
     );
 };
 
-// Puts the options of a page that shuffles them in another order, for Play again.
+// Puts the options of a page that shuffles them in another order, for a fresh start (Play again, or a
+// Try Again that does not keep the player's work).
 const shuffleOptionsAgain = (page: HTMLElement) => {
     if (!doesPageShuffleOptions(page)) return;
     restorePositions(page, positionsToRestore);
@@ -702,7 +703,6 @@ const prepareOrderSentenceActivity = (page: HTMLElement) => {
 const putPageBackAsAtStart = (page: HTMLElement) => {
     removeResultScreen(page);
     clearPlayersWork(page);
-    shuffleOptionsAgain(page);
     removeShuffledSentences(page);
     prepareOrderSentenceActivity(page);
     stopPlayAllVideoPlayback();
@@ -1481,13 +1481,14 @@ export const performCheck = (e: MouseEvent) => {
 };
 
 // Takes back what the player has done: nothing selected on a Multiple Choice page, and on any other
-// every piece where it started.
+// every piece where it started. On a page that shuffles its options, they get a new order.
 const clearPlayersWork = (page: HTMLElement) => {
     if (isMultipleChoicePage(page)) {
         clearSelection(page);
     } else {
         restorePositions(page);
     }
+    shuffleOptionsAgain(page);
 };
 
 export const performTryAgain = (e: MouseEvent) => {

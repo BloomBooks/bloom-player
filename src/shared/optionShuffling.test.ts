@@ -159,10 +159,12 @@ describe.each(["choices", "pieces"] as const)("a page of %s", (kind) => {
         expect(placesOf(options)).toEqual(inPlay);
     });
 
-    test("Try Again keeps the order, and Play again draws another", () => {
+    // Starts a page of three options with the last one first, and gives a wrong answer.
+    function answerWrong(settings: object) {
         const options = makePage(kind, column, {
             shuffleOptions: true,
             allowTriesPerTask: 2,
+            ...settings,
         });
         if (kind === "pieces") {
             const target = addElement([300, 10, 100, 40]);
@@ -172,23 +174,29 @@ describe.each(["choices", "pieces"] as const)("a page of %s", (kind) => {
         }
         const random = vi.fn(lastGoesFirst(3));
         play(random);
-        const first = placesOf(options);
-        const drawn = random.mock.calls.length;
-
         press("check-button");
         expect(isShowing("wrong"), "test setup: a wrong answer").toBe(true);
+        random.mockImplementation(firstGoesLast);
+        return options;
+    }
+    const lastFirst = ["50px 60px", "50px 110px", "50px 10px"];
+    const firstLast = ["50px 110px", "50px 10px", "50px 60px"];
+
+    test("Try Again is a fresh start, in another order", () => {
+        const options = answerWrong({});
+        expect(placesOf(options)).toEqual(lastFirst);
         press("try-again-button");
-        expect(placesOf(options)).toEqual(first);
-        expect(random).toHaveBeenCalledTimes(drawn);
+        expect(placesOf(options)).toEqual(firstLast);
+    });
+
+    test("a Try Again that keeps the player's work keeps the order, and Play again draws another", () => {
+        const options = answerWrong({ tryAgainKeepsPlayersWork: true });
+        press("try-again-button");
+        expect(placesOf(options)).toEqual(lastFirst);
 
         press("check-button");
-        random.mockImplementation(firstGoesLast);
         press("game-play-again-button");
-        expect(placesOf(options)).toEqual([
-            "50px 110px",
-            "50px 10px",
-            "50px 60px",
-        ]);
+        expect(placesOf(options)).toEqual(firstLast);
     });
 });
 
