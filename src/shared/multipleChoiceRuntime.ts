@@ -6,7 +6,8 @@
 // prepareMultipleChoice() and undoPrepareMultipleChoice() on every page, and its Check, Try Again
 // and Show Answer handlers ask this file whether the selection is right, clear it, and select the
 // right answers. So a host (Bloom Player, or Bloom desktop's Play tab) plays a Multiple Choice page
-// with the same two calls as any other game page.
+// with the same two calls as any other game page, and the page's settings (gamePageSettings.ts) work
+// as they do on the drag games.
 //
 // The markup:
 // - the page has data-activity="multiple-choice";

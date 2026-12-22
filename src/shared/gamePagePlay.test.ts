@@ -11,8 +11,8 @@ import {
     stopPlayingGamePage,
 } from "./gamePagePlay";
 
-// These tests play pages through gamePagePlay alone, as the drag code and Bloom's Multiple Choice
-// runtime do: they start a page, report its answers, and press the buttons that it adds.
+// These tests play pages through gamePagePlay alone, as dragActivityRuntime.ts
+// does: they start a page, report its answers, and press the buttons that it adds.
 
 afterEach(() => {
     setReportGamePageChange(() => {});

@@ -1,8 +1,7 @@
 // The part of playing a game page that does not depend on what kind of game it is: counting the
 // tries of the page's task, knowing when the page is finished, and offering Next and Play again on
-// the finished page, as the page's settings (gamePageSettings.ts) ask. bloom-player's drag code
-// (dragActivityRuntime.ts) calls it, and so will the code that plays Bloom's Multiple Choice pages,
-// which imports it from the bloom-player package. This is shared with Bloom.
+// the finished page, as the page's settings (gamePageSettings.ts) ask. dragActivityRuntime.ts calls
+// it, for the drag games and the Multiple Choice pages alike. This is shared with Bloom.
 //
 // A page's task is finished when the answer is right, when Show Answer has been pressed, or when
 // its tries have run out. A finished page that names any setting shows Next and Play again; one
@@ -121,8 +120,8 @@ export function isPlayerKeptOnPage(page: HTMLElement): boolean {
 // Starts the count of tries and the finished state of a page that is about to be played.
 // putPageBackAsAtStart is what Play again calls to put the page back as it was at the start.
 // Calling it again for the same page starts afresh with the new putPageBackAsAtStart, so code that
-// plays a kind of page that prepareActivity does not fully reset (such as Multiple Choice, whose
-// selection it does not clear) calls it after prepareActivity with its own.
+// plays a kind of page that prepareActivity does not fully reset calls it after prepareActivity
+// with its own.
 // A page whose settings cannot be read is reported with console.error and played as a page that
 // names no setting, so that the player can still turn away from it.
 export function startPlayingGamePage(
