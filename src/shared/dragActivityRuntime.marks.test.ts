@@ -1044,7 +1044,59 @@ describe("several targets with one id", () => {
         expect(isAnswerRight()).toBe(true);
     });
 
+    test("a text piece with no words does not stand in for a picture", () => {
+        // The pieces with the ids of the places are pictures.
+        const pieces = makeLetterPage([...letters, "spare"]);
+        pieces[4].innerHTML = `<div class="bloom-translationGroup"></div>`;
+        [4, 1, 2, 3].forEach((letter, place) =>
+            dragPieceTo(pieces[letter], ...middle(place)),
+        );
+        expect(isAnswerRight()).toBe(false);
+    });
+
+    test("every place takes a piece, though there are fewer pieces than places", () => {
+        const [capital] = makeLetterPage(["capital"]);
+        dragPieceTo(capital, ...middle(2));
+        expect(positionOf(capital)).toEqual(middle(2));
+    });
+
+    test.each([
+        ["with no marks", {}],
+        ["that hold one", { "data-target-holds": "1" }],
+        [
+            "that hold and count one",
+            { "data-target-holds": "1", "data-target-count": "1" },
+        ],
+    ])(
+        "places %s ask nothing when the page's language hides them and their pieces",
+        (_marks, marks) => {
+            const keep = { tryAgainKeepsPlayersWork: true };
+            const pieces = makeLetterPage(letters, keep, marks);
+            const places =
+                page.querySelectorAll<HTMLElement>("[data-target-of]");
+            // Hidden elements have no size and no place.
+            [pieces[2], places[2]].forEach((elt) =>
+                elt.removeAttribute("style"),
+            );
+            dragPieceTo(pieces[1], ...middle(3));
+            dragPieceTo(pieces[3], ...middle(1));
+            expect(isAnswerRight()).toBe(false);
+            dragPieceTo(pieces[0], ...middle(0));
+            expect(isAnswerRight()).toBe(true);
+        },
+    );
+
     describe("that hold one piece and count it", () => {
+        test("let a piece that is not needed stay where it started", () => {
+            const keep = { tryAgainKeepsPlayersWork: true };
+            const ids = [...letters, "capital"];
+            const pieces = makeLetterPage(ids, keep, holdsOne);
+            [4, 1, 2, 3].forEach((letter, place) =>
+                dragPieceTo(pieces[letter], ...middle(place)),
+            );
+            expect(isAnswerRight()).toBe(true);
+        });
+
         const holdsOne = { "data-target-holds": "1", "data-target-count": "1" };
 
         test("are judged and shown like the others", () => {

@@ -635,6 +635,10 @@ describe("isDragAnswerRight", () => {
         add("data-draggable-id", "capital", 0);
         expect(isDragAnswerRight(page)).toBe(true);
 
+        // As on a target with an id of its own, the piece need not be in the middle.
+        (first as any).offsetLeft = 105;
+        expect(isDragAnswerRight(page)).toBe(true);
+
         // Both on one target leaves the other empty.
         (first as any).offsetLeft = 0;
         expect(isDragAnswerRight(page)).toBe(false);

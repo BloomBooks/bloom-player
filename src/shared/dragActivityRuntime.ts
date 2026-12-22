@@ -1819,7 +1819,9 @@ function checkDraggables(page: HTMLElement) {
             }
         },
     );
-    return allCorrect && areInterchangeableTargetsRight(page);
+    return (
+        allCorrect && areInterchangeableTargetsRight(page, rightPosition, true)
+    );
 }
 
 // (Don't use getElementsByClassName here...there could be a TG on an image description of a picture.
@@ -1834,40 +1836,45 @@ const isTextItem = (draggable: HTMLElement) =>
 export const hasInterchangeableTargets = (draggable: HTMLElement) =>
     getTargetsOfId(draggable).length > 1;
 
-// Whether each target that shares its id with others holds a piece with that id, whichever it is. As
-// for a target with an id of its own, a text piece with the same words will do. Spare pieces may be
-// anywhere, unless one of the targets holds several with no count: such a target asks for them all, so
-// each must be on some target of its id. (A target with a count is judged with the other counts.)
-export function areInterchangeableTargetsRight(page: HTMLElement): boolean {
+// Whether each target that shares its id with others holds a piece with that id, whichever it is. Spare
+// pieces may be anywhere, unless one of the targets holds several with no count: such a target asks for
+// every piece, as one with an id of its own does, so each must be on some target of its id. A target
+// with a count is not judged here. Pieces and targets that the page's language hides ask nothing.
+//
+// isOn says whether a piece is on a target. When sameWordsWillDo, a text piece with another id but the
+// same words as a right one is as good. Both are given so that these targets are judged as the caller
+// judges targets with an id of their own.
+export function areInterchangeableTargetsRight(
+    page: HTMLElement,
+    isOn: (piece: HTMLElement, target: HTMLElement) => boolean,
+    sameWordsWillDo: boolean,
+): boolean {
     const draggables = Array.from(
         page.querySelectorAll<HTMLElement>("[data-draggable-id]"),
-    );
-    return draggables.filter(hasInterchangeableTargets).every((piece, i, all) => {
-        const id = piece.getAttribute("data-draggable-id");
-        const isFirstOfId =
-            all.findIndex((p) => p.getAttribute("data-draggable-id") === id) ===
-            i;
-        if (!isFirstOfId) return true; // already judged with the first
-        const pieces = all.filter(
-            (p) => p.getAttribute("data-draggable-id") === id,
-        );
-        const words = pieces.filter(isTextItem).map(getVisibleText);
+    ).filter((piece) => !isHidden(piece));
+    const piecesOfId = new Map<string, HTMLElement[]>();
+    draggables.filter(hasInterchangeableTargets).forEach((piece) => {
+        const id = piece.getAttribute("data-draggable-id")!;
+        piecesOfId.set(id, [...(piecesOfId.get(id) ?? []), piece]);
+    });
+    return Array.from(piecesOfId.values()).every((pieces) => {
+        const words = sameWordsWillDo
+            ? pieces.filter(isTextItem).map(getVisibleText)
+            : [];
         const willDo = draggables.filter(
             (p) =>
                 pieces.includes(p) ||
-                (isTextItem(p) && words.includes(getVisibleText(p))),
+                words.includes(getVisibleText(p)),
         );
-        const targets = getTargetsOfId(piece).filter((t) => !isHidden(t));
-        const wantsAll = targets.some(
-            (t) =>
-                doesTargetHoldSeveral(t) &&
-                !t.hasAttribute(kTargetCountAttribute),
+        const targets = getTargetsOfId(pieces[0]).filter((t) => !isHidden(t));
+        const uncounted = targets.filter(
+            (t) => !t.hasAttribute(kTargetCountAttribute),
         );
         return (
-            targets
+            uncounted
                 .filter((t) => !doesTargetHoldSeveral(t))
-                .every((t) => willDo.some((p) => rightPosition(p, t))) &&
-            (!wantsAll ||
+                .every((t) => willDo.some((p) => isOn(p, t))) &&
+            (!uncounted.some(doesTargetHoldSeveral) ||
                 pieces.every((p) =>
                     targets.some((t) => findPiecesOn(t).includes(p)),
                 ))
