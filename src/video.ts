@@ -14,6 +14,7 @@ import {
     PlayUnblocked,
     showVideoFirstFrameWhenReady,
     showVideoError,
+    stopPlayAllVideoPlayback,
 } from "./shared/narration";
 import { getPlayIcon } from "./playIcon";
 import { getPauseIcon } from "./pauseIcon";
@@ -93,6 +94,9 @@ export class Video {
         Video.getAllVideoElements(this.currentPage).forEach((videoElement) => {
             videoElement.removeAttribute("controls");
             videoElement.addEventListener("click", this.handleVideoClick);
+            videoElement.addEventListener("play", this.markWhetherRunning);
+            videoElement.addEventListener("pause", this.markWhetherRunning);
+            videoElement.addEventListener("ended", this.markWhetherRunning);
             const playButton = this.wrapVideoIcon(
                 videoElement,
                 // Alternatively, we could import the Material UI icon, make this file a TSX, and use
@@ -283,6 +287,18 @@ export class Video {
         }
     };
 
+    // Whatever plays the video, this class or a game's Show Answer, its container has the class
+    // "running" while it plays, so that the stylesheet keeps the Play and Replay buttons off it.
+    private markWhetherRunning = (ev: Event) => {
+        const video = ev.currentTarget as HTMLVideoElement;
+        const container = video.closest(".bloom-videoContainer");
+        if (video.paused || video.ended) {
+            container?.classList.remove("running");
+        } else {
+            container?.classList.add("running");
+        }
+    };
+
     // After a click on the video or Play (or even Replay) button, the Play button
     // fades out over a second.
     // I think this code would do so even if the button wasn't visible before calling this,
@@ -382,6 +398,9 @@ export class Video {
         ev.stopPropagation(); // we don't want the navigation bar to toggle on and off
         ev.preventDefault();
         this.pause();
+        // A game's Show Answer plays its videos without this class (playAllVideo in narration.ts),
+        // so pause() does not reach them.
+        (ev.currentTarget as HTMLVideoElement).pause();
     };
 
     public pause() {
@@ -432,7 +451,33 @@ export class Video {
         this.pauseCurrentVideo(); // but don't set paused state.
     }
 
+    /**
+     * Stops whichever of the page's own videos is playing and any that are waiting for their turn,
+     * and puts the stopped one back at its start. The reader can still play each of them.
+     */
+    public stopVideosOfPage(page: HTMLElement) {
+        if (page !== this.currentPage || !Video.pageHasVideo(page)) {
+            return;
+        }
+        this.playAllVideoGeneration++; // the videos waiting for their turn don't get it
+        this.clearDelayedAutoplayTimeout();
+        const video = this.currentVideoElement;
+        if (!video || this.autoplayBlockedSequence) {
+            return; // nothing is playing
+        }
+        this.pauseCurrentVideo();
+        video.currentTime = 0;
+        this.currentVideoElement = undefined;
+        this.isPlayingSingleVideo = false;
+        this.markAllVideosPaused();
+    }
+
     public replaySingleVideo(video: HTMLVideoElement) {
+        // Only one video plays at a time.
+        stopPlayAllVideoPlayback();
+        if (video !== this.currentVideoElement) {
+            this.pauseCurrentVideo();
+        }
         video.currentTime = 0;
         this.isPlayingSingleVideo = true;
         this.playAllVideo([video]);

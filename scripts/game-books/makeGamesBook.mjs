@@ -170,6 +170,14 @@ function buildPage(spec) {
     // the result, so that the tests know the answers.
     page.classList.remove("draggables-need-shuffling");
 
+    // Some template pages have no theme. The Game tool's ThemeChooser gives such a page the theme of
+    // the last game page the author was on, and shows Blue On White, Bloom's default, until then.
+    // Without a theme, the colors of the page's buttons and targets are undefined.
+    const hasTheme = Array.from(page.classList).some((c) =>
+        c.startsWith("game-theme-"),
+    );
+    if (!hasTheme) page.classList.add("game-theme-blue-on-white");
+
     const linkTargets = (order) => {
         const ds = draggables();
         const ts = targets();

@@ -187,3 +187,53 @@ test("page settings: two tries, no Show Answer, and the reader kept on the page 
     await gamePage.next();
     await gamePage.expectPlayerOnPage(games[1].pageId);
 });
+
+// The book's fifth game page: its answers are four short videos of a square moving up, down, left
+// and right, with no radio buttons, so a click on a video both plays it and selects it. The page
+// allows two tries.
+test("video answers: one plays at a time, and the game's buttons stop it", async ({
+    page,
+}) => {
+    const gamePage = await openGame(
+        page,
+        "7c2e9b1d-0005-4d2a-8b7f-000000000005",
+    );
+    const answer = (name: string) =>
+        gamePage.element().locator(".game-choice", {
+            has: page.locator(`source[src$="/${name}.mp4"]`),
+        });
+    const expectPlaying = (names: string[]) =>
+        expect
+            .poll(() =>
+                gamePage.element().evaluate((element) =>
+                    Array.from(element.querySelectorAll("video"))
+                        .filter((video) => !video.paused)
+                        .map((video) =>
+                            video.currentSrc.replace(/^.*\/|\.mp4$/g, ""),
+                        ),
+                ),
+            )
+            .toEqual(names);
+    // The player plays the videos by itself, in turn, when the page shows.
+    await expectPlaying(["down"]);
+
+    await answer("left").click();
+    await expectPlaying(["left"]);
+    await expect(answer("left")).toHaveClass(/\bgame-choice-selected\b/);
+
+    await gamePage.check();
+    await gamePage.expectState("wrong");
+    await expectPlaying([]);
+
+    await gamePage.showAnswer();
+    await expectPlaying(["up"]);
+    await expect(answer("up")).toHaveClass(/\bgame-choice-selected\b/);
+    // The Play and Replay buttons would cover the video while it plays.
+    await expect(answer("up").locator(".videoReplayIcon")).toBeHidden();
+
+    await gamePage.playAgain();
+    await expectPlaying([]);
+    // A video that the game stopped can still be played.
+    await answer("left").click();
+    await expectPlaying(["left"]);
+});

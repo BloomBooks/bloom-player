@@ -7,7 +7,7 @@ vi.mock("./bloom-player-core", () => ({
 }));
 
 import { Video } from "./video";
-import { PlayFailed, PlayUnblocked } from "./shared/narration";
+import { playAllVideo, PlayFailed, PlayUnblocked } from "./shared/narration";
 
 describe("Video.pageHasVideo", () => {
     test("returns true for a visible video container", () => {
@@ -183,7 +183,10 @@ describe("Video.pageHasVideo", () => {
 
             const manager = new Video();
             manager.HandlePageBeforeVisible(page);
-            (manager as any).enterAutoplayBlockedMode([firstVideo, secondVideo]);
+            (manager as any).enterAutoplayBlockedMode([
+                firstVideo,
+                secondVideo,
+            ]);
 
             firstVideo.dispatchEvent(
                 new MouseEvent("click", { bubbles: true, cancelable: true }),
@@ -204,5 +207,82 @@ describe("Video.pageHasVideo", () => {
         } finally {
             vi.useRealTimers();
         }
+    });
+});
+
+describe("one video at a time", () => {
+    // A page with this many videos, whose play and pause work as a browser's do.
+    function makePlayingPage(count: number) {
+        const page = document.createElement("div");
+        page.classList.add("bloom-page");
+        const videos = Array.from({ length: count }, () => {
+            const container = document.createElement("div");
+            container.classList.add("bloom-videoContainer");
+            const video = document.createElement("video");
+            let paused = true;
+            Object.defineProperty(video, "paused", { get: () => paused });
+            video.play = () => {
+                paused = false;
+                video.dispatchEvent(new Event("play"));
+                return Promise.resolve();
+            };
+            video.pause = () => {
+                if (paused) return;
+                paused = true;
+                video.dispatchEvent(new Event("pause"));
+            };
+            container.appendChild(video);
+            page.appendChild(container);
+            return video;
+        });
+        document.body.appendChild(page);
+        const manager = new Video();
+        manager.HandlePageBeforeVisible(page);
+        const playing = () =>
+            videos.map((v, i) => (v.paused ? -1 : i)).filter((i) => i >= 0);
+        const click = (i: number) =>
+            videos[i].dispatchEvent(
+                new MouseEvent("click", { bubbles: true, cancelable: true }),
+            );
+        return { page, videos, manager, playing, click };
+    }
+
+    test("a click on a video stops the one that is playing", () => {
+        const { manager, videos, playing, click } = makePlayingPage(2);
+        manager.playAllVideo(videos);
+        expect(playing()).toEqual([0]);
+
+        click(1);
+
+        expect(playing()).toEqual([1]);
+    });
+
+    test("a click on a video stops one that a game's Show Answer is playing, or pauses it", () => {
+        const { videos, playing, click } = makePlayingPage(2);
+        playAllVideo([videos[0]], () => {});
+        expect(playing()).toEqual([0]);
+
+        click(0);
+        expect(playing()).toEqual([]);
+
+        playAllVideo([videos[0]], () => {});
+        click(1);
+        expect(playing()).toEqual([1]);
+    });
+
+    test("stopVideosOfPage stops the video, plays none of those after it, and leaves it playable", async () => {
+        const { page, videos, manager, playing, click } = makePlayingPage(2);
+        manager.playAllVideo(videos);
+        await Promise.resolve();
+        videos[0].currentTime = 3;
+
+        manager.stopVideosOfPage(page);
+        expect(playing()).toEqual([]);
+        expect(videos[0].currentTime).toBe(0);
+        videos[0].dispatchEvent(new Event("ended"));
+        expect(playing()).toEqual([]);
+
+        click(0);
+        expect(playing()).toEqual([0]);
     });
 });

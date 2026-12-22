@@ -638,6 +638,7 @@ const putPageBackAsAtStart = (page: HTMLElement) => {
     removeShuffledSentences(page);
     prepareOrderSentenceActivity(page);
     stopPlayAllVideoPlayback();
+    stopVideosOfPage(page);
     // A video piece that the player tapped plays outside the queue that stopPlayAllVideoPlayback
     // rewinds (see playVideo), so it would still show where it stopped.
     page.querySelectorAll<HTMLVideoElement>("[data-draggable-id] video").forEach(
@@ -931,6 +932,15 @@ export function setReportScore(
     reportScore = reportScoreFunction;
 }
 
+// The host sets a function that stops the videos that it is playing on the page, such as the video
+// answers of a Multiple Choice page. It is called when the reader presses a button of the game, so
+// that those videos do not play over what the button shows. Until it is set, they play on.
+let stopVideosOfPage: (page: HTMLElement) => void = () => {};
+
+export function setStopVideosOfPage(stop: (page: HTMLElement) => void) {
+    stopVideosOfPage = stop;
+}
+
 function getAudioSentences(editables: HTMLElement[]) {
     // Could be done more cleanly with flatMap or flat(), but they need Chrome 69, newer than the
     // oldest browser we support ("browserslist" in package.json; see "Browser support" in AGENTS.md).
@@ -1040,6 +1050,7 @@ const showCorrect = (e: MouseEvent) => {
     if (!currentPage) {
         return; // huh?? but makes TS happy
     }
+    stopVideosOfPage(currentPage);
     const videoElements = isMultipleChoicePage(currentPage)
         ? selectRightAnswers(currentPage)
         : putPiecesInTheirTargets(currentPage);
@@ -1398,6 +1409,7 @@ export const performTryAgain = (e: MouseEvent) => {
     }
     // If we're still playing video, e.g. a 'wrong' video, stop it.
     stopPlayAllVideoPlayback();
+    stopVideosOfPage(page);
 };
 
 export const classSetter = (
@@ -1534,6 +1546,7 @@ export function playCorrectOrWrongSound(
 // Show the Correct or Wrong state, play its sound, and then play the narration and videos of the
 // items that state shows. Bloom calls it too, for a page whose play comes from a script.
 export function showCorrectOrWrongItems(page: HTMLElement, correct: boolean) {
+    stopVideosOfPage(page);
     classSetter(page, "drag-activity-correct", correct);
     classSetter(page, "drag-activity-wrong", !correct);
 

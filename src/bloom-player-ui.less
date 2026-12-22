@@ -496,6 +496,12 @@ svg.videoControl {
     }
 }
 
+// A video can play while its page counts as paused, when a game's Show Answer plays it. The buttons
+// would cover it. (The Play button that fades out after a click is the exception.)
+.bloom-videoContainer.running .videoControlContainer:not(.videoPlayIcon-flash) {
+    display: none !important;
+}
+
 // If autoplay is blocked and we can't show the first frame, keep an obvious
 // visual cue that this is a video and invite a user click.
 .bloom-videoContainer.autoplayBlocked {
