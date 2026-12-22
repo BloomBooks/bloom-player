@@ -81,6 +81,26 @@ a bot's dependency bump) skips it. We could consider also running `pnpm test:old
 `.github/workflows/release.yml`, which already builds on Ubuntu; its Linux path (`xvfb-run`) hasn't
 been tried yet.
 
+# The nightly run
+
+`.github/workflows/nightly.yml` builds the player each night and runs the vitest unit tests, the
+end-to-end tests (`pnpm test:e2e`) and the game tests (`pnpm test:e2e:games`). The game tests run
+nowhere else on GitHub: the release workflow runs only the first two. Every book that a test plays
+is in `public/testBooks/`.
+
+- **What starts it:** the Greenhouse Supervisor bot, each night after BloomDesktop's nightly, with
+  `gh workflow run nightly.yml --repo BloomBooks/bloom-player --ref master -f post_report=true`.
+  The workflow has no `schedule:` trigger, because GitHub started scheduled runs of BloomBooks
+  workflows hours late. Anyone can run it by hand from the Actions tab.
+- **Its report:** every night, pass or fail, goes to Slack's #bloom-team-developers, with each
+  suite's counts and time, the tests that passed only on a retry, and a link to the run
+  (`scripts/nightly-report.mjs` composes it; the organization secret `BLOOM_SLACK_BOT_TOKEN`
+  posts it).
+- **Where its failures are recorded:** the Greenhouse triages each run as
+  `.claude/skills/nightly-triage/SKILL.md` says. Each failure goes on a YouTrack card tagged
+  Nightly Failure, whose summary starts "Nightly (bloom-player):", and the Greenhouse posts what it
+  found in the thread of the run's Slack report.
+
 # Where a person tests a change
 
 This is the list that the `add-human-test-ideas` skill asks for: what bloom-player's automated

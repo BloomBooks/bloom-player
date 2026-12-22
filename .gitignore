@@ -21,3 +21,4 @@ src/l10n/bloom-player
 # Playwright e2e output
 test-results/
 playwright-report/
+nightly-results/
