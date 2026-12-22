@@ -372,7 +372,7 @@ export function prepareActivity(
 
     // Count the page's tries and know when it is finished, as its settings ask.
     startPlayingGamePage(page, () => putPageBackAsAtStart(page));
-    updateCheckButton(page);
+    updateCheckButtonForFreshStart(page);
 
     // Slider:     // for drag-word-chooser-slider
     //     setupWordChooserSlider(page);
@@ -1265,7 +1265,6 @@ const startDrag = (e: PointerEvent) => {
     target.addEventListener("pointermove", elementDrag);
     playAudioOf(target);
     target.classList.add("bloom-ui-dragging");
-    dragTarget.classList.remove("bloom-draggedToTarget");
     pieceMoved = false;
     dragTargetId = target.getAttribute("data-draggable-id") ?? "";
     placementOfDragTargetIn = new Map();
@@ -1280,6 +1279,7 @@ const elementDrag = (e: PointerEvent) => {
     let y = e.clientY / scale - dragStartY;
     let deltaMin = Number.MAX_VALUE;
     pieceMoved = true;
+    dragTarget.classList.remove("bloom-draggedToTarget");
     snapped = false;
     snappedTarget = undefined;
     snappedPlacement = undefined;
@@ -1348,6 +1348,12 @@ const putPieceBackAtItsStart = (piece: HTMLElement) => {
 };
 
 const stopDrag = (e: PointerEvent) => {
+    dragTarget.classList.remove("bloom-ui-dragging");
+    dragTarget.removeEventListener("pointerup", stopDrag);
+    dragTarget.removeEventListener("pointermove", elementDrag);
+    // A tap, to hear a piece's recording for instance, leaves the piece where it is.
+    if (!pieceMoved) return;
+
     // If they let go at a place that isn't a snap position at all, put it back where it was,
     // unless it is a piece that stays where it is dropped.
     if (!snapped) {
@@ -1359,9 +1365,6 @@ const stopDrag = (e: PointerEvent) => {
     } else {
         dragTarget.classList.add("bloom-draggedToTarget");
     }
-    dragTarget.classList.remove("bloom-ui-dragging");
-    dragTarget.removeEventListener("pointerup", stopDrag);
-    dragTarget.removeEventListener("pointermove", elementDrag);
 
     // Every piece other than the dragged one that the drop moves, as it was before, so that a drop
     // that the host refuses can put it back.
@@ -1397,7 +1400,7 @@ const stopDrag = (e: PointerEvent) => {
     }
     // A player's move ends the piece's old place in a target's layout, even where it lands on that
     // place; a target that holds several pieces gives it a new one below.
-    if (pieceMoved) piecesLaidOut.delete(dragTarget);
+    piecesLaidOut.delete(dragTarget);
     // A target that holds several pieces lays its pieces out again, the dropped one last.
     if (snappedPlacement) {
         snappedPlacement.layout.forEach(({ piece }) => {
@@ -1406,11 +1409,9 @@ const stopDrag = (e: PointerEvent) => {
         putPiecesIn(snappedPlacement.target, snappedPlacement.layout);
     }
 
-    // Once the drop has settled, the host hears of it, unless the piece was only tapped. When the
-    // host refuses the drop, the piece goes back to its start, and a piece that it replaced or moved
+    // Once the drop has settled, the host hears of it. When the host refuses the drop, the piece goes back to its start, and a piece that it replaced or moved
     // goes back where it was.
     if (
-        pieceMoved &&
         reportPieceDropped(dragTarget, snapped ? snappedTarget : undefined) ===
             false
     ) {
@@ -1492,13 +1493,22 @@ const clearPlayersWork = (page: HTMLElement) => {
         restorePositions(page);
     }
     shuffleOptionsAgain(page);
+    updateCheckButtonForFreshStart(page);
+};
+
+// Whether giving no answer is right, as on a target that should hold no pieces.
+let isNoAnswerRight = false;
+
+// Call this when the player starts afresh, with nothing answered.
+const updateCheckButtonForFreshStart = (page: HTMLElement) => {
+    isNoAnswerRight = isAnswerRight(page);
     updateCheckButton(page);
 };
 
 // On a page that limits the tries, Check is off until the player has given some answer (selected a choice,
-// or put a piece on a target), so that a press by accident does not use up a try. Order Words always has
-// an answer to check, and a page whose play comes from a script leaves this to the script. When giving
-// no answer is right, as on a target that should hold no pieces, Check stays on.
+// or moved a piece from its start), so that a press by accident does not use up a try. It does not say
+// whether the answer is right. Order Words always has an answer to check, and a page whose play comes
+// from a script leaves this to the script.
 const updateCheckButton = (page: HTMLElement) => {
     if (page.hasAttribute(kGameScriptAttribute)) return;
     const needsAnswerFirst =
@@ -1506,10 +1516,13 @@ const updateCheckButton = (page: HTMLElement) => {
         !page.querySelector(".drag-item-order-sentence");
     const hasAnswer = isMultipleChoicePage(page)
         ? isAnyChoiceSelected(page)
-        : !!page.querySelector("[data-draggable-id].bloom-draggedToTarget");
+        : Array.from(originalPositions).some(
+              ([piece, start]) =>
+                  piece.offsetLeft !== start.x || piece.offsetTop !== start.y,
+          );
     setCheckButtonEnabled(
         page,
-        !needsAnswerFirst || hasAnswer || isAnswerRight(page),
+        !needsAnswerFirst || hasAnswer || isNoAnswerRight,
     );
 };
 

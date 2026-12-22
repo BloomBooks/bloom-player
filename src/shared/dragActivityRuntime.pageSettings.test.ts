@@ -348,6 +348,86 @@ describe("a drag page's settings", () => {
             }
         });
 
+        test("is not turned on by a tap on a piece, which leaves the piece where it is", () => {
+            const p = makeDragPage({ allowTriesPerTask: 3 });
+            const check = p.checkButton as HTMLButtonElement;
+            const tap = (piece: HTMLElement) => {
+                piece.setPointerCapture = () => {};
+                piece.dispatchEvent(new MouseEvent("pointerdown"));
+                piece.dispatchEvent(new MouseEvent("pointerup"));
+            };
+            // The drop before the taps landed on a target.
+            giveWrongAnswer(check);
+            click(p.tryAgainButton);
+            tap(p.piece);
+            expect(check.disabled).toBe(true);
+            expect(p.piece.classList.contains("bloom-draggedToTarget")).toBe(
+                false,
+            );
+
+            putPieceOnItsTarget(p.piece);
+            tap(p.piece);
+            expect(check.disabled).toBe(false);
+            expect(p.piece.classList.contains("bloom-draggedToTarget")).toBe(
+                true,
+            );
+            expect(p.piece.style.left).toBe("100px");
+        });
+
+        test("goes on as soon as a piece is taken away, whether or not that is right", () => {
+            const p = makeDragPage({ allowTriesPerTask: 3 });
+            undoPrepareActivity(p.page);
+            // Both pieces start on the target, stay wherever they are dropped, and none should be left.
+            const target =
+                p.page.querySelector<HTMLElement>("[data-target-of]")!;
+            target.setAttribute("data-target-holds", "any");
+            target.setAttribute("data-target-count", "0");
+            const pieces = Array.from(
+                p.page.querySelectorAll<HTMLElement>("[data-draggable-id]"),
+            );
+            pieces.forEach((piece) => {
+                piece.setAttribute("data-draggable-id", "d1");
+                piece.setAttribute("data-drop-anywhere", "");
+                piece.style.left = piece.style.top = "100px";
+            });
+            prepareActivity(p.page, () => {});
+            const check = p.checkButton as HTMLButtonElement;
+            expect(check.disabled).toBe(true);
+
+            const [first, second] = pieces;
+            const takeAway = (piece: HTMLElement) => {
+                p.page.style.width = "500px";
+                p.page.getBoundingClientRect = () =>
+                    ({ width: 500 }) as DOMRect;
+                piece.setPointerCapture = () => {};
+                for (const [type, x] of [
+                    ["pointerdown", 100],
+                    ["pointermove", 300],
+                    ["pointerup", 300],
+                ] as const) {
+                    piece.dispatchEvent(
+                        new MouseEvent(type, { clientX: x, clientY: x }),
+                    );
+                }
+            };
+            takeAway(first);
+            expect(check.disabled, "with a wrong answer").toBe(false);
+            takeAway(second);
+            expect(check.disabled, "with the right answer").toBe(false);
+        });
+
+        test("is left to the script on a page that has one", () => {
+            const p = makeDragPage({ allowTriesPerTask: 3 });
+            undoPrepareActivity(p.page);
+            p.page.setAttribute("data-game-script", "beans.js");
+            prepareActivity(p.page, () => {});
+            const check = p.checkButton as HTMLButtonElement;
+            expect(check.disabled).toBe(false);
+            check.disabled = true; // as the script's play does
+            putPieceOnItsTarget(p.piece);
+            expect(check.disabled).toBe(true);
+        });
+
         test("stays on where giving no answer is right", () => {
             const p = makeDragPage({ allowTriesPerTask: 1 });
             undoPrepareActivity(p.page);

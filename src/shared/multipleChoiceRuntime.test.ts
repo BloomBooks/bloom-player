@@ -474,6 +474,10 @@ describe("page settings", () => {
         expect(isFinished()).toBe(true);
         tap(playAgainButton()!);
         expect(check().disabled, "after Play again").toBe(true);
+
+        undoPrepareActivity(page);
+        expect(check().disabled).toBe(false);
+        expect(check().hasAttribute("style")).toBe(false);
     });
 
     it.each([

@@ -100,7 +100,8 @@ export type ScoreOfPage = GameScoreTotals & { points: number };
 // What each page has added to each score while the book is open, by the score's name. A page is
 // known by its id, so that the player can leave it and come back; a page with no id by the element
 // itself. A page counts once: playing it again after finishing it (when the player came back to it)
-// does not change the score until Play again starts the score afresh.
+// does not change the score until Play again, or a link (startScoreAgainForLinkTo), starts the score
+// afresh.
 const pagesOfScore = new Map<
     string,
     Map<string | HTMLElement, ScoreOfPage & { isPageFinished: boolean }>
@@ -158,7 +159,6 @@ export function startScoreAgainForLinkTo(pageId: string, pages: HTMLElement[]) {
         return;
     }
     pagesOfScore.delete(scoreName);
-    showScoreOnItsPages(scoreName);
 }
 
 // Whether the host should keep the player on this page now: the page's settings ask for that, and

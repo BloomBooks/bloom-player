@@ -1,4 +1,5 @@
 import { expect, Page, test } from "@playwright/test";
+import { serveBookWithChanges } from "../gameBook";
 import { GamePage, openGamePage } from "./games";
 
 // Plays the questions of "Cat and Dog and the Hats"
@@ -66,9 +67,7 @@ test("Replay on the end page goes to the first question, and a second round coun
     await playEveryQuestion(gamePage);
 });
 
-test("a reader who pages back to look keeps the score", async ({
-    page,
-}) => {
+test("a reader who pages back to look keeps the score", async ({ page }) => {
     const gamePage = await openGamePage(page, kBook, kQuestions[4]);
     await answerRight(gamePage);
     await gamePage.expectScore("1 / 1");
@@ -78,6 +77,61 @@ test("a reader who pages back to look keeps the score", async ({
         await gamePage.expectPlayerOnPage(kQuestions[question]);
         await gamePage.expectScore("1 / 1");
     }
+});
+
+// Going back to the first question is not a wish to play again, however the reader does it. The book has
+// no such links, so these tests add one to the first question's title, and change the Replay button.
+test.describe("The score stays", () => {
+    const title = "Drag the correct hats on Cat and Dog's heads.";
+
+    async function openWithLinks(
+        page: Page,
+        titleLink: string,
+        replayLink = `#${kQuestions[0]}`,
+    ) {
+        const linkTitle: [string, string] = [
+            `<p>${title}</p>`,
+            // Clicks go through the box that the title is in.
+            `<p data-href="${titleLink}" style="pointer-events: auto">${title}</p>`,
+        ];
+        await serveBookWithChanges(page, kBook, [
+            // The title is there in two languages, with the same words.
+            linkTitle,
+            linkTitle,
+            [`data-href="#${kQuestions[0]}"`, `data-href="${replayLink}"`],
+        ]);
+        const gamePage = await openFirstQuestion(page);
+        await answerRight(gamePage);
+        await gamePage.expectScore("1 / 1");
+        await gamePage.element().locator("[data-href]:visible").click();
+        return gamePage;
+    }
+
+    test("when the reader presses the player's Back", async ({ page }) => {
+        const gamePage = await openWithLinks(page, `#${kEndPage}`);
+        await gamePage.expectPlayerOnPage(kEndPage);
+        await gamePage.player.clickBackButton();
+        await gamePage.expectPlayerOnPage(kQuestions[0]);
+        await gamePage.expectScore("1 / 1");
+    });
+
+    test("when the reader follows a link that goes back", async ({ page }) => {
+        const gamePage = await openWithLinks(page, `#${kEndPage}`, "back");
+        await gamePage.expectPlayerOnPage(kEndPage);
+        await gamePage.element().getByText("Replay").first().click();
+        await gamePage.expectPlayerOnPage(kQuestions[0]);
+        await gamePage.expectScore("1 / 1");
+    });
+
+    test("when the reader follows a link to the page that shows", async ({
+        page,
+    }) => {
+        const gamePage = await openWithLinks(page, `#${kQuestions[0]}`);
+        // The page stays finished; if the score had started again, the next page would show 0 / 0.
+        await gamePage.next();
+        await gamePage.expectPlayerOnPage(kQuestions[1]);
+        await gamePage.expectScore("1 / 1");
+    });
 });
 
 test("Check with no hat on a head uses no try", async ({ page }) => {

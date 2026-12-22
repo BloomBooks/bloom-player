@@ -10,7 +10,7 @@ export function setCheckButtonEnabled(page: HTMLElement, isEnabled: boolean) {
         if (check.disabled === !isEnabled) return;
         check.disabled = !isEnabled;
         check.style.opacity = isEnabled ? "" : "0.4";
-        // Leave the button as the author made it.
+        // Leave no empty attribute where the author had none.
         if (!check.getAttribute("style")) check.removeAttribute("style");
     });
 }
