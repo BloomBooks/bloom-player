@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { loadDynamically, toModuleSpecifier } from "./loadDynamically";
+import { canLoadDynamically, toModuleSpecifier } from "./loadDynamically";
 
 const page = "http://localhost:8085/dist/bloomplayer.htm?url=x";
 
@@ -22,13 +22,14 @@ it.each([
     expect(toModuleSpecifier(src, page)).toBe(expected);
 });
 
-it("fails in a browser that knows no modules, where the script would never load", async () => {
+it("knows a browser that has no modules, where a script would never load", () => {
+    expect(canLoadDynamically()).toBe(true);
     // The polyfill has a moduleMap in a browser with no import() of its own, and
     // HTMLScriptElement.noModule arrived with modules. jsdom has neither.
     const polyfill = (self as any).polyfill_import;
     polyfill.moduleMap = {};
     try {
-        await expect(loadDynamically("beans.js")).rejects.toThrow("too old");
+        expect(canLoadDynamically()).toBe(false);
     } finally {
         delete polyfill.moduleMap;
     }

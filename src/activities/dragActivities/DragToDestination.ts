@@ -12,11 +12,18 @@ import {
     startGameScript,
     stopGameScript,
 } from "../../shared/gameScript";
-import { loadDynamically } from "../loadDynamically";
+import { canLoadDynamically, loadDynamically } from "../loadDynamically";
 import { LocalizationManager } from "../../l10n/localizationManager";
 
 const gameScriptHost: GameScriptHost = {
-    importScript: loadDynamically,
+    importScript: (url) =>
+        canLoadDynamically()
+            ? loadDynamically(url)
+            : Promise.reject(
+                  new Error(
+                      "This browser is too old to load a script as a module.",
+                  ),
+              ),
     // What is wrong with the page or its script is for the author, who sees it in Bloom's Play tab;
     // here it goes to the console, and the reader is told only that there is no game to play.
     getRefusalWords: () =>
