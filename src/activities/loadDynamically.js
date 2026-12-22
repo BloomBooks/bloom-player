@@ -17,3 +17,14 @@ export function loadDynamically(src) {
     // eslint-disable-next-line no-undef
     return polyfill_import(toModuleSpecifier(src, document.baseURI));
 }
+
+// Whether this browser can load a module at all. Where it cannot, the promise from loadDynamically
+// never settles: the polyfill (which has a moduleMap) loads a module with a script element, and a
+// browser that knows no modules ignores that element without any event.
+export function canLoadDynamically() {
+    return (
+        // eslint-disable-next-line no-undef
+        !polyfill_import.moduleMap ||
+        "noModule" in HTMLScriptElement.prototype
+    );
+}

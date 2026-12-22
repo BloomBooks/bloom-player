@@ -9,6 +9,10 @@
 
 export const kGameSettingsAttribute = "data-game-settings";
 
+// On a game page whose play comes from a script: the name of the script, a file in the book's folder
+// (gameScript.ts).
+export const kGameScriptAttribute = "data-game-script";
+
 // The settings that Bloom carries out on every game page of the Game tool, with or without a
 // script, each with its default. A page names only those that differ from the default.
 export type GamePageSettings = {

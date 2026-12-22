@@ -391,7 +391,15 @@ export class GamePage {
         const answers = this.element().locator(".game-choice");
         return answers
             .filter({ has: this.picture(name) })
-            .or(answers.filter({ hasText: wholeText(name) }));
+            .or(answers.filter({ hasText: wholeText(name) }))
+            .or(
+                // In a book in several languages, each has its own text box in the answer.
+                answers.filter({
+                    has: this.page.locator(".bloom-visibility-code-on", {
+                        hasText: wholeText(name),
+                    }),
+                }),
+            );
     }
 
     /** Click each answer of a Multiple Choice page, as a reader does to select it. */
@@ -415,12 +423,22 @@ export class GamePage {
 
     // ---------- moving between pages ----------
 
-    /** Check that the player shows the page with this id. */
+    /** Check that the player shows the page with this id, and wait until it has slid into place. */
     public async expectPlayerOnPage(pageId: string): Promise<void> {
         await expect(
             this.player.activePage(),
             `the player should show the page ${pageId}`,
         ).toHaveAttribute("id", pageId);
+        await this.page
+            .locator(".swiper-wrapper")
+            .evaluate((pages) =>
+                Promise.all(
+                    pages.getAnimations().map((slide) =>
+                        // A slide that another one replaces never finishes.
+                        slide.finished.catch(() => {}),
+                    ),
+                ).then(() => undefined),
+            );
     }
 
     // ---------- pictures that are not draggable items ----------

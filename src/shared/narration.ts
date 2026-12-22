@@ -247,7 +247,7 @@ function completeWaitingPageNow() {
 // List of segments that are currently being played, or will be resumed (or restarted) when play resumes.
 // Typically the output of getPageAudioElements, but Bloom Games sometimes gives a different list.
 // Unlike elementsToPlayConsecutivelyStack, this list is not reversed, nor do we remove items from it as we play them.
-let segmentsWeArePlaying: HTMLElement[];
+let segmentsWeArePlaying: HTMLElement[] = [];
 
 let currentAudioId = "";
 
@@ -1456,6 +1456,33 @@ export function playNarration() {
     // Nothing real to play on this page, and it is not waiting to complete (for example, its
     // wait ran out while we were paused), so move on.
     PageNarrationComplete?.raise(currentPlayPage!);
+}
+
+// Goes on with a recording that pauseNarration stopped partway. Unlike playNarration, it does nothing
+// when there is none: it neither reads the page again nor reports that the page is complete. For a
+// page whose play comes from a script, which alone decides what is read there.
+export function resumeUnfinishedNarration() {
+    if (
+        currentPlaybackMode === PlaybackMode.AudioPaused &&
+        !waitingToCompletePage &&
+        segmentsWeArePlaying.length &&
+        elementsToPlayConsecutivelyStack.length
+    ) {
+        playNarration();
+    }
+}
+
+// Stops any recording and forgets what was to play after it, without reporting that the page's
+// narration has ended (which, in autoplay, turns the page).
+export function stopNarration() {
+    cancelPendingPageCompletion();
+    const isUnfinished = elementsToPlayConsecutivelyStack.length > 0;
+    pausePlaying();
+    ++currentAudioSessionNum;
+    elementsToPlayConsecutivelyStack = [];
+    segmentsWeArePlaying = [];
+    removeAudioCurrent();
+    if (isUnfinished) setCurrentPlaybackMode(PlaybackMode.MediaFinished);
 }
 
 export function pauseNarration() {

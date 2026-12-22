@@ -1,0 +1,483 @@
+.GameHeader-style,
+.QuizHeader-style {
+  color: var(--game-header-color);
+  background-color: var(--game-header-bg-color);
+  text-align: center;
+  font-size: 16pt;
+}
+.bloom-page.simple-comprehension-quiz {
+  color: var(--game-text-color);
+  --pure-material-primary-rgb: 214, 86, 73;
+  --pure-material-onprimary-rgb: 255, 255, 255;
+  --pure-material-onsurface-rgb: 0, 0, 0;
+}
+.bloom-page.simple-comprehension-quiz .bloom-translationGroup {
+  margin-bottom: 10px;
+  flex-grow: 1;
+}
+.bloom-page.simple-comprehension-quiz .quiz .bloom-translationGroup:first-child {
+  margin-top: calc(var(--page-margin-top) * -1);
+  margin-left: calc(var(--page-margin-left) * -1);
+  margin-right: calc(var(--page-margin-right) * -1);
+}
+.bloom-page.simple-comprehension-quiz .checkbox-and-textbox-choice {
+  display: flex;
+  z-index: 0;
+  /* Checkmark is done as a rotated half-bordered box that is the :after of the div */
+}
+.bloom-page.simple-comprehension-quiz .checkbox-and-textbox-choice input {
+  z-index: 11;
+  left: -10px;
+  top: -8px;
+  display: block;
+  margin: 0;
+  margin-right: -10px;
+  border-radius: 50%;
+  width: 40px;
+  min-width: 40px;
+  height: 40px;
+  opacity: 0;
+}
+.bloom-page.simple-comprehension-quiz .checkbox-and-textbox-choice .placeToPutVariableCircle {
+  z-index: -1;
+  position: absolute;
+  left: -10px;
+  top: -8px;
+  display: block;
+  margin: 0;
+  border-radius: 50%;
+  width: 40px;
+  height: 40px;
+  background-color: rgb(from var(--game-selected-checkbox-bg-color) r g b / 0.6);
+  box-shadow: none;
+  outline: none;
+  opacity: 1;
+  transform: scale(0);
+}
+.bloom-page.simple-comprehension-quiz .checkbox-and-textbox-choice > input + div:before {
+  content: "";
+  display: block;
+  position: absolute;
+  box-sizing: border-box;
+  left: -30px;
+  top: 3px;
+  border: solid 2px;
+  border-color: var(--game-checkbox-outline-color);
+  border-radius: 2px;
+  width: 18px;
+  height: 18px;
+  background-color: white;
+}
+.bloom-page.simple-comprehension-quiz .checkbox-and-textbox-choice > input + div::after {
+  content: "";
+  display: block;
+  position: absolute;
+  top: 3px;
+  left: -30px;
+  width: 10px;
+  height: 5px;
+  border: solid 2px transparent;
+  border-right: none;
+  border-top: none;
+  transform: translate(3px, 4px) rotate(-45deg);
+}
+.bloom-page.simple-comprehension-quiz .checkbox-and-textbox-choice > input:checked ~ .placeToPutVariableCircle {
+  background-color: var(--game-selected-checkbox-bg-color);
+}
+.bloom-page.simple-comprehension-quiz .checkbox-and-textbox-choice > input:checked + div::before {
+  border-color: var(--game-selected-checkbox-outline-color);
+  background-color: var(--game-selected-checkbox-bg-color);
+}
+.bloom-page.simple-comprehension-quiz .checkbox-and-textbox-choice > input:checked + div::after {
+  border-color: var(--game-selected-checkbox-color);
+}
+.bloom-page.simple-comprehension-quiz .checkbox-and-textbox-choice input:active ~ .placeToPutVariableCircle {
+  opacity: 0.5;
+  transform: scale(1);
+  transition: opacity 0.3s, transform 0.2s;
+}
+.bloom-editable.QuizHeader-style[contentEditable="true"][data-languageTipContent]:not(
+        [data-languageTipContent=""]
+    ):after,
+.bloom-editable.QuizAnswer-style[contentEditable="true"][data-languageTipContent]:not(
+        [data-languageTipContent=""]
+    ):after,
+.bloom-editable.QuizQuestion-style[contentEditable="true"][data-languageTipContent]:not(
+        [data-languageTipContent=""]
+    ):after {
+  margin-right: 24px;
+}
+.editMode .bloom-editable.QuizAnswer-style:not(
+        .cke_focus
+    )[contentEditable="true"][data-languageTipContent]:not(
+        [data-languageTipContent=""]
+    ):after,
+.editMode .bloom-editable.QuizQuestion-style:not(
+        .cke_focus
+    )[contentEditable="true"][data-languageTipContent]:not(
+        [data-languageTipContent=""]
+    ):after {
+  content: none;
+}
+body.editMode .bloom-page.simple-comprehension-quiz .checkbox-and-textbox-choice.empty {
+  opacity: 0.5;
+  display: flex;
+}
+.bloom-page.simple-comprehension-quiz .checkbox-and-textbox-choice.empty {
+  display: none;
+}
+.bloom-page.simple-comprehension-quiz .checkbox-and-textbox-choice.wasSelectedAtOnePoint:not(.correct-answer) {
+  opacity: 0.5;
+}
+.bloom-page.simple-comprehension-quiz.numberedPage::after {
+  color: var(--game-page-number-color);
+  --pageNumber-background-color: var(--page-background-color);
+}
+.simple-comprehension-quiz .QuizQuestion-style,
+.simple-comprehension-quiz .checkbox-and-textbox-choice {
+  margin-left: 25px !important;
+  margin-right: 25px !important;
+  width: auto;
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page {
+  color: var(--game-text-color);
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page .marginBox {
+  display: flex;
+  flex-direction: column;
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page .marginBox .bloom-content2,
+[data-activity="simple-dom-choice"].bloom-interactive-page .marginBox .bloom-content3 {
+  display: none;
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page .marginBox > .bloom-translationGroup:first-child {
+  margin-top: calc(var(--page-margin-top) * -1);
+  margin-left: calc(var(--page-margin-left) * -1);
+  margin-right: calc(var(--page-margin-right) * -1);
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page .marginBox .bloom-backgroundImage {
+  padding: 5px;
+  box-sizing: border-box;
+  background-color: white;
+  border-radius: 8px;
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page .marginBox .player-button {
+  display: block;
+  border: 1px solid var(--game-button-outline-color);
+  margin-bottom: 11px;
+  margin-right: 7px;
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page .marginBox .player-button .bloom-translationGroup.childOverflowingThis:after {
+  border-bottom: unset !important;
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page .marginBox .player-button .bloom-translationGroup .bloom-editable {
+  border: none;
+  min-height: unset;
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page .marginBox .player-button .bloom-translationGroup .bloom-editable.bloom-visibility-code-on {
+  min-height: 1.5em;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page .marginBox .player-button .bloom-translationGroup .bloom-editable.bloom-visibility-code-on p {
+  display: table;
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page .imageThenChoices {
+  display: flex;
+  flex-grow: 1;
+  overflow: hidden;
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page .imageThenChoices .choices {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  justify-content: space-evenly;
+  align-items: center;
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page[class*="Landscape"] .imageThenChoices {
+  flex-direction: row;
+  align-items: center;
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page[class*="Landscape"] .imageThenChoices div.bloom-canvas {
+  margin-right: 10px;
+  width: 50%;
+  height: 80%;
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page[class*="Landscape"] .imageThenChoices .choices {
+  height: 258px;
+  width: 50%;
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page[class*="Landscape"] .imageThenChoices .player-button {
+  width: 90%;
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page[class*="Portrait"] .imageThenChoices {
+  flex-direction: column;
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page[class*="Portrait"] .imageThenChoices div.bloom-canvas {
+  height: 40% !important;
+  margin-bottom: 10px;
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page[class*="Portrait"] .imageThenChoices .choices .player-button {
+  width: 85%;
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page.Cm13Landscape .imageThenChoices {
+  flex-direction: column;
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page.Cm13Landscape .imageThenChoices div.bloom-canvas {
+  height: 70% !important;
+  margin-bottom: 10px;
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page.Cm13Landscape .imageThenChoices .choices {
+  flex-direction: row;
+  justify-content: space-between;
+  width: 100%;
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page.Cm13Landscape .imageThenChoices .choices .player-button {
+  padding: 6px;
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page .wordThenChoices {
+  display: flex;
+  flex-grow: 1;
+  flex-direction: column;
+  overflow: hidden;
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page .wordThenChoices .bloom-translationGroup {
+  min-width: 40%;
+  flex-grow: 1;
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page .wordThenChoices .bloom-translationGroup .bloom-editable {
+  min-height: unset;
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page .wordThenChoices .bloom-translationGroup .bloom-editable.bloom-visibility-code-on {
+  min-height: 1.5em;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page .wordThenChoices .bloom-translationGroup .bloom-editable.bloom-visibility-code-on p {
+  display: table;
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page .wordThenChoices .choices {
+  display: flex;
+  overflow: hidden;
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page .wordThenChoices .choices .player-button {
+  margin: 1rem;
+  padding: 6px;
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page .wordThenChoices .choices .player-button .bloom-canvas {
+  height: 100%;
+  margin-left: auto;
+  margin-right: auto;
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page[class*="Landscape"] .marginBox .wordThenChoices {
+  align-items: center;
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page[class*="Landscape"] .marginBox .wordThenChoices .choices {
+  height: 100%;
+  width: 100%;
+  justify-content: space-between;
+  flex-direction: row;
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page[class*="Landscape"] .marginBox .wordThenChoices .choices .player-button {
+  flex-grow: 1;
+  height: 80%;
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page[class*="Portrait"] .marginBox .wordThenChoices .word-to-match {
+  margin-bottom: 10px;
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page[class*="Portrait"] .marginBox .wordThenChoices .choices {
+  flex-grow: 6;
+  flex-direction: column;
+  align-items: center;
+  margin-top: -1rem;
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page[class*="Portrait"] .marginBox .wordThenChoices .choices .player-button {
+  height: 25%;
+  width: 50%;
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page.Cm13Landscape .marginBox .wordThenChoices {
+  flex-direction: column;
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page.Cm13Landscape .marginBox .wordThenChoices .word-to-match {
+  margin-bottom: 30px;
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page.Cm13Landscape .marginBox .wordThenChoices .choices {
+  flex-direction: row;
+  justify-content: space-between;
+  min-width: 100%;
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page.Cm13Landscape .marginBox .wordThenChoices .choices .player-button {
+  height: 30%;
+  width: 30%;
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page.numberedPage::after {
+  color: var(--game-page-number-color);
+  --pageNumber-background-color: var(--page-background-color);
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page .player-button {
+  box-shadow: 0 5px 10px rgba(0, 0, 0, 0.19), 0 6px 6px rgba(0, 0, 0, 0.09);
+  border-radius: 10px;
+  background-color: white;
+  color: var(--game-button-text-color);
+  background-color: var(--game-button-bg-color);
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page .player-button.chosen-correct {
+  color: var(--game-button-correct-color);
+  background-color: var(--game-button-correct-bg-color);
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page .player-button.chosen-wrong {
+  color: var(--game-button-wrong-color);
+  background-color: var(--game-button-wrong-bg-color);
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page .player-button:active {
+  box-shadow: none;
+  transform: translateY(1px);
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page .imageThenChoices .bloom-canvas {
+  background-color: transparent;
+  border-radius: 8px;
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page .wordThenChoices .TextToMatch-style {
+  color: var(--game-text-color);
+}
+[data-activity="simple-dom-choice"].bloom-interactive-page .wordThenChoices .bloom-canvas {
+  background-color: white;
+}
+.bloom-page[class*="game-theme-"] {
+  --game-primary-color: black;
+  --game-secondary-color: white;
+  --game-primary-bg-color: var(--game-primary-color);
+  --game-text-color: var(--game-primary-color);
+  --game-page-number-color: var(--game-text-color);
+  --game-page-bg-color: var(--game-secondary-color);
+  --game-button-text-color: var(--game-primary-color);
+  --game-button-bg-color: var(--game-secondary-color);
+  --game-button-correct-color: var(--game-secondary-color);
+  --game-button-correct-bg-color: var(--game-primary-bg-color);
+  --game-button-outline-color: var(--game-button-text-color);
+  --game-draggable-color: var(--game-secondary-color);
+  --game-draggable-bg-color: var(--game-primary-bg-color);
+  --game-draggable-target-outline-color: var(--game-draggable-bg-color);
+  --game-header-color: var(--game-secondary-color);
+  --game-header-bg-color: var(--game-primary-bg-color);
+  --game-control-button-color: var(--game-secondary-color);
+  --game-control-button-bg-color: var(--game-primary-bg-color);
+  --game-checkbox-text-color: var(--game-text-color);
+  --game-checkbox-outline-color: var(--game-checkbox-text-color);
+  --game-selected-checkbox-color: var(--game-button-correct-color);
+  --game-selected-checkbox-bg-color: var(--game-button-correct-bg-color);
+  --game-selected-checkbox-outline-color: var(--game-selected-checkbox-bg-color);
+  --page-background-color: var(--game-page-bg-color);
+  --game-button-wrong-color: white;
+  --game-button-wrong-bg-color: #707070;
+}
+.bloom-page.game-theme-blue-on-white {
+  --game-primary-color: #0058cc;
+  --game-secondary-color: white;
+}
+.bloom-page.game-theme-red-on-white {
+  --game-primary-color: #da1b1b;
+  --game-secondary-color: white;
+}
+.bloom-page.game-theme-white-and-orange-on-blue {
+  --game-button-bg-color: white;
+  --game-button-correct-color: black;
+  --game-button-outline-color: #0068f0;
+  --game-button-text-color: black;
+  --game-draggable-bg-color: #ffce8f;
+  --game-draggable-color: black;
+  --game-draggable-target-outline-color: #ffd9a8;
+  --game-header-bg-color: #0068f0;
+  --game-header-color: white;
+  --game-primary-color: #ffb453;
+  --game-secondary-color: #0068f0;
+  --game-selected-checkbox-bg-color: #ffce8f;
+  --game-text-color: white;
+}
+.bloom-page.game-theme-pollinator {
+  --game-button-correct-bg-color: #b35527;
+  --game-draggable-bg-color: #6b678d;
+  --game-draggable-target-outline-color: #5d5d98b6;
+  --game-primary-color: #617321;
+  --game-secondary-color: white;
+}
+.bloom-page.game-theme-garden-path {
+  --game-button-bg-color: #ffffff;
+  --game-button-correct-bg-color: #ea5252;
+  --game-button-correct-color: #ffffff;
+  --game-draggable-target-outline-color: #5c8a47;
+  --game-header-color: #ffffff;
+  --game-primary-color: #5b7e3c;
+  --game-secondary-color: #ffe18c;
+  --game-selected-checkbox-bg-color: #5b7e3c;
+  --game-text-color: #485e35;
+}
+.bloom-page.game-theme-cherry-blossom {
+  --game-button-bg-color: #ffffff;
+  --game-button-correct-color: #ffffff;
+  --game-button-outline-color: #fff0f3;
+  --game-button-text-color: #5d2a3a;
+  --game-checkbox-outline-color: #8c3d56;
+  --game-draggable-color: #ffffff;
+  --game-draggable-target-outline-color: #c94779d0;
+  --game-header-color: #ffffff;
+  --game-primary-color: #d14d72;
+  --game-secondary-color: #fff0f3;
+  --game-text-color: #7a2e45;
+}
+.bloom-page.game-theme-coral-reef {
+  --game-button-bg-color: white;
+  --game-button-correct-color: #000000;
+  --game-button-outline-color: #00000000;
+  --game-button-text-color: black;
+  --game-button-wrong-bg-color: #747474;
+  --game-checkbox-outline-color: #e0f2f1;
+  --game-draggable-bg-color: #ffdccf;
+  --game-draggable-color: black;
+  --game-draggable-target-outline-color: #ffd9c9;
+  --game-header-bg-color: #b34525;
+  --game-header-color: white;
+  --game-primary-color: #ff8c6b;
+  --game-secondary-color: #00838f;
+  --game-selected-checkbox-bg-color: #ffdccf;
+  --game-text-color: white;
+}
+.bloom-page.game-theme-arctic-dawn {
+  --game-button-bg-color: white;
+  --game-button-text-color: #042c53;
+  --game-button-wrong-bg-color: #858585;
+  --game-checkbox-outline-color: #85b7eb;
+  --game-primary-color: #ed93b1;
+  --game-secondary-color: #042c53;
+  --game-text-color: white;
+}
+.pdfPublishMode.pdfPublishMode .bloom-page {
+  --game-primary-color: black;
+  --game-secondary-color: white;
+  --game-primary-bg-color: var(--game-primary-color);
+  --game-text-color: var(--game-primary-color);
+  --game-page-number-color: var(--game-text-color);
+  --game-page-bg-color: var(--game-secondary-color);
+  --game-button-text-color: var(--game-primary-color);
+  --game-button-bg-color: var(--game-secondary-color);
+  --game-button-correct-color: var(--game-secondary-color);
+  --game-button-correct-bg-color: var(--game-primary-bg-color);
+  --game-button-outline-color: var(--game-button-text-color);
+  --game-draggable-color: var(--game-secondary-color);
+  --game-draggable-bg-color: var(--game-primary-bg-color);
+  --game-draggable-target-outline-color: var(--game-draggable-bg-color);
+  --game-header-color: var(--game-secondary-color);
+  --game-header-bg-color: var(--game-primary-bg-color);
+  --game-control-button-color: var(--game-secondary-color);
+  --game-control-button-bg-color: var(--game-primary-bg-color);
+  --game-checkbox-text-color: var(--game-text-color);
+  --game-checkbox-outline-color: var(--game-checkbox-text-color);
+  --game-selected-checkbox-color: var(--game-button-correct-color);
+  --game-selected-checkbox-bg-color: var(--game-button-correct-bg-color);
+  --game-selected-checkbox-outline-color: var(--game-selected-checkbox-bg-color);
+  --page-background-color: var(--game-page-bg-color);
+}
+/*# sourceMappingURL=Activity.css.map */
+/*# sourceMappingURL=Activity.css.map */
