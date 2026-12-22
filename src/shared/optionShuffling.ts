@@ -6,12 +6,14 @@
 // Every order is equally likely, the author's included: a shuffle that always moved something would
 // tell a player who knows the book which places the right answer is not in.
 
+import { isChoiceRightToLeft, isPageRightToLeft } from "./gamePageDirection";
 import { readGamePageSettings } from "./gamePageSettings";
 
 // Values for an option's style.left and style.top.
 export type OptionPlace = { x: string; y: string };
 
-// Options with their new places, in the order of the places as the author laid them out.
+// Options with their new places, in the order of the places as the author laid them out: a column from
+// its top, and a row from the side where the page starts to read.
 export type OptionInPlace = { option: HTMLElement; place: OptionPlace };
 
 type Rect = { left: number; top: number; width: number; height: number };
@@ -26,8 +28,8 @@ export function doesPageShuffleOptions(page: HTMLElement): boolean {
     }
 }
 
-// The room that the radio button or checkbox of a choice takes, to the left of the choice's own box
-// (Games.less in Bloom draws it there).
+// The room that the radio button or checkbox of a choice takes, beside the choice's own box: to its
+// left, or to its right when the choice reads from right to left.
 const kMarkerRoom = 34;
 
 // How many orders to try for one whose options fit.
@@ -60,22 +62,26 @@ export function drawPlacesForOptions(
     );
     // The places, in the order that a column or a row has them.
     const slots = options.map((_, i) => i);
-    const arrange = getArrangement(rects, slots);
+    const { arrange, isRow } = getArrangement(rects, slots);
+    const inReadingOrder = (placed: OptionInPlace[]) =>
+        isRow && isPageRightToLeft(options[0]) ? placed.reverse() : placed;
     const fits = makeFitTest(options, rects);
 
     for (let i = 0; i < kMostTries; i++) {
         const order = shuffleEvenly(slots, random);
         if (isSameSize) {
-            return slots.map((slot, i) => ({
-                option: options[order[i]],
-                place: authored[slot].place,
-            }));
+            return inReadingOrder(
+                slots.map((slot, i) => ({
+                    option: options[order[i]],
+                    place: authored[slot].place,
+                })),
+            );
         }
         const placed = arrange(order);
         if (fits(placed)) {
-            return order.map((optionIndex, i) => {
+            const result = order.map((optionIndex, i) => {
                 // The option's own box, without the room of its marker.
-                const own = getMarkerRoom(options[optionIndex]);
+                const own = getMarkerRoomAtLeft(options[optionIndex]);
                 return {
                     option: options[optionIndex],
                     place: {
@@ -84,6 +90,7 @@ export function drawPlacesForOptions(
                     },
                 };
             });
+            return inReadingOrder(result);
         }
     }
     return authored;
@@ -103,7 +110,7 @@ function shuffleEvenly(items: number[], random: () => number): number[] {
 function getArrangement(
     rects: Rect[],
     slots: number[],
-): (order: number[]) => Rect[] {
+): { arrange: (order: number[]) => Rect[]; isRow: boolean } {
     const stackAlong = (
         start: "left" | "top",
         size: "width" | "height",
@@ -147,21 +154,22 @@ function getArrangement(
             });
         };
     };
-    return (
-        stackAlong("top", "height", "left", "width") ??
-        stackAlong("left", "width", "top", "height") ??
-        ((order) =>
-            order.map((optionIndex, i) => {
-                const slot = rects[slots[i]];
-                const { width, height } = rects[optionIndex];
-                return {
-                    left: slot.left + (slot.width - width) / 2,
-                    top: slot.top + (slot.height - height) / 2,
-                    width,
-                    height,
-                };
-            }))
-    );
+    const column = stackAlong("top", "height", "left", "width");
+    if (column) return { arrange: column, isRow: false };
+    const row = stackAlong("left", "width", "top", "height");
+    if (row) return { arrange: row, isRow: true };
+    const arrange = (order: number[]) =>
+        order.map((optionIndex, i) => {
+            const slot = rects[slots[i]];
+            const { width, height } = rects[optionIndex];
+            return {
+                left: slot.left + (slot.width - width) / 2,
+                top: slot.top + (slot.height - height) / 2,
+                width,
+                height,
+            };
+        });
+    return { arrange, isRow: false };
 }
 
 // Returns a function that says whether options placed in these boxes make a page as clear as the
@@ -269,11 +277,10 @@ const overlap = (a: Rect, b: Rect) => getOverlapDepth(a, b) > 1;
 // The element's box, with the room of its marker.
 function getRect(elt: HTMLElement): Rect {
     const px = (value: string) => parseFloat(value) || 0;
-    const markerRoom = getMarkerRoom(elt);
     return {
-        left: px(elt.style.left) - markerRoom,
+        left: px(elt.style.left) - getMarkerRoomAtLeft(elt),
         top: px(elt.style.top),
-        width: (elt.offsetWidth || px(elt.style.width)) + markerRoom,
+        width: (elt.offsetWidth || px(elt.style.width)) + getMarkerRoom(elt),
         height: elt.offsetHeight || px(elt.style.height),
     };
 }
@@ -285,6 +292,9 @@ function getMarkerRoom(elt: HTMLElement): number {
         ? kMarkerRoom
         : 0;
 }
+
+const getMarkerRoomAtLeft = (elt: HTMLElement) =>
+    isChoiceRightToLeft(elt) ? 0 : getMarkerRoom(elt);
 
 // data-bubble is JSON with backquotes for its quotes.
 function hasDrawnBubble(option: HTMLElement): boolean {

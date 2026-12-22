@@ -27,3 +27,21 @@ it("stopCurrentActivity ends the play of the page that is showing", () => {
     // Nothing is playing now, so there is nothing more to stop.
     manager.stopCurrentActivity();
 });
+
+it("a game page goes in the direction of the language that the reader chooses", () => {
+    const manager = new ActivityManager();
+    // Nothing is in the document: the player prepares its own copy of each page.
+    const page = document.createElement("div");
+    page.setAttribute("data-activity", "multiple-choice");
+    page.innerHTML = `<div class="bloom-editable bloom-visibility-code-on" lang="fa" dir="rtl"></div>
+        <div class="bloom-editable" lang="en"></div>`;
+    const isRightToLeft = () => page.classList.contains("game-page-rtl");
+    manager.initializePageHtml("", page, 0);
+    expect(isRightToLeft()).toBe(true);
+
+    Array.from(page.children).forEach((box) =>
+        box.classList.toggle("bloom-visibility-code-on"),
+    );
+    manager.initializePageHtml("", page, 0);
+    expect(isRightToLeft()).toBe(false);
+});

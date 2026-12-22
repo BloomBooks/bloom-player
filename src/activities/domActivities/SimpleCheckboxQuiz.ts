@@ -1,5 +1,6 @@
 import { ActivityContext } from "../ActivityContext";
 import { IActivityObject } from "../activityManager";
+import { getDirectionOfTextIn } from "../../shared/gamePageDirection";
 import styles from "./SimpleCheckboxQuiz.css?inline";
 // The value we store to indicate that at some point the user
 // chose this answer. We don't really need the value, because if the key for
@@ -21,6 +22,23 @@ class SimpleCheckboxQuiz implements IActivityObject {
     // Do just those things that we only want to do once per read of the book.
     public initializePageHtml(activityContext: ActivityContext) {}
 
+    public prepareForLanguage(activityContext: ActivityContext) {
+        this.giveChoicesDirectionOfTheirText(activityContext.pageElement);
+    }
+
+    // The checkbox goes at the start of its answer: at the right of one that reads from right to left
+    // (bloom-player-content.less).
+    private giveChoicesDirectionOfTheirText(page: HTMLElement) {
+        page.querySelectorAll(".checkbox-and-textbox-choice").forEach(
+            (choice) => {
+                // The text may take its direction from around it, so not from an earlier answer.
+                choice.removeAttribute("dir");
+                const direction = getDirectionOfTextIn(choice);
+                if (direction) choice.setAttribute("dir", direction);
+            },
+        );
+    }
+
     public showingPage(activityContext: ActivityContext) {
         this.activityContext = activityContext;
         // tslint:disable-next-line: no-submodule-imports
@@ -34,6 +52,7 @@ class SimpleCheckboxQuiz implements IActivityObject {
         // BL-10037 if this code is missing, pre-existing "empty" class may hide answers when we switch to a
         // language that should have visible answers.
         this.markEmptyChoices();
+        this.giveChoicesDirectionOfTheirText(activityContext.pageElement);
         //const observer = new MutationObserver(markEmptyChoices);
         //observer.observe(document.body, { characterData: true, subtree: true });
         const choices = this.activityContext.pageElement.getElementsByClassName(

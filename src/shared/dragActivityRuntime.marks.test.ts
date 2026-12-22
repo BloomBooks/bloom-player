@@ -304,6 +304,54 @@ describe("data-target-holds", () => {
         expect(isAnswerRight()).toBe(true);
     });
 
+    describe("on a page that reads from right to left", () => {
+        const rightToLeftText = {
+            class: "bloom-editable bloom-visibility-code-on bloom-content1",
+            dir: "rtl",
+        };
+
+        test("the target lays its pieces out from its top right corner", () => {
+            const pieces: HTMLElement[] = [];
+            makePage((add) => {
+                add(rightToLeftText);
+                add(target("bean", 200, 200, { "data-target-holds": "any" }));
+                for (const width of ["20px", "50px", "40px", "120px"])
+                    pieces.push(add({ ...piece("bean", 10, 10), width }));
+            });
+
+            clickButton("show-correct-button");
+
+            expect(pieces.map(positionOf)).toEqual([
+                [280, 200],
+                [230, 200],
+                // A new row, since only 30px are left.
+                [260, 220],
+                // Wider than the target, so centered on it.
+                [190, 240],
+            ]);
+        });
+
+        test("pieces that the target did not lay out keep their order from the right", () => {
+            const pieces: HTMLElement[] = [];
+            makePage((add) => {
+                add(rightToLeftText);
+                add(target("bean", 200, 200, { "data-target-holds": "any" }));
+                for (let i = 0; i < 3; i++)
+                    pieces.push(add(piece("bean", 10, 10 + 30 * i)));
+            });
+            putAt(pieces[0], 210, 250);
+            putAt(pieces[1], 260, 250);
+
+            dragPieceTo(pieces[2], 240, 240);
+
+            expect(pieces.map(positionOf)).toEqual([
+                [260, 200],
+                [280, 200],
+                [240, 200],
+            ]);
+        });
+    });
+
     test("a piece whose size cannot be found takes the whole target", () => {
         let bean!: HTMLElement;
         makePage((add) => {

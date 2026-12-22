@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, test, vi } from "vitest";
 import { ActivityContext } from "../ActivityContext";
 import { playCorrectOrWrongSound } from "../../shared";
 import { createDiv } from "../../test/testHelper";
@@ -43,6 +43,24 @@ function clickChoice(page: HTMLElement, choiceIndex: number) {
         ] as HTMLElement
     ).click();
 }
+
+test("each answer goes in the direction of its text, where its checkbox goes at the start", () => {
+    const page = makeQuizPage();
+    page.querySelector(".bloom-editable")!.setAttribute("dir", "rtl");
+    const context = new ActivityContext(0, page, "comprehension");
+    new SimpleCheckboxQuiz(page).prepareForLanguage(context);
+    const directions = () =>
+        Array.from(page.querySelectorAll(".checkbox-and-textbox-choice")).map(
+            (choice) => choice.getAttribute("dir"),
+        );
+    expect(directions()).toEqual(["rtl", "ltr"]);
+
+    // The player shows the book in another language.
+    page.querySelector(".bloom-editable")!.removeAttribute("dir");
+    showQuizPage(page);
+    expect(directions()).toEqual(["ltr", "ltr"]);
+    document.body.innerHTML = "";
+});
 
 describe("SimpleCheckboxQuiz", () => {
     beforeEach(() => {

@@ -37,6 +37,12 @@ import {
     stopPlayingGamePage,
 } from "./gamePagePlay";
 import { setCheckButtonEnabled } from "./checkButton";
+import {
+    getDirectionOf,
+    isPageRightToLeft,
+    markDirectionOfGamePage,
+    removeDirectionMarks,
+} from "./gamePageDirection";
 import { kGameScriptAttribute } from "./gamePageSettings";
 import { doesPageShuffleOptions, drawPlacesForOptions } from "./optionShuffling";
 import {
@@ -250,6 +256,8 @@ export function prepareActivity(
     );
     // not sure we need this in BP, but definitely for when Bloom desktop goes to another tab.
     savePositions(page);
+    // Before the options are shuffled, which makes room for the choices' radio buttons.
+    markDirectionOfGamePage(page);
     randomForPlay = random;
     shuffleOptionsIfAsked(page);
     // So that undoPrepareActivity can undo what playing the page's audio does to its text.
@@ -456,12 +464,14 @@ export const kTargetAcceptsAttribute = "data-target-accepts";
 // On a piece: dropped where no target takes it, it stays where it was let go.
 export const kDropAnywhereAttribute = "data-drop-anywhere";
 
+
 const doesTargetHoldSeveral = (target: HTMLElement) =>
     target.hasAttribute(kTargetHoldsAttribute);
 
 // A target that holds several pieces lays them out as a paragraph lays out words: from its top left
-// corner, left to right, each piece at its own size, and on to a new row, below the tallest piece of
-// the row before, when the next piece is wider than the room left in its row. A piece wider than the
+// corner, left to right (or from its top right corner, right to left, on a page that reads that way),
+// each piece at its own size, and on to a new row, below the tallest piece of the row before, when the
+// next piece is wider than the room left in its row. A piece wider than the
 // target has a row of its own and is centred on the target across, and a piece taller than the
 // target, in the first row, is centred on it up and down, so that its middle stays on the target. The
 // rows go on below the target when it has no more room: a target never refuses a piece for want of
@@ -482,6 +492,8 @@ function layOutPiecesIn(target: HTMLElement, pieces: HTMLElement[]): Place[] {
     const areaHeight = area?.offsetHeight ?? 0;
     const keepOnArea = (value: number, size: number, areaSize: number) =>
         areaSize > 0 ? Math.max(0, Math.min(value, areaSize - size)) : value;
+    const isRightToLeft = isPageRightToLeft(target);
+    // Worked out from left to right; each place is turned round below when the page reads the other way.
     let x = left;
     let y = top;
     let rowHeight = 0;
@@ -503,6 +515,9 @@ function layOutPiecesIn(target: HTMLElement, pieces: HTMLElement[]): Place[] {
         };
         x += pieceWidth;
         rowHeight = Math.max(rowHeight, place.y + pieceHeight - y);
+        if (isRightToLeft) {
+            place.x = left + width - (place.x - left) - pieceWidth;
+        }
         return {
             x: keepOnArea(place.x, pieceWidth, areaWidth),
             y: keepOnArea(place.y, pieceHeight, areaHeight),
@@ -560,17 +575,18 @@ function getHeightOf(elt: HTMLElement): number {
 }
 
 // The pieces other than this one that are on the target, in the order of their places: first any
-// that the target did not lay out, top to bottom and then left to right, then the rest in their turn
+// that the target did not lay out, top to bottom and then as the page reads, then the rest in their turn
 // in its layout, which a piece kept on the page (layOutPiecesIn) may show out of order.
 const getOccupantsOf = (target: HTMLElement, piece: HTMLElement) => {
     const turnOf = (elt: HTMLElement) => getLaidOut(elt)?.turn ?? -1;
+    const across = isPageRightToLeft(target) ? -1 : 1;
     return findPiecesOn(target)
         .filter((other) => other !== piece)
         .sort(
             (a, b) =>
                 turnOf(a) - turnOf(b) ||
                 a.offsetTop - b.offsetTop ||
-                a.offsetLeft - b.offsetLeft,
+                across * (a.offsetLeft - b.offsetLeft),
         );
 };
 
@@ -691,6 +707,8 @@ const prepareOrderSentenceActivity = (page: HTMLElement) => {
             const container = page.ownerDocument.createElement("div");
             container.classList.add("drag-item-random-sentence");
             container.setAttribute("data-answer", content);
+            // The words go in the direction of the sentence, whatever the page is in.
+            container.setAttribute("dir", getDirectionOf(contentElt));
             makeWordItems(page, shuffledWords, container, contentElt, true);
             container.style.left = elt.style.left;
             container.style.top = elt.style.top;
@@ -770,6 +788,7 @@ export function undoPrepareActivity(page: HTMLElement) {
     }
 
     undoPrepareMultipleChoice(page);
+    removeDirectionMarks(page);
     setCheckButtonEnabled(page, true);
     restorePositions(page, positionsToRestore);
     undoHighlightingFixes(page);
@@ -1957,6 +1976,8 @@ function startDragWordInSentence(e: PointerEvent) {
     draggableReposition.style.position = "absolute";
     draggableReposition.style.left = wordBeingRepositioned.offsetLeft + "px";
     draggableReposition.style.top = wordBeingRepositioned.offsetTop + "px";
+    // In a right-to-left sentence a word's margin is at its left, where it would push the copy over.
+    draggableReposition.style.marginLeft = "0";
     draggableReposition.setAttribute(
         "lang",
         wordBeingRepositioned.getAttribute("lang")!,
@@ -2030,7 +2051,7 @@ const dragWordInSentence = (e: PointerEvent) => {
         if (
             children.indexOf(itemDraggedOver) > children.indexOf(placeHolder!)
         ) {
-            // moving right; it wants to go after the thing we dragged onto.
+            // moving toward the end; it wants to go after the thing we dragged onto.
             // (It's OK if nextSibling is null; gets inserted at end, which is what we want.)
             animateMove(() => {
                 container.insertBefore(
@@ -2039,14 +2060,15 @@ const dragWordInSentence = (e: PointerEvent) => {
                 );
             });
         } else {
-            // moving left; it wants to go before the thing we dragged onto.
+            // moving toward the start; it wants to go before the thing we dragged onto.
             animateMove(() => {
                 container.insertBefore(placeHolder!, itemDraggedOver);
             });
         }
     } else {
-        // moved outside the sentence altogether. If we're below or to the right of the last item,
-        // move to the end. Enhance: should we move to the front if we're above or to the left?
+        // moved outside the sentence altogether. If we're below or beyond the last item (to the right of
+        // it, or to the left in a right-to-left sentence), move to the end.
+        // Enhance: should we move to the front if we're above or before the first?
         const relatedItems = Array.from(
             wordBeingRepositioned.parentElement!.getElementsByClassName(
                 "drag-item-order-word",
@@ -2059,9 +2081,13 @@ const dragWordInSentence = (e: PointerEvent) => {
         ) as HTMLElement[];
         const lastItem = relatedItems[relatedItems.length - 1];
         const bounds = lastItem.getBoundingClientRect();
+        const isBeyondLastItem =
+            getDirectionOf(container) === "rtl"
+                ? e.clientX < bounds.left
+                : e.clientX > bounds.right;
         if (
             e.clientY > bounds.bottom ||
-            (e.clientX > bounds.right && e.clientY > bounds.top)
+            (isBeyondLastItem && e.clientY > bounds.top)
         ) {
             animateMove(() => {
                 container.appendChild(placeHolder!);
@@ -2113,6 +2139,7 @@ const stopDragWordInSentence = (e: PointerEvent) => {
 function makeAnimationPlaceholder(itemBeingRepositioned: HTMLElement) {
     const placeholder = itemBeingRepositioned.cloneNode(true) as HTMLElement;
     placeholder.style.overflowX = "hidden";
+    placeholder.style.marginLeft = "0";
     placeholder.style.marginRight = "0"; // clear all these so it can shrink to taking up no space at all.
     placeholder.style.paddingLeft = "0";
     placeholder.style.paddingRight = "0";

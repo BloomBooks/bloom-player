@@ -326,7 +326,7 @@ export class GamePage {
 
     /**
      * Put the words of an Order Words game in the given order with the real mouse: for each
-     * place from the left, drag the word that belongs there onto the word now in that place,
+     * place from the start, drag the word that belongs there onto the word now in that place,
      * which slides it in before that word.
      */
     public async arrangeWords(order: string[]): Promise<void> {
@@ -342,14 +342,20 @@ export class GamePage {
             const wordNowThere = sentence
                 .locator(".drag-item-order-word")
                 .nth(place);
-            // Aim at the left part of the word, so that the pointer is still over it once it
-            // slides right.
+            // Aim at the start of the word (its left, or its right in a right-to-left sentence),
+            // so that the pointer is still over it once it slides toward the end.
             const there = await boxOf(wordNowThere);
+            const fromStart = Math.min(6, there.width / 4);
+            const isRightToLeft = await sentence.evaluate(
+                (elt) => getComputedStyle(elt).direction === "rtl",
+            );
             await dragWithMouse(
                 this.page,
                 word,
                 {
-                    x: there.x + Math.min(6, there.width / 4),
+                    x: isRightToLeft
+                        ? there.x + there.width - fromStart
+                        : there.x + fromStart,
                     y: middleOf(there).y,
                 },
                 // The words slide aside in a 200ms animation as the dragged word passes over
@@ -576,7 +582,7 @@ export interface Box {
     height: number;
 }
 
-async function boxOf(element: Locator): Promise<Box> {
+export async function boxOf(element: Locator): Promise<Box> {
     const box = await element.boundingBox();
     if (!box) throw new Error(`${element} is not on the screen`);
     return box;
