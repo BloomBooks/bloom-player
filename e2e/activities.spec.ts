@@ -166,20 +166,18 @@ async function swipeFrom(
     const x = box.x + box.width / 2;
     const y = box.y + box.height / 2;
     const cdp = await page.context().newCDPSession(page);
-    await cdp.send("Input.dispatchTouchEvent", {
-        type: "touchStart",
-        touchPoints: [{ x, y }],
-    });
+    const touch = (
+        type: "touchStart" | "touchMove" | "touchEnd",
+        touchPoints: { x: number; y: number }[],
+    ) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints });
+    // Swiper takes a drag this short as a swipe only when it lasts under 300ms (longSwipesMs), so
+    // send the whole swipe at once: waiting for each event takes longer than that on a busy machine.
+    const events = [touch("touchStart", [{ x, y }])];
     for (let step = 1; step <= 6; step++) {
-        await cdp.send("Input.dispatchTouchEvent", {
-            type: "touchMove",
-            touchPoints: [{ x: x + step * stepX, y }],
-        });
+        events.push(touch("touchMove", [{ x: x + step * stepX, y }]));
     }
-    await cdp.send("Input.dispatchTouchEvent", {
-        type: "touchEnd",
-        touchPoints: [],
-    });
+    events.push(touch("touchEnd", []));
+    await Promise.all(events);
     await cdp.detach();
 }
 
