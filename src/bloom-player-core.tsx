@@ -90,6 +90,7 @@ import {
     isPlayerKeptOnPage,
     setReportGamePageChange,
 } from "./shared/gamePagePlay";
+import { kGameScriptAttribute } from "./shared/gamePageSettings";
 import { assembleStyleSheets } from "./stylesheets";
 import {
     computeBookUrlParts,
@@ -1401,6 +1402,8 @@ export class BloomPlayerCore extends React.Component<IProps, IPlayerState> {
     public componentWillUnmount() {
         this.pauseAllMultimedia();
         setReportGamePageChange(() => {});
+        // A game's script may have timers running.
+        this.activityManager.stopCurrentActivity();
         forgetGameScores();
         window.removeEventListener("focus", this.handleWindowFocusEvent);
         window.removeEventListener("blur", this.handleWindowBlurEvent);
@@ -2314,7 +2317,11 @@ export class BloomPlayerCore extends React.Component<IProps, IPlayerState> {
         }
         setCurrentNarrationPage(bloomPage);
         // State must be set before calling HandlePageVisible() and related methods.
-        if (this.currentPageHasVideo) {
+        // On a page whose play comes from a script, each task plays the videos (scriptedGamePlay.ts).
+        if (
+            this.currentPageHasVideo &&
+            !bloomPage.hasAttribute(kGameScriptAttribute)
+        ) {
             const handleVideoAndMusic = () => {
                 this.video.HandlePageVisible(
                     bloomPage,

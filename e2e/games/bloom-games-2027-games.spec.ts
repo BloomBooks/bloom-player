@@ -34,10 +34,6 @@ const kPageIds = {
     scriptedGame: "7c2e9b1d-0009-4d2a-8b7f-000000000009",
 };
 
-const kNoScriptsInPlayer =
-    "bloom-player does not run game scripts (data-game-script) yet; " +
-    "the scripted-games design (BloomDesktop docs/scripted-games/design.md section 1.1) leaves that for later";
-
 function openGame(page: Page, pageId: string): Promise<GamePage> {
     return openGamePage(page, kBook, pageId);
 }
@@ -278,8 +274,6 @@ test.describe("A target that counts its pieces", () => {
 // The make-bloom-game skill's "Fill the bowl" script: the reader drags beans into the bowl, and
 // Check counts them. This page asks for two.
 test.describe("A scripted game", () => {
-    test.fail(true, kNoScriptsInPlayer);
-
     async function putBeansInBowl(gamePage: GamePage, count: number) {
         const bowl = gamePage.pictures("bowl");
         for (let i = 0; i < count; i++)
@@ -307,5 +301,22 @@ test.describe("A scripted game", () => {
         await gamePage.check();
 
         await gamePage.expectState("wrong");
+    });
+
+    test("Show Answer puts two beans in the bowl", async ({ page }) => {
+        const gamePage = await openGame(page, kPageIds.scriptedGame);
+        await putBeansInBowl(gamePage, 1);
+        await gamePage.check();
+        await gamePage.expectState("wrong");
+
+        await gamePage.showAnswer();
+
+        await gamePage.expectState("solution");
+        await gamePage.expectButtonsShowing(["next", "play-again"]);
+        await expect
+            .poll(() =>
+                gamePage.countPicturesInside("bean", gamePage.pictures("bowl")),
+            )
+            .toBe(2);
     });
 });

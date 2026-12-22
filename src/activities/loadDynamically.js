@@ -14,6 +14,17 @@ export function toModuleSpecifier(src, baseUrl) {
 // Note that loading a script as a module needs Chrome 61 or later, newer than the oldest browser
 // the player otherwise supports ("browserslist" in package.json; see "Browser support" in AGENTS.md).
 export function loadDynamically(src) {
+    // The polyfill (which has a moduleMap) loads a module with a script element, and a browser that
+    // knows no modules ignores that element without any event, so the promise would never settle.
+    if (
+        // eslint-disable-next-line no-undef
+        polyfill_import.moduleMap &&
+        !("noModule" in HTMLScriptElement.prototype)
+    ) {
+        return Promise.reject(
+            new Error("This browser is too old to load a script as a module."),
+        );
+    }
     // eslint-disable-next-line no-undef
     return polyfill_import(toModuleSpecifier(src, document.baseURI));
 }

@@ -53,6 +53,12 @@ export function setGoToPage(goTo: (pageId: string | undefined) => void) {
     goToPage = goTo;
 }
 
+// Goes to the page with the given id, or to the next page when the id is undefined, as the host
+// does it.
+export function goToPageOfBook(pageId: string | undefined) {
+    goToPage(pageId);
+}
+
 // The host sets a function that hears whenever a page starts or stops being played, is finished,
 // or is played again, so that it can ask isPlayerKeptOnPage again. Until it does, nobody hears.
 let reportGamePageChange: (page: HTMLElement) => void = () => {};
@@ -65,6 +71,9 @@ type PlayingPageState = {
     settings: GamePageSettings;
     triesUsed: number;
     isFinished: boolean;
+    // Whether what the player does on the page counts toward its score: not when the player has come
+    // back to a page that has already finished its part of the score.
+    countsTowardScore: boolean;
     // Puts the page back as it was when play began, for Play again.
     putPageBackAsAtStart: () => void;
 };
@@ -75,35 +84,54 @@ const playingPages = new WeakMap<HTMLElement, PlayingPageState>();
 // of them can start the others again too.
 const playingPagesOfScore = new Map<string, Set<HTMLElement>>();
 
-// Each score's finished tasks while the book is open, by the score's name: for each page that
-// finished its task since the score last started, whether its answer was right. A page is known by
-// its id, so that the player can leave it and come back; a page with no id by the element itself.
-// A page counts once: finishing it again (after the player came back to it) does not change the
-// score until Play again starts the score afresh.
-const finishedTasksOfScore = new Map<
-    string,
-    Map<string | HTMLElement, boolean>
->();
-
 export type GameScoreTotals = { tasksPlayed: number; tasksRight: number };
 
-// The totals of the score that pages name with addScoreTo: how many of its pages have finished
-// their task since the score last started, and how many of those finished with a right answer
-// (whatever tries it took). Nothing shows the score yet.
+// What one page has added to its score: the tasks that it finished, how many of those were
+// answered right (whatever tries it took), and its points. Most pages have one task and give one
+// point for a right answer; a page whose play comes from a script can have several tasks, and its
+// script can add points (scriptedGamePlay.ts).
+export type ScoreOfPage = GameScoreTotals & { points: number };
+
+// What each page has added to each score while the book is open, by the score's name. A page is
+// known by its id, so that the player can leave it and come back; a page with no id by the element
+// itself. A page counts once: playing it again after finishing it (when the player came back to it)
+// does not change the score until Play again starts the score afresh.
+const pagesOfScore = new Map<
+    string,
+    Map<string | HTMLElement, ScoreOfPage & { isPageFinished: boolean }>
+>();
+
+const keyOfPage = (page: HTMLElement) => page.getAttribute("id") || page;
+
+function sumOverPagesOfScore(
+    scoreName: string,
+    getNumber: (score: ScoreOfPage) => number,
+): number {
+    let sum = 0;
+    pagesOfScore.get(scoreName)?.forEach((score) => (sum += getNumber(score)));
+    return sum;
+}
+
+// The totals of the score that pages name with addScoreTo: how many tasks its pages have finished
+// since the score last started, and how many of those finished with a right answer (whatever tries
+// it took).
 export function getTotalsOfScore(scoreName: string): GameScoreTotals {
-    const finishedTasks = finishedTasksOfScore.get(scoreName);
-    if (!finishedTasks) return { tasksPlayed: 0, tasksRight: 0 };
-    let tasksRight = 0;
-    finishedTasks.forEach((wasRight) => {
-        if (wasRight) tasksRight++;
-    });
-    return { tasksPlayed: finishedTasks.size, tasksRight };
+    return {
+        tasksPlayed: sumOverPagesOfScore(scoreName, (s) => s.tasksPlayed),
+        tasksRight: sumOverPagesOfScore(scoreName, (s) => s.tasksRight),
+    };
+}
+
+// The points of the score that pages name with addScoreTo: one for each task answered right, plus
+// those that a game's script added.
+export function getPointsOfScore(scoreName: string): number {
+    return sumOverPagesOfScore(scoreName, (s) => s.points);
 }
 
 // Forgets every score, and which pages of each are being played, as the host does when another
 // book opens or the player goes away: a score lasts while its book is open.
 export function forgetGameScores() {
-    finishedTasksOfScore.clear();
+    pagesOfScore.clear();
     playingPagesOfScore.clear();
 }
 
@@ -142,6 +170,11 @@ export function startPlayingGamePage(
         settings,
         triesUsed: 0,
         isFinished: false,
+        countsTowardScore: !(
+            settings.addScoreTo !== undefined &&
+            pagesOfScore.get(settings.addScoreTo)?.get(keyOfPage(page))
+                ?.isPageFinished
+        ),
         putPageBackAsAtStart,
     });
     if (settings.addScoreTo !== undefined) {
@@ -208,51 +241,98 @@ export function recordShowAnswer(page: HTMLElement) {
 function finishGamePage(page: HTMLElement, wasRight: boolean) {
     const state = playingPages.get(page);
     if (!state || state.isFinished) return;
+    const right = wasRight ? 1 : 0;
+    recordScoreOfPage(page, { tasksPlayed: 1, tasksRight: right, points: right });
+    markGamePageFinished(page);
+    if (state.settings.pageSetsAnySetting) showNextAndPlayAgain(page);
+}
+
+// Sets what the page has added so far to the score that it names, if it names one. A page of one
+// task is recorded once, when it finishes; the play of a page with several tasks calls this as each
+// one ends.
+export function recordScoreOfPage(page: HTMLElement, score: ScoreOfPage) {
+    const state = playingPages.get(page);
+    const scoreName = state?.settings.addScoreTo;
+    if (!state?.countsTowardScore || scoreName === undefined) return;
+    let pages = pagesOfScore.get(scoreName);
+    if (!pages) {
+        pages = new Map();
+        pagesOfScore.set(scoreName, pages);
+    }
+    pages.set(keyOfPage(page), {
+        ...score,
+        isPageFinished: state.isFinished,
+    });
+}
+
+// The page is finished: it no longer keeps the player, and its part of the score stands. Record its
+// score first.
+export function markGamePageFinished(page: HTMLElement) {
+    const state = playingPages.get(page);
+    if (!state || state.isFinished) return;
     state.isFinished = true;
-    addToScore(page, state.settings, wasRight);
+    const scoreName = state.settings.addScoreTo;
+    if (scoreName !== undefined) {
+        const score = pagesOfScore.get(scoreName)?.get(keyOfPage(page));
+        if (score) score.isPageFinished = true;
+    }
     reportGamePageChange(page);
-    if (!state.settings.pageSetsAnySetting) return;
-    setWrapperClass(page, kGamePageFinishedClass, true);
-    // The finished page hides Check, Try Again and Show Answer. Next and Play again go in one row
-    // where Check was, at the edge of the page where the template puts its buttons, so that their
-    // words never overlap.
+}
+
+// Offers Next and Play again on a finished page, in place of Check, Try Again and Show Answer.
+export function showNextAndPlayAgain(page: HTMLElement) {
     const words = getGameButtonWords();
+    showFinishedButtons(page, [
+        {
+            className: kGamePlayAgainButtonClass,
+            words: words.playAgain,
+            action: () => playAgain(page),
+        },
+        {
+            className: kGameNextButtonClass,
+            words: words.next,
+            action: () =>
+                goToPage(getSettingsOfPlayingPage(page).goToPageWhenFinished),
+        },
+    ]);
+}
+
+// Offers only Next, which does the action given: a page with several tasks shows it after each task
+// but the last.
+export function showNextButton(page: HTMLElement, action: () => void) {
+    showFinishedButtons(page, [
+        {
+            className: kGameNextButtonClass,
+            words: getGameButtonWords().next,
+            action,
+        },
+    ]);
+}
+
+// Hides Check, Try Again and Show Answer, and puts these buttons in one row where Check was, at the
+// edge of the page where the template puts its buttons, so that their words never overlap.
+function showFinishedButtons(
+    page: HTMLElement,
+    buttons: { className: string; words: string; action: () => void }[],
+) {
+    removeWhatFinishingAdded(page);
+    setWrapperClass(page, kGamePageFinishedClass, true);
     const row = page.ownerDocument.createElement("div");
     // bloom-ui keeps the row out of anything Bloom saves.
     row.classList.add(kGameFinishedButtonsClass, "bloom-ui");
-    row.appendChild(
-        makeButton(page, kGamePlayAgainButtonClass, words.playAgain, () =>
-            playAgain(page),
-        ),
-    );
-    row.appendChild(
-        makeButton(page, kGameNextButtonClass, words.next, () =>
-            goToPage(state.settings.goToPageWhenFinished),
-        ),
+    buttons.forEach(({ className, words, action }) =>
+        row.appendChild(makeButton(page, className, words, action)),
     );
     const checkButton = page.querySelector(".check-button");
     if (checkButton && checkButton.parentElement) {
         const style = checkButton.getAttribute("style");
         if (style) row.setAttribute("style", style);
+        // Check may be dim, on a page whose script has not enabled it.
+        row.style.opacity = "";
         checkButton.parentElement.insertBefore(row, checkButton.nextSibling);
     } else {
         page.appendChild(row);
     }
-}
-
-function addToScore(
-    page: HTMLElement,
-    settings: GamePageSettings,
-    wasRight: boolean,
-) {
-    if (settings.addScoreTo === undefined) return;
-    let finishedTasks = finishedTasksOfScore.get(settings.addScoreTo);
-    if (!finishedTasks) {
-        finishedTasks = new Map<string | HTMLElement, boolean>();
-        finishedTasksOfScore.set(settings.addScoreTo, finishedTasks);
-    }
-    const key = page.getAttribute("id") || page;
-    if (!finishedTasks.has(key)) finishedTasks.set(key, wasRight);
 }
 
 // Starts the page again from the start, with no tries used. When the page adds to a score, the
@@ -267,7 +347,7 @@ function playAgain(page: HTMLElement) {
         startPageAgain(page);
         return;
     }
-    finishedTasksOfScore.delete(scoreName);
+    pagesOfScore.delete(scoreName);
     // Copy the set first: a page's putPageBackAsAtStart could start the page playing again
     // (startPlayingGamePage), which takes it out of the set and puts it back.
     Array.from(playingPagesOfScore.get(scoreName) ?? []).forEach(
@@ -281,6 +361,7 @@ function startPageAgain(page: HTMLElement) {
     removeWhatFinishingAdded(page);
     state.triesUsed = 0;
     state.isFinished = false;
+    state.countsTowardScore = true;
     state.putPageBackAsAtStart();
     reportGamePageChange(page);
 }
@@ -304,7 +385,8 @@ function makeButton(
     return button;
 }
 
-function removeWhatFinishingAdded(page: HTMLElement) {
+// Takes away the buttons that showNextAndPlayAgain or showNextButton added.
+export function removeWhatFinishingAdded(page: HTMLElement) {
     page.querySelectorAll(`.${kGameFinishedButtonsClass}`).forEach((row) =>
         row.remove(),
     );

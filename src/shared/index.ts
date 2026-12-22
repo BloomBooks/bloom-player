@@ -22,3 +22,7 @@ export * from "./animation";
 // Re-export from gamePageSettings.ts and gamePagePlay.ts
 export * from "./gamePageSettings";
 export * from "./gamePagePlay";
+
+// Re-export from gameScript.ts and scriptedGamePlay.ts, which play a page with data-game-script
+export * from "./gameScript";
+export * from "./scriptedGamePlay";

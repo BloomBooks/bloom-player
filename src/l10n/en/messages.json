@@ -1,4 +1,8 @@
 {
+    "Game.CannotBePlayed": {
+        "message": "The game on this page cannot be played.",
+        "description": "shown on a game page when something is wrong with its game, or when the browser is too old to play it"
+    },
     "Game.Next": {
         "message": "Next",
         "description": "the button on a finished game page that goes on to the next page (or to the page the game names)"
