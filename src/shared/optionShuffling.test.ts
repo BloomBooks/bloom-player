@@ -295,6 +295,27 @@ test("the choices are read aloud in the order in which they show", () => {
     ]);
 });
 
+test.each([
+    [false, [10, 170, 340]],
+    [true, [340, 170, 10]],
+])(
+    "a row of choices goes in the order that the page reads (right to left: %s)",
+    (isRightToLeft, lefts) => {
+        for (const width of [100, 120]) {
+            const options = makePage("choices", [
+                [10, 100, 100, 40],
+                [170, 100, width, 40],
+                [340, 100, 100, 40],
+            ]);
+            page.classList.toggle("game-page-rtl", isRightToLeft);
+            const placed = drawPlacesForOptions(options, () => 0.999);
+            expect(placed.map(({ place }) => parseFloat(place.x))).toEqual(
+                lefts,
+            );
+        }
+    },
+);
+
 describe("options of different sizes", () => {
     const draw = (options: HTMLElement[], random: () => number) => {
         drawPlacesForOptions(options, random).forEach(({ option, place }) => {
@@ -446,6 +467,29 @@ describe("options of different sizes", () => {
 
         const radios = makePage("choices", boxes);
         expect(draw(radios, lastGoesFirst(4))).not.toEqual(withoutMarkers);
+    });
+
+    test("the radio button of a choice that reads from right to left takes its room at the right", () => {
+        const drawWithWideChoiceFirst = (isRightToLeft: boolean) => {
+            const choices = makePage("choices", [
+                [50, 10, 100, 40],
+                [50, 60, 200, 41],
+            ]);
+            // Beside the first place, 20 pixels from where the wide choice would reach.
+            addElement([270, 10, 100, 40]);
+            choices.forEach((choice) =>
+                choice.classList.toggle("game-choice-rtl", isRightToLeft),
+            );
+            return draw(choices, firstGoesLast);
+        };
+        expect(drawWithWideChoiceFirst(false)).toEqual([
+            "50px 61px",
+            "50px 10px",
+        ]);
+        expect(drawWithWideChoiceFirst(true)).toEqual([
+            "50px 10px",
+            "50px 60px",
+        ]);
     });
 
     test("options whose bubbles are drawn apart from them stay where they are", () => {

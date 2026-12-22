@@ -12,6 +12,7 @@ import {
     setGoToPage,
 } from "../../shared/gamePagePlay";
 import { setGameScoreWords } from "../../shared/gameScoreDisplay";
+import { markDirectionOfGamePage } from "../../shared/gamePageDirection";
 import { doesPageShuffleOptions } from "../../shared/optionShuffling";
 import {
     GameScriptHost,
@@ -87,6 +88,10 @@ class DragToDestinationActivity implements IActivityObject {
         }
     }
 
+    public prepareForLanguage(activityContext: ActivityContext) {
+        markDirectionOfGamePage(activityContext.pageElement);
+    }
+
     // The context removes event listeners each time the page is shown, so we have to put them back.
     private prepareToDisplayActivityEachTime(activityContext: ActivityContext) {
         this.activityContext = activityContext;
@@ -153,6 +158,8 @@ class DragToDestinationActivity implements IActivityObject {
         if (this.activityContext) {
             stopGameScript(this.activityContext.pageElement);
             undoPrepareActivity(this.activityContext.pageElement);
+            // The reader may still see the page, which must look the same as it slides away.
+            markDirectionOfGamePage(this.activityContext.pageElement);
             this.activityContext.pageElement.parentElement?.classList.remove(
                 "drag-activity-play",
                 "drag-activity-start", // I don't think Bloom Player will ever add this, but just in case.

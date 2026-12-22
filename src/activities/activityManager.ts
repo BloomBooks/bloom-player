@@ -20,6 +20,10 @@ export interface IActivityObject {
     // this is acting on a copy of the html, not the real DOM which the user will interact with.
     // So we can't do things like set up event handlers. (See showingPage below.)
     initializePageHtml: (context: ActivityContext) => void;
+    // Do any setup that depends on which language the page shows. This is called after
+    // initializePageHtml, and again each time the reader chooses another language. Like
+    // initializePageHtml, it gets a copy of the page that is not in the document.
+    prepareForLanguage?: (context: ActivityContext) => void;
 
     // Do any setup needed each time the activity becomes the active page.
     // This is acting on the real DOM, so this is the time to set up event handlers, etc.
@@ -223,15 +227,15 @@ export class ActivityManager {
         const activity = this.getActivityOfPage(pageDiv);
         if (!activity) return;
 
+        const activityPage = new (activity.module!
+            .default as unknown as IActivityObjectConstructable)(
+            pageDiv,
+        ) as IActivityObject;
+        const activityContext = this.getActivityContext(pageIndex, pageDiv);
         if (!pageDiv.hasAttribute("data-activity-state")) {
             // for use in styling things differently during playback versus book editing
             pageDiv.classList.add("bloom-activityPlayback");
 
-            const activityPage = new (activity.module!
-                .default as unknown as IActivityObjectConstructable)(
-                pageDiv,
-            ) as IActivityObject;
-            const activityContext = this.getActivityContext(pageIndex, pageDiv);
             activityPage.initializePageHtml(activityContext);
 
             // Add an attribute which lets us know we shouldn't prepare it again
@@ -240,6 +244,7 @@ export class ActivityManager {
                 "prepared",
             );
         }
+        activityPage.prepareForLanguage?.(activityContext);
     }
 
     public doInitialSoundAndAnimation() {

@@ -221,6 +221,57 @@
         .game-button + .game-button {
             margin-left: 8px;
         }
+        &[dir="rtl"] .game-button + .game-button {
+            margin-left: 0;
+            margin-right: 8px;
+        }
+    }
+}
+// On a page that reads from right to left (src/shared/gamePageDirection.ts), Try Again and Show Answer
+// change places, so that Try Again is the first of the two, as Play again is the first of its row. These
+// are the places that the template gives them the other way round, in their style attributes.
+.drag-activity-play .game-page-rtl {
+    .try-again-button {
+        right: 70px !important;
+    }
+    .show-correct-button {
+        right: 130px !important;
+    }
+}
+// The radio button or checkbox of a choice that reads from right to left is at its right. A book's own
+// Games.css draws it, on the choice or on its first paragraph, 34px out from the left.
+.game-choice.game-choice-rtl {
+    &::before,
+    p:first-of-type::before {
+        left: auto !important;
+        right: -34px !important;
+    }
+}
+// The words of an Order Words sentence have their gap at their end.
+.drag-item-random-sentence[dir="rtl"] .drag-item-order-word {
+    margin-left: 5px;
+    margin-right: 0;
+}
+// The checkbox of an answer on a quiz page (SimpleCheckboxQuiz.ts) that reads from right to left is at
+// its right. The book's own Activity.css and SimpleCheckboxQuiz.css put it at the left.
+.bloom-page.simple-comprehension-quiz .checkbox-and-textbox-choice[dir="rtl"] {
+    > input {
+        left: auto;
+        right: -10px;
+        margin-left: -10px;
+        margin-right: 0;
+    }
+    .placeToPutVariableCircle {
+        left: auto;
+        right: -10px;
+    }
+    > input + div::before {
+        left: auto;
+        right: -30px;
+    }
+    > input + div::after {
+        // The left edge of the box, which is 18px wide: its transform puts the tick in place from there.
+        left: calc(100% + 12px);
     }
 }
 // A page that shows its score (src/shared/gameScoreDisplay.ts) is narrower than its slide, which

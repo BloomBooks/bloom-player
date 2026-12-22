@@ -19,6 +19,7 @@ import {
     kDefaultGamePageSettings,
     readGamePageSettings,
 } from "./gamePageSettings";
+import { getDirectionOfPage } from "./gamePageDirection";
 import {
     makeRoomForGameScore,
     removeGameScore,
@@ -365,6 +366,7 @@ function showFinishedButtons(
     const row = page.ownerDocument.createElement("div");
     // bloom-ui keeps the row out of anything Bloom saves.
     row.classList.add(kGameFinishedButtonsClass, "bloom-ui");
+    row.setAttribute("dir", getDirectionOfPage(page));
     buttons.forEach(({ className, words, action }) =>
         row.appendChild(makeButton(page, className, words, action)),
     );
