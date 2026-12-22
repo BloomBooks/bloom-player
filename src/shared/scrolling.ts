@@ -4,6 +4,7 @@ import {
     IsRunningOnBloomDesktop,
     kLegacyCanvasElementSelector,
 } from "./dragActivityRuntime";
+import { getScaleForGameScore } from "./gameScoreDisplay";
 
 export const kSelectorForPotentialNiceScrollElements =
     ".bloom-translationGroup:not(.bloom-imageDescription) .bloom-editable.bloom-visibility-code-on, " +
@@ -88,6 +89,7 @@ export function addScrollbarsToPage(
                         }
                     }
                 }
+                scale *= getScaleForGameScore(bloomPage as HTMLElement);
                 // nicescroll doesn't provide a way to adjust the height of the scrollbar
                 // ("rail"). Adjusting the height of the thumb ("cursor") is counterproductive
                 // if the scrollbar height doesn't change, so we don't try to adjust that
@@ -386,13 +388,14 @@ export function setupSpecialMouseTrackingForNiceScroll(
 // entire window resizes, which also scales the page before this is called.
 // See BL-13796.
 export function fixNiceScrollOffsets(page: HTMLElement, scale: number) {
+    const scaleOfPage = scale * getScaleForGameScore(page);
     page.querySelectorAll(kSelectorForPotentialNiceScrollElements).forEach(
         (group) => {
             // The type definition is not correct for getNiceScroll; we expect it to return an array.
             const groupNiceScroll = $(group).getNiceScroll() as any;
             if (groupNiceScroll && groupNiceScroll.length > 0) {
                 let { topAdjust, leftAdjust, thumbWidth } =
-                    ComputeNiceScrollOffsets(scale, group as HTMLElement);
+                    ComputeNiceScrollOffsets(scaleOfPage, group as HTMLElement);
                 groupNiceScroll[0].opt.railoffset.top = -topAdjust;
                 groupNiceScroll[0].opt.railoffset.left = -leftAdjust;
                 groupNiceScroll[0].opt.cursorwidth = thumbWidth;
