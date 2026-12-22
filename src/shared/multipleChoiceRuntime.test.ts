@@ -473,9 +473,11 @@ describe("page settings", () => {
     it("Play again clears the selection and the result, with every try back", () => {
         // Play again clears the selection even where Try Again keeps it.
         playWithSettings("single", [0], {
-            allowTriesPerTask: 1,
+            allowTriesPerTask: 2,
             tryAgainKeepsPlayersWork: true,
         });
+        answer(1);
+        clickButton("try-again-button");
         answer(1);
         expect(isFinished(), "test setup").toBe(true);
 
@@ -487,22 +489,10 @@ describe("page settings", () => {
         expect(playAgainButton()).toBeNull();
         answer(2);
         expect(selected(), "the reader can choose again").toEqual([2]);
-        expect(isFinished(), "one wrong answer again uses the one try").toBe(
-            true,
-        );
-    });
-
-    it("Play again rewinds the video of a choice", () => {
-        makePage("single", [0]);
-        page.setAttribute("data-game-settings", '{"allowTriesPerTask":1}');
-        const video = addVideoTo(choices[1]);
-        play();
-        answer(1);
-        video.currentTime = 3;
-
-        tap(playAgainButton()!);
-
-        expect(video.currentTime).toBe(0);
+        expect(isFinished(), "the first of two tries again").toBe(false);
+        clickButton("try-again-button");
+        answer(2);
+        expect(isFinished(), "the second of two tries again").toBe(true);
     });
 
     it("a page with no settings shows neither Next nor Play again", () => {

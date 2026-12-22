@@ -638,14 +638,14 @@ const putPageBackAsAtStart = (page: HTMLElement) => {
     removeShuffledSentences(page);
     prepareOrderSentenceActivity(page);
     stopPlayAllVideoPlayback();
-    // A video piece or choice that the player tapped plays outside the queue that
-    // stopPlayAllVideoPlayback rewinds (see playVideo), so it would still show where it stopped.
-    page.querySelectorAll<HTMLVideoElement>(
-        "[data-draggable-id] video, .game-choice video",
-    ).forEach((video) => {
-        video.pause();
-        video.currentTime = 0;
-    });
+    // A video piece that the player tapped plays outside the queue that stopPlayAllVideoPlayback
+    // rewinds (see playVideo), so it would still show where it stopped.
+    page.querySelectorAll<HTMLVideoElement>("[data-draggable-id] video").forEach(
+        (video) => {
+            video.pause();
+            video.currentTime = 0;
+        },
+    );
 };
 
 // Takes away the Correct or Wrong screen, or the shown answer.
