@@ -34,9 +34,6 @@ const kPageIds = {
     scriptedGame: "7c2e9b1d-0009-4d2a-8b7f-000000000009",
 };
 
-const kNoMultipleChoiceInPlayer =
-    "bloom-player does not play the Game tool's Multiple Choice pages yet (data-activity=multiple-choice): " +
-    "the code that plays them is multipleChoiceRuntime.ts in BloomDesktop's games-2027 branch, which is meant to move into bloom-player";
 const kNoScriptsInPlayer =
     "bloom-player does not run game scripts (data-game-script) yet; " +
     "the scripted-games design (BloomDesktop docs/scripted-games/design.md section 1.1) leaves that for later";
@@ -79,8 +76,6 @@ const multipleChoiceGames = [
 
 for (const game of multipleChoiceGames) {
     test.describe(game.name, () => {
-        test.fail(true, kNoMultipleChoiceInPlayer);
-
         test("the right answer is marked right", async ({ page }) => {
             const gamePage = await openGame(page, game.pageId);
 
@@ -129,8 +124,6 @@ for (const game of multipleChoiceGames) {
 }
 
 test.describe("Multiple Choice with Text", () => {
-    test.fail(true, kNoMultipleChoiceInPlayer);
-
     test("choosing another answer takes the choice away from the first", async ({
         page,
     }) => {

@@ -321,7 +321,7 @@ pnpm test:e2e:games
 
 `public/testBooks/Bloom 6.6 Games` has a page of every game that Bloom 6.6 can make. `scripts/make-bloom-6.6-games-book.mjs` made it from an installed Bloom 6.6, and its opening comment says how.
 
-`public/testBooks/Bloom games-2027 Games` has a page of each kind of game that Bloom's `games-2027` branch can make beyond Bloom 6.6: Multiple Choice pages, game page settings, marks on targets and pieces, and a page whose play comes from a script. `scripts/make-bloom-games-2027-book.mjs` made it from a build of that branch. Where bloom-player cannot yet play what the editor makes (the Multiple Choice pages and the scripted page), its tests are marked as expected failures (`test.fail`) with the reason; when bloom-player learns to play it, Playwright will report the test as failing until the mark is taken away.
+`public/testBooks/Bloom games-2027 Games` has a page of each kind of game that Bloom's `games-2027` branch can make beyond Bloom 6.6: Multiple Choice pages, game page settings, marks on targets and pieces, and a page whose play comes from a script. `scripts/make-bloom-games-2027-book.mjs` made it from a build of that branch. Where bloom-player cannot yet play what the editor makes (the scripted page), its tests are marked as expected failures (`test.fail`) with the reason; when bloom-player learns to play it, Playwright will report the test as failing until the mark is taken away.
 
 Both scripts share `scripts/game-books/makeGamesBook.mjs`.
 

@@ -4,6 +4,7 @@ import iframeModule from "./iframeActivity";
 import simpleDomChoiceActivityModule from "./domActivities/SimpleDomChoice";
 import simpleCheckboxQuizModule from "./domActivities/SimpleCheckboxQuiz";
 import dragToDestinationModule from "./dragActivities/DragToDestination";
+import { kMultipleChoiceActivity } from "../shared/multipleChoiceRuntime";
 
 // This is the module that the activity has to implement (the file must export these functions)
 export interface IActivityModule {
@@ -88,6 +89,12 @@ export class ActivityManager {
         this.builtInActivities[
             "word-chooser-slider" // not used yet
         ] = dragToDestinationModule as unknown as IActivityModule;
+        // The Game tool's Multiple Choice pages. Nothing is dragged on them, but prepareActivity()
+        // sees the page's data-activity and plays it as multiple choice (multipleChoiceRuntime.ts),
+        // and the requirements suit it too: absorbing drags keeps a tap on a choice from turning
+        // the page by accident, as SimpleDomChoice found.
+        this.builtInActivities[kMultipleChoiceActivity] =
+            dragToDestinationModule as unknown as IActivityModule;
     }
     public getActivityAbsorbsDragging(): boolean {
         return (

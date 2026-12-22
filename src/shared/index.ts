@@ -10,6 +10,9 @@ export * from "./narration";
 // Re-export from dragActivityRuntime.ts
 export * from "./dragActivityRuntime";
 
+// Re-export from multipleChoiceRuntime.ts
+export * from "./multipleChoiceRuntime";
+
 // Re-export from scrolling.ts
 export * from "./scrolling";
 

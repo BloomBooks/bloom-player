@@ -36,6 +36,14 @@ import {
     startPlayingGamePage,
     stopPlayingGamePage,
 } from "./gamePagePlay";
+import {
+    clearSelection,
+    isMultipleChoicePage,
+    isSelectionCorrect,
+    prepareMultipleChoice,
+    selectRightAnswers,
+    undoPrepareMultipleChoice,
+} from "./multipleChoiceRuntime";
 
 // Probably not the most logical place to define this constant, but this file needs it,
 // and if we define it here we don't have to share another file with bloom editor.
@@ -286,6 +294,8 @@ export function prepareActivity(
     });
 
     prepareOrderSentenceActivity(page);
+
+    prepareMultipleChoice(page);
 
     // Start preloading correct/wrong sounds now so they are buffered by the time the user answers.
     preloadSoundsForActivity(page);
@@ -687,6 +697,7 @@ export function undoPrepareActivity(page: HTMLElement) {
         stopPlayAllVideoPlayback();
     }
 
+    undoPrepareMultipleChoice(page);
     restorePositions(page);
     undoHighlightingFixes(page);
     removeNarrationHighlights(page);
@@ -1029,14 +1040,28 @@ const showCorrect = (e: MouseEvent) => {
     if (!currentPage) {
         return; // huh?? but makes TS happy
     }
-    restorePositions(currentPage); // any distractors return to start positions.
+    const videoElements = isMultipleChoicePage(currentPage)
+        ? selectRightAnswers(currentPage)
+        : putPiecesInTheirTargets(currentPage);
+    classSetter(currentPage, "drag-activity-wrong", false);
+    classSetter(currentPage, "drag-activity-solution", true);
+    recordShowAnswer(currentPage);
+    // Play any videos that are part of a correct answer, in document order.
+    if (videoElements.length > 0) {
+        playAllVideo(videoElements, () => {});
+    }
+};
+
+// Puts each piece that has a target into it, and each Order Words sentence in its right order, for
+// Show Answer. Returns the videos of those pieces, in document order.
+const putPiecesInTheirTargets = (page: HTMLElement): HTMLVideoElement[] => {
+    restorePositions(page); // any distractors return to start positions.
     // The pieces that Show Answer puts into each target that holds several, laid out together below.
     const piecesPutInTarget = new Map<HTMLElement, HTMLElement[]>();
-    currentPage
-        .querySelectorAll<HTMLElement>("[data-draggable-id]")
-        .forEach((elt: HTMLElement) => {
+    page.querySelectorAll<HTMLElement>("[data-draggable-id]").forEach(
+        (elt: HTMLElement) => {
             const targetId = elt.getAttribute("data-draggable-id");
-            const target = currentPage?.querySelector(
+            const target = page.querySelector(
                 `[data-target-of="${targetId}"]`,
             ) as HTMLElement;
             if (!target) {
@@ -1063,7 +1088,8 @@ const showCorrect = (e: MouseEvent) => {
             const y = target.offsetTop + (target.offsetHeight - eltHeight) / 2;
             elt.style.left = x + "px";
             elt.style.top = y + "px";
-        });
+        },
+    );
     piecesPutInTarget.forEach((pieces, target) => {
         const places = layOutPiecesIn(target, pieces);
         putPiecesIn(
@@ -1072,7 +1098,7 @@ const showCorrect = (e: MouseEvent) => {
         );
     });
     Array.from(
-        currentPage.getElementsByClassName(
+        page.getElementsByClassName(
             "drag-item-random-sentence",
         ) as HTMLCollectionOf<HTMLElement>,
     ).forEach((container: HTMLElement) => {
@@ -1080,25 +1106,13 @@ const showCorrect = (e: MouseEvent) => {
             container.getAttribute("data-answer")?.split(" ") ?? [];
         const userStyleSource = container.children[0] as HTMLElement; // before we wipe them!
         container.innerHTML = "";
-        makeWordItems(
-            currentPage!,
-            correctAnswer,
-            container,
-            userStyleSource,
-            false,
-        );
+        makeWordItems(page, correctAnswer, container, userStyleSource, false);
     });
-    classSetter(currentPage!, "drag-activity-wrong", false);
-    classSetter(currentPage!, "drag-activity-solution", true);
-    recordShowAnswer(currentPage!);
-
-    // Play any videos that are part of a correct answer, in document order.
     const videoElements: HTMLVideoElement[] = [];
-    currentPage!
-        .querySelectorAll<HTMLElement>("[data-draggable-id]")
-        .forEach((elt: HTMLElement) => {
+    page.querySelectorAll<HTMLElement>("[data-draggable-id]").forEach(
+        (elt: HTMLElement) => {
             const targetId = elt.getAttribute("data-draggable-id");
-            const target = currentPage?.querySelector(
+            const target = page.querySelector(
                 `[data-target-of="${targetId}"]`,
             ) as HTMLElement;
             if (!target) {
@@ -1107,10 +1121,9 @@ const showCorrect = (e: MouseEvent) => {
             videoElements.push(
                 ...Array.from(elt.getElementsByTagName("video")),
             );
-        });
-    if (videoElements.length > 0) {
-        playAllVideo(videoElements, () => {});
-    }
+        },
+    );
+    return videoElements;
 };
 
 // where the mouse started the drag, relative to the top left of dragTarget
@@ -1346,7 +1359,9 @@ const rightPosition = (draggableToCheck: HTMLElement, target: HTMLElement) => {
 export const performCheck = (e: MouseEvent) => {
     const target = e.currentTarget as HTMLElement;
     const page = target.closest(".bloom-page") as HTMLElement;
-    const allCorrect = checkDraggables(page) && checkRandomSentences(page);
+    const allCorrect = isMultipleChoicePage(page)
+        ? isSelectionCorrect(page)
+        : checkDraggables(page) && checkRandomSentences(page);
 
     showCorrectOrWrongItems(page, allCorrect);
     if (allCorrect) {
@@ -1367,10 +1382,14 @@ export const performTryAgain = (e: MouseEvent) => {
     const page = target.closest(".bloom-page") as HTMLElement;
     // (drag-activity-solution currently can't be set here, but removeResultScreen makes sure.)
     removeResultScreen(page);
-    // Unless the page's settings keep the player's work, restore everything to the starting
-    // positions.  BL-14482.
+    // Unless the page's settings keep the player's work, start over: nothing selected, or
+    // everything at its starting position (BL-14482).
     if (!getSettingsOfPlayingPage(page).tryAgainKeepsPlayersWork) {
-        restorePositions(page);
+        if (isMultipleChoicePage(page)) {
+            clearSelection(page);
+        } else {
+            restorePositions(page);
+        }
     }
     // If we're still playing video, e.g. a 'wrong' video, stop it.
     stopPlayAllVideoPlayback();
@@ -1507,7 +1526,9 @@ export function playCorrectOrWrongSound(
     }
 }
 
-function showCorrectOrWrongItems(page: HTMLElement, correct: boolean) {
+// Show the Correct or Wrong state, play its sound, and then play the narration and videos of the
+// items that state shows. Bloom calls it too, for a page whose play comes from a script.
+export function showCorrectOrWrongItems(page: HTMLElement, correct: boolean) {
     classSetter(page, "drag-activity-correct", correct);
     classSetter(page, "drag-activity-wrong", !correct);
 

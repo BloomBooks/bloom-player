@@ -6,12 +6,15 @@ permissions:
     actions: write
 
 # Which npm dist-tag each branch publishes to (release -> latest,
-# master -> alpha, games-2027 -> games-2027) is configured in .releaserc.json.
+# master -> alpha, BL-17472-single-and-multiple-choice-games ->
+# single-and-multiple-choice-games, games-2027 -> games-2027) is configured in
+# .releaserc.json.
 on:
     push:
         branches:
             - release
             - master
+            - BL-17472-single-and-multiple-choice-games
             - games-2027
 
 jobs:
@@ -128,7 +131,8 @@ jobs:
                   exit 1
 
             # Only the release and alpha channels feed Bloom Library, Bloom Reader and Bloom's
-            # alpha; a games-2027 prerelease is installed only by Bloom's games-2027 branch.
+            # alpha; a single-and-multiple-choice-games or games-2027 prerelease is installed only
+            # by the BloomDesktop branch BL-17472-single-and-multiple-choice-games or games-2027.
             - name: Trigger dependent builds if release published
               if: steps.semantic_release.outputs.new_release_published == 'true' && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/release')
               uses: actions/github-script@v7

@@ -2,6 +2,11 @@
     "branches": [
         "release",
         { "name": "master", "channel": "alpha", "prerelease": "alpha" },
-        { "name": "games-2027", "channel": "games-2027", "prerelease": "games-2027" }
+        { "name": "games-2027", "channel": "games-2027", "prerelease": "games-2027" },
+        {
+            "name": "BL-17472-single-and-multiple-choice-games",
+            "channel": "single-and-multiple-choice-games",
+            "prerelease": "single-and-multiple-choice-games"
+        }
     ]
 }
