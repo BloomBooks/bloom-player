@@ -24,6 +24,9 @@ export * from "./gamePageSettings";
 export * from "./gamePagePlay";
 export * from "./gameScoreDisplay";
 
+// Re-export from checkButton.ts
+export * from "./checkButton";
+
 // Re-export from optionShuffling.ts
 export * from "./optionShuffling";
 

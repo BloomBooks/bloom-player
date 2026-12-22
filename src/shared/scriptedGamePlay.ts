@@ -13,6 +13,7 @@ import {
     showCorrectOrWrongItems,
     shuffle,
 } from "./dragActivityRuntime";
+import { setCheckButtonEnabled } from "./checkButton";
 import {
     goToPageOfBook,
     kGamePageHidesShowAnswerClass,
@@ -620,10 +621,6 @@ export class ScriptedPagePlay {
         });
     }
 
-    private get checkButton(): HTMLButtonElement | null {
-        return this.page.querySelector<HTMLButtonElement>(".check-button");
-    }
-
     // Check disabled (if the page has it), and no other button.
     private setUpButtonsForPlaying(): void {
         this.removeResultScreen();
@@ -644,11 +641,7 @@ export class ScriptedPagePlay {
 
     private setCheckEnabled(isEnabled: boolean): void {
         this.checkEnabled = isEnabled;
-        const check = this.checkButton;
-        if (check) {
-            check.disabled = !isEnabled;
-            check.style.opacity = isEnabled ? "" : "0.4";
-        }
+        setCheckButtonEnabled(this.page, isEnabled);
     }
 
     private removeResultScreen(): void {

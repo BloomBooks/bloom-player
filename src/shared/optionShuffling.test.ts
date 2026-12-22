@@ -163,7 +163,6 @@ describe.each(["choices", "pieces"] as const)("a page of %s", (kind) => {
     function answerWrong(settings: object) {
         const options = makePage(kind, column, {
             shuffleOptions: true,
-            allowTriesPerTask: 2,
             ...settings,
         });
         if (kind === "pieces") {
@@ -195,6 +194,7 @@ describe.each(["choices", "pieces"] as const)("a page of %s", (kind) => {
         expect(placesOf(options)).toEqual(lastFirst);
 
         press("check-button");
+        press("show-correct-button");
         press("game-play-again-button");
         expect(placesOf(options)).toEqual(firstLast);
     });

@@ -6,6 +6,7 @@ import {
     recordRightAnswer,
     recordShowAnswer,
     recordWrongAnswer,
+    startScoreAgainForLinkTo,
     setReportGamePageChange,
     startPlayingGamePage,
     stopPlayingGamePage,
@@ -294,5 +295,50 @@ describe("addScoreTo", () => {
         recordRightAnswer(page);
         pressPlayAgain(page);
         expect(putBackOther).not.toHaveBeenCalled();
+    });
+});
+
+describe("startScoreAgainForLinkTo", () => {
+    // Two pages of one score, with a page of another between them, and the score 1 of 2.
+    function playTwoPages() {
+        forgetGameScores();
+        const settings = { addScoreTo: "quiz Z" };
+        const pages = [
+            makeGamePage("story"),
+            makeGamePage("z1", settings),
+            makeGamePage("other", { addScoreTo: "another quiz" }),
+            makeGamePage("z2", settings),
+        ];
+        const play = (page: HTMLElement, record: (p: HTMLElement) => void) => {
+            startPlayingGamePage(page, () => {});
+            record(page);
+            stopPlayingGamePage(page);
+        };
+        play(pages[1], recordRightAnswer);
+        play(pages[2], recordRightAnswer);
+        play(pages[3], recordShowAnswer);
+        return { pages, play };
+    }
+    const quiz = () => getTotalsOfScore("quiz Z");
+
+    test("a link to the first page of a score starts that score again, and its pages count again", () => {
+        const { pages, play } = playTwoPages();
+        startScoreAgainForLinkTo("z1", pages);
+        expect(quiz()).toEqual({ tasksPlayed: 0, tasksRight: 0 });
+        expect(getTotalsOfScore("another quiz").tasksPlayed).toBe(1);
+
+        play(pages[1], recordRightAnswer);
+        play(pages[3], recordRightAnswer);
+        expect(quiz()).toEqual({ tasksPlayed: 2, tasksRight: 2 });
+    });
+
+    test.each([
+        ["a later page of the score", "z2"],
+        ["a page with no score", "story"],
+        ["no page of the book", "nowhere"],
+    ])("a link to %s keeps the score", (_where, id) => {
+        const { pages } = playTwoPages();
+        startScoreAgainForLinkTo(id, pages);
+        expect(quiz()).toEqual({ tasksPlayed: 2, tasksRight: 1 });
     });
 });

@@ -100,7 +100,8 @@ export type ScoreOfPage = GameScoreTotals & { points: number };
 // What each page has added to each score while the book is open, by the score's name. A page is
 // known by its id, so that the player can leave it and come back; a page with no id by the element
 // itself. A page counts once: playing it again after finishing it (when the player came back to it)
-// does not change the score until Play again starts the score afresh.
+// does not change the score until Play again, or a link (startScoreAgainForLinkTo), starts the score
+// afresh.
 const pagesOfScore = new Map<
     string,
     Map<string | HTMLElement, ScoreOfPage & { isPageFinished: boolean }>
@@ -138,6 +139,26 @@ export function getPointsOfScore(scoreName: string): number {
 export function forgetGameScores() {
     pagesOfScore.clear();
     playingPagesOfScore.clear();
+}
+
+// The player followed a link to the page with this id. When that is the first page of the book that adds
+// to a score, the score starts again, so that a button that links there plays the whole game again.
+// Following a link is something that the player chose to press; bloom-player does not call this when the
+// player turns pages, presses Next or goes back, so looking back through a finished game keeps the
+// score. pages are those of the book, in order. Call it before going to the page.
+export function startScoreAgainForLinkTo(pageId: string, pages: HTMLElement[]) {
+    const linkedPage = pages.find((page) => page.getAttribute("id") === pageId);
+    if (!linkedPage) return;
+    const getScoreName = (page: HTMLElement) =>
+        readSettingsOrDefaults(page).addScoreTo;
+    const scoreName = getScoreName(linkedPage);
+    if (
+        scoreName === undefined ||
+        pages.find((page) => getScoreName(page) === scoreName) !== linkedPage
+    ) {
+        return;
+    }
+    pagesOfScore.delete(scoreName);
 }
 
 // Whether the host should keep the player on this page now: the page's settings ask for that, and

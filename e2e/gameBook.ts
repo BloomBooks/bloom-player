@@ -77,3 +77,23 @@ export function buttonsOfShownPage(page: Page) {
         playAgain: shownPage.locator(".game-play-again-button"),
     };
 }
+
+// On the Drag Images to Targets page, drags the first piece onto the target of another with the real
+// mouse, and presses Check.
+export async function giveWrongAnswer(page: Page): Promise<void> {
+    const shownPage = page.locator(".swiper-slide-active .bloom-page");
+    const piece = shownPage.locator("[data-draggable-id]").first();
+    const id = await piece.getAttribute("data-draggable-id");
+    const wrongTarget = shownPage
+        .locator(`[data-target-of]:not([data-target-of="${id}"])`)
+        .first();
+    const from = (await piece.boundingBox())!;
+    const to = (await wrongTarget.boundingBox())!;
+    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, {
+        steps: 8,
+    });
+    await page.mouse.up();
+    await shownPage.locator(".check-button").click();
+}
