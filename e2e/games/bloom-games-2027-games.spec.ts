@@ -259,6 +259,39 @@ test.describe("Pages that add to one score", () => {
         await gamePage.playAgain();
         await gamePage.expectScore("0 / 0");
     });
+
+    test("the score stays clear of the page when the reader turns the device", async ({
+        page,
+    }) => {
+        const ids = [
+            kPageIds.multipleChoiceWithText,
+            kPageIds.multipleChoiceWithPictures,
+            kPageIds.chooseWordFromImage,
+        ];
+        await serveBookWithChanges(page, kBook, [
+            ["<body", '<body data-bfcanrotate="allOrientations;bloomReader"'],
+            ...ids.map((id): [string, string] => [
+                `id="${id}"`,
+                `id="${id}" data-game-settings='{"addScoreTo":"shapes"}'`,
+            ]),
+        ]);
+        const gamePage = await openGame(page, ids[0]);
+        await gamePage.expectScore("0 / 0");
+
+        await page.setViewportSize({ width: 600, height: 1000 });
+        await expect(gamePage.element()).toHaveClass(/Portrait/);
+        await gamePage.expectScore("0 / 0");
+        for (const id of ids.slice(1)) {
+            await gamePage.player.goToNextPage();
+            await gamePage.expectPlayerOnPage(id);
+            await expect(gamePage.element()).toHaveClass(/Portrait/);
+            await gamePage.expectScore("0 / 0");
+        }
+
+        await page.setViewportSize({ width: 1000, height: 600 });
+        await expect(gamePage.element()).toHaveClass(/Landscape/);
+        await gamePage.expectScore("0 / 0");
+    });
 });
 
 // ---------- marks on targets and pieces ----------

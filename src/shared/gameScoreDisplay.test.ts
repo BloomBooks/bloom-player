@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import {
     forgetGameScores,
     prepareGamePageForScore,
@@ -131,6 +131,27 @@ describe("the score above a game page", () => {
         expect(page.parentElement!.classList).not.toContain(
             kPageWithGameScoreClass,
         );
+    });
+
+    test("cleaning a detached copy of a page in play leaves the score on the page itself", () => {
+        const page = playPage("first", { addScoreTo: "shapes" });
+
+        stopPlayingGamePage(page.cloneNode(true) as HTMLElement);
+
+        expect(shownScore(page)).toBe("0 / 0");
+    });
+
+    test("a page whose settings cannot be read shows no score", () => {
+        const consoleError = vi
+            .spyOn(console, "error")
+            .mockImplementation(() => {});
+        const page = makeGamePage("bad", { addScoreTo: 3 });
+        prepareGamePageForScore(page, document);
+        startPlayingGamePage(page, () => {});
+        consoleError.mockRestore();
+
+        expect(shownScore(page)).toBeUndefined();
+        expect(getScaleForGameScore(page)).toBe(1);
     });
 
     test("a page prepared before play keeps the room for its score after play", () => {

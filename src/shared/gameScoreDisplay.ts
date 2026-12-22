@@ -10,7 +10,7 @@
 // shows a star and "right / played", with no words, since the player's interface may not be in the
 // language of the book. The words, for screen readers, come from the host (setGameScoreWords).
 
-import { GameScoreTotals } from "./gamePagePlay";
+import type { GameScoreTotals } from "./gamePagePlay";
 
 // The part of the page's height that the strip takes. A portrait page gives less, so that the strip
 // is about as high as on a landscape page of the same size.
@@ -91,8 +91,9 @@ export function setGameScoreWords(getWords: () => GameScoreWords) {
     getGameScoreWords = getWords;
 }
 
+// This must choose the same pages as [class*="Portrait"] in getStyles.
 const getStripPartOfPage = (page: HTMLElement) =>
-    /Portrait\b/.test(page.className)
+    /Portrait/.test(page.className)
         ? kStripPartOfPortraitPage
         : kStripPartOfLandscapePage;
 
@@ -123,7 +124,7 @@ export function showGameScore(page: HTMLElement, totals: GameScoreTotals) {
     const strip = findStrip(page) ?? addStrip(page, wrapper);
 
     const { language, sentence } = getGameScoreWords();
-    const format = new Intl.NumberFormat(language);
+    const format = getNumberFormat(language);
     const right = format.format(totals.tasksRight);
     const played = format.format(totals.tasksPlayed);
     strip.querySelector(`.${kGameScoreNumbersClass}`)!.textContent =
@@ -133,9 +134,22 @@ export function showGameScore(page: HTMLElement, totals: GameScoreTotals) {
         .replace("{1}", played);
 }
 
+// The browser's own format when the language is not a valid tag, so that a host's bad tag does not
+// stop the game.
+function getNumberFormat(language: string | undefined): Intl.NumberFormat {
+    try {
+        return new Intl.NumberFormat(language);
+    } catch (e) {
+        console.error(e);
+        return new Intl.NumberFormat();
+    }
+}
+
 // Takes away what showGameScore added. Safe on a page that shows no score, and on a detached copy.
 export function removeGameScore(page: HTMLElement) {
     findStrip(page)?.remove();
+    pageSizeObservers.get(page)?.disconnect();
+    pageSizeObservers.delete(page);
     page.parentElement?.classList.remove(kPageWithGameScoreClass);
 }
 
@@ -160,15 +174,26 @@ function addStrip(page: HTMLElement, wrapper: HTMLElement): HTMLElement {
     strip.appendChild(numbers);
     strip.appendChild(words);
 
-    // The top of the page's full-size box, which its transform does not change, as wide as the page
-    // is drawn.
+    fitStripToPage(strip, page);
+    wrapper.insertBefore(strip, page);
+    // bloom-player turns a page between portrait and landscape by changing its size class.
+    const observer = new MutationObserver(() => fitStripToPage(strip, page));
+    observer.observe(page, { attributes: true, attributeFilter: ["class"] });
+    pageSizeObservers.set(page, observer);
+    return strip;
+}
+
+// What watches the size class of each page that shows a score.
+const pageSizeObservers = new WeakMap<HTMLElement, MutationObserver>();
+
+// Puts the strip at the top of the page's full-size box, which its transform does not change, as
+// wide as the page is drawn.
+function fitStripToPage(strip: HTMLElement, page: HTMLElement) {
     const part = getStripPartOfPage(page);
     strip.style.top = `${page.offsetTop}px`;
     strip.style.left = `${page.offsetLeft + (page.offsetWidth * part) / 2}px`;
     strip.style.width = `${page.offsetWidth * (1 - part)}px`;
     strip.style.fontSize = `${page.offsetHeight * part}px`;
-    wrapper.insertBefore(strip, page);
-    return strip;
 }
 
 function addStyles(doc: Document) {

@@ -279,7 +279,10 @@ export class GamePage {
         }
     }
 
-    /** Check the score that the reader sees, and that it sits above the page, not over it. */
+    /**
+     * Check the score that the reader sees, and that it sits just above the page, as wide as the
+     * page and not over it.
+     */
     public async expectScore(score: string): Promise<void> {
         const shownScore = this.element()
             .locator("xpath=..")
@@ -288,14 +291,24 @@ export class GamePage {
         await expect(shownScore.locator(".game-score-numbers")).toHaveText(
             score,
         );
-        const [scoreBox, pageBox] = [
-            await boxOf(shownScore),
-            await boxOf(this.element()),
-        ];
-        expect(
-            pageBox.y - (scoreBox.y + scoreBox.height),
-            "the page should start where the score ends (pixels between them)",
-        ).toBeGreaterThanOrEqual(-1);
+        // Polled, since the page may still be sliding in or changing size.
+        await expect
+            .poll(
+                async () => {
+                    const scoreBox = await boxOf(shownScore);
+                    const pageBox = await boxOf(this.element());
+                    return Math.max(
+                        Math.abs(scoreBox.y + scoreBox.height - pageBox.y),
+                        Math.abs(scoreBox.x - pageBox.x),
+                        Math.abs(scoreBox.width - pageBox.width),
+                    );
+                },
+                {
+                    message:
+                        "the score should fill the room just above the page (pixels off)",
+                },
+            )
+            .toBeLessThanOrEqual(1);
     }
 
     // ---------- Order Words ----------
