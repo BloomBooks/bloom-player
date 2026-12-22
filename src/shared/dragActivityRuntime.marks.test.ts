@@ -925,6 +925,161 @@ describe("data-target-count", () => {
     });
 });
 
+describe("several targets with one id", () => {
+    // Four places in a row that ask for a capital, a small letter, a capital and a small letter, as in
+    // the book Mayúsculas y minúsculas, and any more pieces.
+    const placeX = [0, 110, 220, 330];
+    const middle = (place: number) => [placeX[place] + 40, 240] as const;
+    function makeLetterPage(
+        ids: string[],
+        settings: object = { tryAgainKeepsPlayersWork: true },
+        marks: Record<string, string> = {},
+    ): HTMLElement[] {
+        const pieces: HTMLElement[] = [];
+        makePage((add) => {
+            ["capital", "small", "capital", "small"].forEach((id, i) =>
+                add(target(id, placeX[i], 200, marks)),
+            );
+            ids.forEach((id, i) =>
+                pieces.push(add(piece(id, 10 + 60 * i, 10))),
+            );
+        }, settings);
+        return pieces;
+    }
+    const letters = ["capital", "small", "capital", "small"]; // T, s, N, r
+
+    test.each([
+        ["T s N r", [0, 1, 2, 3], true],
+        ["N s T r", [2, 1, 0, 3], true],
+        ["T r N s", [0, 3, 2, 1], true],
+        ["N r T s", [2, 3, 0, 1], true],
+        ["s T N r", [1, 0, 2, 3], false],
+        ["T s N and an empty place", [0, 1, 2], false],
+    ])("%s: %j in the places is %s", (_answer, inPlaces, isRight) => {
+        const pieces = makeLetterPage(letters);
+        inPlaces.forEach((letter, place) =>
+            dragPieceTo(pieces[letter], ...middle(place)),
+        );
+        expect(isAnswerRight()).toBe(isRight);
+    });
+
+    test("a piece that is not needed may stay where it started", () => {
+        const pieces = makeLetterPage([...letters, "capital"]);
+        [4, 1, 2, 3].forEach((letter, place) =>
+            dragPieceTo(pieces[letter], ...middle(place)),
+        );
+        expect(isAnswerRight()).toBe(true);
+    });
+
+    test("a wrong piece in one of the places is wrong, though a right one is left over", () => {
+        const pieces = makeLetterPage([...letters, "capital", "comma"]);
+        [5, 1, 2, 3].forEach((letter, place) =>
+            dragPieceTo(pieces[letter], ...middle(place)),
+        );
+        expect(isAnswerRight()).toBe(false);
+    });
+
+    test("each place holds one piece, and sends the earlier one back", () => {
+        const pieces = makeLetterPage(letters);
+        dragPieceTo(pieces[0], ...middle(2));
+        dragPieceTo(pieces[2], ...middle(2));
+        expect(positionOf(pieces[2])).toEqual(middle(2));
+        expect(positionOf(pieces[0])).toEqual([10, 10]);
+    });
+
+    test("Show Answer puts one piece in each place and leaves the others where they started", () => {
+        const pieces = makeLetterPage([...letters, "capital"]);
+        dragPieceTo(pieces[4], ...middle(1));
+        clickButton("check-button");
+        clickButton("show-correct-button");
+        expect(pieces.map(positionOf)).toEqual([
+            middle(0),
+            middle(1),
+            middle(2),
+            middle(3),
+            [250, 10],
+        ]);
+    });
+
+    test("Try Again puts every piece back, unless the page keeps the player's work", () => {
+        let pieces = makeLetterPage(letters, {});
+        dragPieceTo(pieces[0], ...middle(2));
+        expect(isAnswerRight()).toBe(false);
+        expect(positionOf(pieces[0])).toEqual([10, 10]);
+        undoPrepareActivity(page);
+
+        pieces = makeLetterPage(letters);
+        dragPieceTo(pieces[0], ...middle(2));
+        expect(isAnswerRight()).toBe(false);
+        expect(positionOf(pieces[0])).toEqual(middle(2));
+    });
+
+    test("each place shows the shadow of a piece of its own", () => {
+        makePage((add) => {
+            page.setAttribute("data-show-answers-in-targets", "true");
+            ["capital", "small", "capital", "small"].forEach((id, i) =>
+                add(target(id, placeX[i], 200)),
+            );
+            letters.forEach((id, i) => {
+                add(piece(id, 10 + 60 * i, 10)).textContent = "TsNr"[i];
+            });
+        });
+        const shadows = () =>
+            Array.from(page.querySelectorAll("[data-target-of]")).map(
+                (place) => place.textContent,
+            );
+        expect(shadows()).toEqual(["T", "s", "N", "r"]);
+    });
+
+    test("a text piece with the same words will do", () => {
+        // A piece that is right nowhere, but says T, as a right one does.
+        const pieces = makeLetterPage([...letters, "spare"]);
+        ["T", "s", "N", "r", "T"].forEach((words, i) => {
+            pieces[i].innerHTML =
+                `<div class="bloom-translationGroup"><div class="bloom-editable">${words}</div></div>`;
+        });
+        [4, 1, 2, 3].forEach((letter, place) =>
+            dragPieceTo(pieces[letter], ...middle(place)),
+        );
+        expect(isAnswerRight()).toBe(true);
+    });
+
+    describe("that hold one piece and count it", () => {
+        const holdsOne = { "data-target-holds": "1", "data-target-count": "1" };
+
+        test("are judged and shown like the others", () => {
+            const keep = { tryAgainKeepsPlayersWork: true };
+            const pieces = makeLetterPage(letters, keep, holdsOne);
+            [2, 3, 0, 1].forEach((letter, place) =>
+                dragPieceTo(pieces[letter], ...middle(place)),
+            );
+            expect(isAnswerRight()).toBe(true);
+            dragPieceTo(pieces[0], ...middle(1));
+            expect(isAnswerRight()).toBe(false);
+
+            clickButton("check-button");
+            clickButton("show-correct-button");
+            const places = Array.from(
+                page.querySelectorAll<HTMLElement>("[data-target-of]"),
+            );
+            expect(places.map(findPiecesOn)).toEqual(pieces.map((p) => [p]));
+        });
+    });
+
+    test("that hold any number, with no count, ask for every piece on some one of them", () => {
+        const keep = { tryAgainKeepsPlayersWork: true };
+        const pieces = makeLetterPage(letters, keep, {
+            "data-target-holds": "any",
+        });
+        dragPieceTo(pieces[0], ...middle(2));
+        dragPieceTo(pieces[1], ...middle(3));
+        dragPieceTo(pieces[3], ...middle(1));
+        expect(isAnswerRight()).toBe(false);
+        dragPieceTo(pieces[2], ...middle(2));
+        expect(isAnswerRight()).toBe(true);
+    });
+});
+
 describe("data-target-accepts", () => {
     test("a piece snaps only to a target that accepts its id", () => {
         let apple!: HTMLElement;

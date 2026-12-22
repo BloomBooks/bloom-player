@@ -1,8 +1,10 @@
 import {
+    areInterchangeableTargetsRight,
     classSetter,
     findPiecesOn,
     getAudioSentencesOfVisibleEditables,
     getTarget,
+    hasInterchangeableTargets,
     kTargetCountAttribute,
     playCorrectOrWrongSound,
     prepareDraggables,
@@ -262,6 +264,9 @@ export function isDragAnswerRight(page: HTMLElement): boolean {
     const piecesRight = Array.from(
         page.querySelectorAll<HTMLElement>("[data-draggable-id]"),
     ).every((piece) => {
+        if (hasInterchangeableTargets(piece)) {
+            return true; // areInterchangeableTargetsRight judges its targets.
+        }
         const target = getTarget(piece);
         if (!target || isHidden(target) || countTargets.includes(target)) {
             return true;
@@ -281,7 +286,9 @@ export function isDragAnswerRight(page: HTMLElement): boolean {
             ).length === wanted
         );
     });
-    return piecesRight && countsRight;
+    return (
+        piecesRight && countsRight && areInterchangeableTargetsRight(page)
+    );
 }
 
 const isHidden = (elt: HTMLElement) =>

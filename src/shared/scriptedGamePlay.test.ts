@@ -615,6 +615,32 @@ describe("Bloom's dragging on a scripted page", () => {
     });
 });
 
+describe("isDragAnswerRight", () => {
+    test("on targets that share an id, any piece with that id is right", () => {
+        const page = makePage();
+        const add = (attribute: string, id: string, left: number) => {
+            const elt = document.createElement("div");
+            elt.setAttribute(attribute, id);
+            Object.defineProperties(elt, {
+                offsetLeft: { value: left, writable: true },
+                offsetWidth: { value: 20 },
+                offsetHeight: { value: 20 },
+            });
+            page.appendChild(elt);
+            return elt;
+        };
+        add("data-target-of", "capital", 0);
+        add("data-target-of", "capital", 100);
+        const first = add("data-draggable-id", "capital", 100);
+        add("data-draggable-id", "capital", 0);
+        expect(isDragAnswerRight(page)).toBe(true);
+
+        // Both on one target leaves the other empty.
+        (first as any).offsetLeft = 0;
+        expect(isDragAnswerRight(page)).toBe(false);
+    });
+});
+
 describe("blockPagePlay", () => {
     test("the page's buttons and pieces hear nothing until play is unblocked", () => {
         const page = makePage();
