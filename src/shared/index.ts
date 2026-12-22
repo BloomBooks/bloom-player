@@ -19,9 +19,10 @@ export * from "./scrolling";
 //Re-export from animation.ts
 export * from "./animation";
 
-// Re-export from gamePageSettings.ts and gamePagePlay.ts
+// Re-export from gamePageSettings.ts, gamePagePlay.ts and gameScoreDisplay.ts
 export * from "./gamePageSettings";
 export * from "./gamePagePlay";
+export * from "./gameScoreDisplay";
 
 // Re-export from gameScript.ts and scriptedGamePlay.ts, which play a page with data-game-script
 export * from "./gameScript";

@@ -265,3 +265,47 @@ test.describe("Making an amount", () => {
         await gamePage.expectState("wrong");
     });
 });
+
+test.describe("The score of a level", () => {
+    test("counts its pages, on every page of the level, until Play again", async ({
+        page,
+    }) => {
+        const gamePage = await openPage(page, kLevel2.first);
+        await gamePage.expectScore("0 / 0");
+        await answer(gamePage, kLevel2.right);
+        await gamePage.expectScore("1 / 1");
+
+        await gamePage.next();
+        await expectTurnedToSumPage(gamePage, kLevel2.second);
+        await gamePage.expectScore("1 / 1");
+        // Not 145. The first wrong try does not count, since the reader has another.
+        await answer(gamePage, { 50: 2 });
+        await gamePage.expectState("wrong");
+        await gamePage.expectScore("1 / 1");
+        await gamePage.tryAgain();
+        await gamePage.check();
+        await gamePage.expectScore("1 / 2");
+
+        // A page that has counted does not count again when the reader comes back to it.
+        await gamePage.player.goToPreviousPage();
+        await expectTurnedToSumPage(gamePage, kLevel2.first);
+        await answer(gamePage, kLevel2.right);
+        await gamePage.expectScore("1 / 2");
+
+        await gamePage.playAgain();
+        await gamePage.expectScore("0 / 0");
+    });
+
+    test("is apart from the score of another level", async ({ page }) => {
+        const gamePage = await openPage(page, kLevel1.last);
+        await answer(gamePage, kLevel1.rightOnLast);
+        await gamePage.expectScore("1 / 1");
+        await gamePage.next();
+        await gamePage.expectPlayerOnPage(kMenu);
+
+        await gamePage.element().locator('[data-game-role="level-2"]').click();
+        await expectTurnedToSumPage(gamePage, kLevel2.first);
+
+        await gamePage.expectScore("0 / 0");
+    });
+});

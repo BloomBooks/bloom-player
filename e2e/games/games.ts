@@ -279,6 +279,38 @@ export class GamePage {
         }
     }
 
+    /**
+     * Check the score that the reader sees, and that it sits just above the page, as wide as the
+     * page and not over it.
+     */
+    public async expectScore(score: string): Promise<void> {
+        const shownScore = this.element()
+            .locator("xpath=..")
+            .locator(".game-score");
+        await expect(shownScore).toBeVisible();
+        await expect(shownScore.locator(".game-score-numbers")).toHaveText(
+            score,
+        );
+        // Polled, since the page may still be sliding in or changing size.
+        await expect
+            .poll(
+                async () => {
+                    const scoreBox = await boxOf(shownScore);
+                    const pageBox = await boxOf(this.element());
+                    return Math.max(
+                        Math.abs(scoreBox.y + scoreBox.height - pageBox.y),
+                        Math.abs(scoreBox.x - pageBox.x),
+                        Math.abs(scoreBox.width - pageBox.width),
+                    );
+                },
+                {
+                    message:
+                        "the score should fill the room just above the page (pixels off)",
+                },
+            )
+            .toBeLessThanOrEqual(1);
+    }
+
     // ---------- Order Words ----------
 
     /** The words of an Order Words game, in the order the reader sees them. */
