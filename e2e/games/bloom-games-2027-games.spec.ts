@@ -5,6 +5,7 @@ import {
     GamePage,
     openGamePage,
 } from "./games";
+import { serveBookWithChanges } from "../gameBook";
 
 // Plays the games that Bloom's games-2027 branch can make beyond what Bloom 6.6 makes, from the
 // book "Bloom games-2027 Games", with the real mouse (BL-17599): Multiple Choice pages, the page
@@ -221,6 +222,75 @@ test.describe("A page that keeps the player on it until it is finished", () => {
 
         await gamePage.player.nextButton().click();
         await gamePage.expectPlayerOnPage(kPageIds.targetThatCounts);
+    });
+});
+
+test.describe("Pages that add to one score", () => {
+    test("each page shows the score above it, clear of the page, and Play again returns it to the start", async ({
+        page,
+    }) => {
+        // Neither page has settings of its own in the book.
+        await serveBookWithChanges(
+            page,
+            kBook,
+            [
+                kPageIds.multipleChoiceWithText,
+                kPageIds.multipleChoiceWithPictures,
+            ].map((id) => [
+                `id="${id}"`,
+                `id="${id}" data-game-settings='{"addScoreTo":"shapes"}'`,
+            ]),
+        );
+        const gamePage = await openGame(page, kPageIds.multipleChoiceWithText);
+        await gamePage.expectScore("0 / 0");
+
+        await gamePage.choose("triangle");
+        await gamePage.check();
+        await gamePage.expectScore("1 / 1");
+
+        await gamePage.next();
+        await gamePage.expectPlayerOnPage(kPageIds.multipleChoiceWithPictures);
+        await gamePage.expectScore("1 / 1");
+        await gamePage.choose("circle");
+        await gamePage.check();
+        await gamePage.showAnswer();
+        await gamePage.expectScore("1 / 2");
+
+        await gamePage.playAgain();
+        await gamePage.expectScore("0 / 0");
+    });
+
+    test("the score stays clear of the page when the reader turns the device", async ({
+        page,
+    }) => {
+        const ids = [
+            kPageIds.multipleChoiceWithText,
+            kPageIds.multipleChoiceWithPictures,
+            kPageIds.chooseWordFromImage,
+        ];
+        await serveBookWithChanges(page, kBook, [
+            ["<body", '<body data-bfcanrotate="allOrientations;bloomReader"'],
+            ...ids.map((id): [string, string] => [
+                `id="${id}"`,
+                `id="${id}" data-game-settings='{"addScoreTo":"shapes"}'`,
+            ]),
+        ]);
+        const gamePage = await openGame(page, ids[0]);
+        await gamePage.expectScore("0 / 0");
+
+        await page.setViewportSize({ width: 600, height: 1000 });
+        await expect(gamePage.element()).toHaveClass(/Portrait/);
+        await gamePage.expectScore("0 / 0");
+        for (const id of ids.slice(1)) {
+            await gamePage.player.goToNextPage();
+            await gamePage.expectPlayerOnPage(id);
+            await expect(gamePage.element()).toHaveClass(/Portrait/);
+            await gamePage.expectScore("0 / 0");
+        }
+
+        await page.setViewportSize({ width: 1000, height: 600 });
+        await expect(gamePage.element()).toHaveClass(/Landscape/);
+        await gamePage.expectScore("0 / 0");
     });
 });
 

@@ -7,6 +7,10 @@
         "message": "Play again",
         "description": "the button on a finished game page that starts the game on that page again"
     },
+    "Game.Score": {
+        "message": "Score: {0} of {1}",
+        "description": "what a screen reader says for the score at the top of a game page. {0} is how many questions the player answered right, {1} is how many they have answered so far"
+    },
     "Quiz.CheckYourUnderstanding": {
         "message": "Check Your Understanding",
         "description": "the heading on (some) quiz pages"
