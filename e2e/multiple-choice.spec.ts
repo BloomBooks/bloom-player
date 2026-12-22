@@ -1,4 +1,5 @@
 import { expect, Locator, Page, test } from "@playwright/test";
+import { serveBookWithChanges } from "./gameBook";
 import {
     clearSounds,
     expectSoundPlayed,
@@ -140,4 +141,49 @@ test("on a page with one answer, choosing another takes the choice away from the
     await choose(gamePage, "square", "triangle");
 
     await expectChosen(gamePage, ["triangle"]);
+});
+
+// The unit tests check each page setting (data-game-settings) one by one; this checks that the
+// player's stylesheet shows and hides the right buttons on a Multiple Choice page, and that the
+// player turns no page until the game is finished.
+test("page settings: two tries, no Show Answer, and the reader kept on the page until it is finished", async ({
+    page,
+}) => {
+    const { pageId, wrong } = games[0];
+    await serveBookWithChanges(page, kBook, [
+        [
+            `id="${pageId}"`,
+            `id="${pageId}" data-game-settings='${JSON.stringify({
+                allowTriesPerTask: 2,
+                offerShowAnswer: false,
+                keepPlayerOnPageUntilFinished: true,
+            })}'`,
+        ],
+    ]);
+    const gamePage = await openGame(page, pageId);
+    await expect(gamePage.player.nextButton()).toBeHidden();
+
+    await choose(gamePage, ...wrong);
+    await gamePage.check();
+    await gamePage.expectButtonsShowing(["try-again"]);
+    await expect(gamePage.player.nextButton()).toBeHidden();
+
+    await gamePage.tryAgain();
+    await choose(gamePage, ...wrong);
+    await gamePage.check();
+    await gamePage.expectButtonsShowing(["next", "play-again"]);
+    await expect(gamePage.player.nextButton()).toBeVisible();
+
+    await gamePage.playAgain();
+    await gamePage.expectButtonsShowing(["check"]);
+    await expectChosen(gamePage, []);
+    await expect(gamePage.player.nextButton()).toBeHidden();
+
+    await choose(gamePage, ...wrong);
+    await gamePage.check();
+    await gamePage.tryAgain();
+    await choose(gamePage, ...wrong);
+    await gamePage.check();
+    await gamePage.next();
+    await gamePage.expectPlayerOnPage(games[1].pageId);
 });

@@ -634,18 +634,18 @@ const prepareOrderSentenceActivity = (page: HTMLElement) => {
 // replaces its shuffled words with the answer).
 const putPageBackAsAtStart = (page: HTMLElement) => {
     removeResultScreen(page);
-    restorePositions(page);
+    clearPlayersWork(page);
     removeShuffledSentences(page);
     prepareOrderSentenceActivity(page);
     stopPlayAllVideoPlayback();
-    // A video piece that the player tapped plays outside the queue that stopPlayAllVideoPlayback
-    // rewinds (see playVideo), so it would still show where it stopped.
-    page.querySelectorAll<HTMLVideoElement>("[data-draggable-id] video").forEach(
-        (video) => {
-            video.pause();
-            video.currentTime = 0;
-        },
-    );
+    // A video piece or choice that the player tapped plays outside the queue that
+    // stopPlayAllVideoPlayback rewinds (see playVideo), so it would still show where it stopped.
+    page.querySelectorAll<HTMLVideoElement>(
+        "[data-draggable-id] video, .game-choice video",
+    ).forEach((video) => {
+        video.pause();
+        video.currentTime = 0;
+    });
 };
 
 // Takes away the Correct or Wrong screen, or the shown answer.
@@ -1377,19 +1377,24 @@ export const performCheck = (e: MouseEvent) => {
     return allCorrect;
 };
 
+// Takes back what the player has done: nothing selected on a Multiple Choice page, and on any other
+// every piece where it started.
+const clearPlayersWork = (page: HTMLElement) => {
+    if (isMultipleChoicePage(page)) {
+        clearSelection(page);
+    } else {
+        restorePositions(page);
+    }
+};
+
 export const performTryAgain = (e: MouseEvent) => {
     const target = e.currentTarget as HTMLElement;
     const page = target.closest(".bloom-page") as HTMLElement;
     // (drag-activity-solution currently can't be set here, but removeResultScreen makes sure.)
     removeResultScreen(page);
-    // Unless the page's settings keep the player's work, start over: nothing selected, or
-    // everything at its starting position (BL-14482).
+    // Unless the page's settings keep the player's work, start over (BL-14482).
     if (!getSettingsOfPlayingPage(page).tryAgainKeepsPlayersWork) {
-        if (isMultipleChoicePage(page)) {
-            clearSelection(page);
-        } else {
-            restorePositions(page);
-        }
+        clearPlayersWork(page);
     }
     // If we're still playing video, e.g. a 'wrong' video, stop it.
     stopPlayAllVideoPlayback();

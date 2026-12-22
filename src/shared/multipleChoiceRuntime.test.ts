@@ -5,6 +5,11 @@ import {
     undoPrepareActivity,
 } from "./dragActivityRuntime";
 import {
+    forgetGameScores,
+    getTotalsOfScore,
+    isPlayerKeptOnPage,
+} from "./gamePagePlay";
+import {
     isSelectionCorrect,
     kSelectedChoiceClass,
 } from "./multipleChoiceRuntime";
@@ -390,5 +395,158 @@ describe("undoPrepareActivity on a Multiple Choice page", () => {
         tap(choices[2]);
         clickButton("check-button");
         expect(state()).toEqual(["drag-activity-correct"]);
+    });
+});
+
+describe("page settings", () => {
+    function playWithSettings(
+        mode: string,
+        correctIndexes: number[],
+        settings: object,
+    ) {
+        makePage(mode, correctIndexes);
+        page.setAttribute("data-game-settings", JSON.stringify(settings));
+        play();
+    }
+    const nextButton = () => page.querySelector(".game-next-button");
+    const playAgainButton = () => page.querySelector(".game-play-again-button");
+    const isFinished = () =>
+        pageParent.classList.contains("game-page-finished");
+    function answer(choice: number) {
+        tap(choices[choice]);
+        clickButton("check-button");
+    }
+
+    it("tryAgainKeepsPlayersWork: Try Again keeps the selection", () => {
+        playWithSettings("multiple", [0, 2], {
+            tryAgainKeepsPlayersWork: true,
+        });
+        tap(choices[1]);
+        answer(2);
+        expect(state(), "test setup").toEqual(["drag-activity-wrong"]);
+
+        clickButton("try-again-button");
+
+        expect(state()).toEqual([]);
+        expect(selected()).toEqual([1, 2]);
+        tap(choices[1]);
+        expect(selected(), "the reader can change the selection").toEqual([2]);
+    });
+
+    it("offerShowAnswer false marks the page so that Show Answer is hidden", () => {
+        playWithSettings("single", [0], { offerShowAnswer: false });
+
+        expect(
+            pageParent.classList.contains("game-page-hides-show-answer"),
+        ).toBe(true);
+    });
+
+    it("with a limit of two tries, the first wrong answer offers Try Again and the second finishes the page", () => {
+        playWithSettings("single", [0], { allowTriesPerTask: 2 });
+        answer(1);
+        expect(isFinished()).toBe(false);
+        expect(nextButton()).toBeNull();
+
+        clickButton("try-again-button");
+        answer(2);
+
+        expect(isFinished()).toBe(true);
+        expect(nextButton()).not.toBeNull();
+        expect(playAgainButton()).not.toBeNull();
+    });
+
+    it("a right answer finishes a page that has settings", () => {
+        playWithSettings("single", [0], { allowTriesPerTask: 3 });
+        answer(0);
+        expect(isFinished()).toBe(true);
+        expect(nextButton()).not.toBeNull();
+    });
+
+    it("Show Answer finishes a page that has settings", () => {
+        playWithSettings("single", [0], { allowTriesPerTask: 3 });
+        answer(1);
+        clickButton("show-correct-button");
+        expect(isFinished()).toBe(true);
+        expect(nextButton()).not.toBeNull();
+    });
+
+    it("Play again clears the selection and the result, with every try back", () => {
+        // Play again clears the selection even where Try Again keeps it.
+        playWithSettings("single", [0], {
+            allowTriesPerTask: 1,
+            tryAgainKeepsPlayersWork: true,
+        });
+        answer(1);
+        expect(isFinished(), "test setup").toBe(true);
+
+        tap(playAgainButton()!);
+
+        expect(isFinished()).toBe(false);
+        expect(state()).toEqual([]);
+        expect(selected()).toEqual([]);
+        expect(playAgainButton()).toBeNull();
+        answer(2);
+        expect(selected(), "the reader can choose again").toEqual([2]);
+        expect(isFinished(), "one wrong answer again uses the one try").toBe(
+            true,
+        );
+    });
+
+    it("Play again rewinds the video of a choice", () => {
+        makePage("single", [0]);
+        page.setAttribute("data-game-settings", '{"allowTriesPerTask":1}');
+        const video = addVideoTo(choices[1]);
+        play();
+        answer(1);
+        video.currentTime = 3;
+
+        tap(playAgainButton()!);
+
+        expect(video.currentTime).toBe(0);
+    });
+
+    it("a page with no settings shows neither Next nor Play again", () => {
+        makePage("single", [0]);
+        play();
+        answer(1);
+        clickButton("show-correct-button");
+        expect(nextButton()).toBeNull();
+        expect(playAgainButton()).toBeNull();
+
+        clickButton("try-again-button");
+        answer(0);
+        expect(state(), "test setup").toEqual(["drag-activity-correct"]);
+        expect(nextButton()).toBeNull();
+        expect(playAgainButton()).toBeNull();
+    });
+
+    it("keepPlayerOnPageUntilFinished keeps the player until the right answer", () => {
+        playWithSettings("single", [0], {
+            keepPlayerOnPageUntilFinished: true,
+        });
+        expect(isPlayerKeptOnPage(page)).toBe(true);
+        answer(1);
+        expect(isPlayerKeptOnPage(page)).toBe(true);
+        clickButton("try-again-button");
+        answer(0);
+        expect(isPlayerKeptOnPage(page)).toBe(false);
+    });
+
+    it("addScoreTo adds each page's result to the score that the pages share", () => {
+        forgetGameScores();
+        const settings = { addScoreTo: "quiz", allowTriesPerTask: 1 };
+        playWithSettings("single", [0], settings);
+        page.id = "first";
+        answer(0);
+        undoPrepareActivity(page);
+        playWithSettings("single", [0], settings);
+        page.id = "second";
+        answer(1);
+
+        expect(getTotalsOfScore("quiz")).toEqual({
+            tasksPlayed: 2,
+            tasksRight: 1,
+        });
+        forgetGameScores();
     });
 });
