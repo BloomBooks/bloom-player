@@ -18,8 +18,8 @@ const kDragPage = "7c2e9b1d-0005-4d2a-8b7f-000000000005";
 
 // With this, the second option goes first, the third second, and so on, and the first goes last.
 const kTurnedByOne = 0;
-// With this, every option keeps its place.
-const kUnchanged = 0.9999;
+// With this, the options show in an order that is neither the author's nor that one.
+const kAnotherOrder = 0.4;
 
 async function setRandom(page: Page, value: number) {
     await page.addInitScript((v) => {
@@ -88,12 +88,12 @@ test("the choices of a page show in another order, and the right one stays right
     await gamePage.check();
     await gamePage.expectState("correct");
 
-    await page.evaluate((v) => ((window as any).nextRandom = v), kUnchanged);
+    await page.evaluate((v) => ((window as any).nextRandom = v), kAnotherOrder);
     await gamePage.playAgain();
     expect(
         await choicesFromTheTop(gamePage),
         "Play again should draw another order",
-    ).toEqual(["circle", "triangle", "square", "star"]);
+    ).toEqual(["square", "circle", "star", "triangle"]);
 });
 
 test("Show Answer selects the right choice where it landed", async ({
@@ -144,6 +144,13 @@ test("the pieces of a drag page start in each other's places, and go back there"
         await gamePage.dragToItsTarget(shape);
     await gamePage.check();
     await gamePage.expectState("correct");
+
+    await page.evaluate((v) => ((window as any).nextRandom = v), kAnotherOrder);
+    await gamePage.playAgain();
+    const newStart = await gamePage.whereIs("triangle");
+    expect(newStart.x).toBeCloseTo(starts.square.x, 0);
+    await gamePage.dragAwayFromTargets("triangle");
+    await gamePage.expectItemAtStart("triangle", newStart);
 });
 
 test("the reader does not see the author's order as the page slides in", async ({

@@ -117,11 +117,21 @@ function getArrangement(
             const before = rects[sorted[i]];
             return rects[slot][start] - (before[start] + before[size]);
         });
-        if (gaps.some((gap) => gap < 0)) return undefined;
+        // Options that the author let touch or overlap a little are still a column or a row.
+        const smallest = Math.min(...rects.map((rect) => rect[size]));
+        if (gaps.some((gap) => gap < -smallest / 4)) return undefined;
         sorted.forEach((slot, i) => (slots[i] = slot));
-        const isAligned = rects.every(
-            (rect) => Math.abs(rect[acrossStart] - rects[0][acrossStart]) < 1,
-        );
+        // How far across its place an option goes: at its start or at its end, when the author lined
+        // the options up there, or else in the middle.
+        const isSame = (getEdge: (rect: Rect) => number) =>
+            rects.every(
+                (rect) => Math.abs(getEdge(rect) - getEdge(rects[0])) < 1,
+            );
+        const partBefore = isSame((rect) => rect[acrossStart])
+            ? 0
+            : isSame((rect) => rect[acrossStart] + rect[acrossSize])
+              ? 1
+              : 0.5;
         return (order: number[]) => {
             let next = rects[sorted[0]][start];
             return order.map((optionIndex, i) => {
@@ -132,9 +142,7 @@ function getArrangement(
                 next += placed[size] + (gaps[i] ?? 0);
                 placed[acrossStart] =
                     slot[acrossStart] +
-                    (isAligned
-                        ? 0
-                        : (slot[acrossSize] - placed[acrossSize]) / 2);
+                    (slot[acrossSize] - placed[acrossSize]) * partBefore;
                 return placed;
             });
         };
@@ -157,14 +165,21 @@ function getArrangement(
 }
 
 // Returns a function that says whether options placed in these boxes make a page as clear as the
-// author's: whatever the author already let overlap may go on doing so.
+// author's: no two options overlap more deeply than the author let two of them do.
 function makeFitTest(
     options: HTMLElement[],
     rects: Rect[],
 ): (placed: Rect[]) => boolean {
-    const doAnyOverlap = (boxes: Rect[]) =>
-        boxes.some((a, i) => boxes.slice(i + 1).some((b) => overlap(a, b)));
-    const mayOverlap = doAnyOverlap(rects);
+    const getDeepestOverlap = (boxes: Rect[]) => {
+        let deepest = 0;
+        boxes.forEach((a, i) =>
+            boxes.slice(i + 1).forEach((b) => {
+                deepest = Math.max(deepest, getOverlapDepth(a, b));
+            }),
+        );
+        return deepest;
+    };
+    const deepestAllowed = getDeepestOverlap(rects) + 1;
     const page = options[0].closest(".bloom-page");
     const area = options[0].offsetParent as HTMLElement | null;
     const mustStayClear = Array.from(
@@ -181,7 +196,7 @@ function makeFitTest(
                 ),
         )
         .map(getRect)
-        .concat(getBoxesOfShowingButtons(page, area))
+        .concat(getBoxesOfButtons(page, area))
         .filter((box) => !rects.some((rect) => overlap(rect, box)));
     const areaWidth = area?.offsetWidth || Infinity;
     const areaHeight = area?.offsetHeight || Infinity;
@@ -192,36 +207,64 @@ function makeFitTest(
         rect.top + rect.height <= areaHeight + 1;
     const mayLeaveArea = !rects.every(isOnArea);
     return (placed) =>
-        (mayOverlap || !doAnyOverlap(placed)) &&
+        getDeepestOverlap(placed) <= deepestAllowed &&
         (mayLeaveArea || placed.every(isOnArea)) &&
         !placed.some((rect) => mustStayClear.some((box) => overlap(rect, box)));
 }
 
-// The boxes of the game's buttons that show now (Check), measured as the options are: from the corner
-// of the area that the options are placed in, in its own pixels, whatever the page's zoom.
-function getBoxesOfShowingButtons(
+// The boxes of Check, Try Again and Show Answer, measured as the options are: from the corner of the area
+// that the options are placed in, in its own pixels, whatever the page's zoom. Only Check shows when the
+// order is drawn. The others have no box yet, so theirs is worked out from Check's: the template puts all
+// three at a distance from the page's right and bottom edges. (Next and Play again take their room.)
+function getBoxesOfButtons(
     page: Element | null,
     area: HTMLElement | null,
 ): Rect[] {
-    if (!page || !area) return [];
+    const check = page?.querySelector(".check-button");
+    const view = page?.ownerDocument.defaultView;
+    if (!page || !area || !check || !view) return [];
     const areaBox = area.getBoundingClientRect();
     const zoom = areaBox.width / area.offsetWidth || 1;
-    return Array.from(page.querySelectorAll(".game-button"))
-        .map((button) => button.getBoundingClientRect())
-        .filter((box) => box.width > 0)
-        .map((box) => ({
-            left: (box.left - areaBox.left) / zoom,
-            top: (box.top - areaBox.top) / zoom,
-            width: box.width / zoom,
-            height: box.height / zoom,
-        }));
+    const box = check.getBoundingClientRect();
+    if (!box.width) return [];
+    const checkRect = {
+        left: (box.left - areaBox.left) / zoom,
+        top: (box.top - areaBox.top) / zoom,
+        width: box.width / zoom,
+        height: box.height / zoom,
+    };
+    const checkStyle = view.getComputedStyle(check);
+    const result = [checkRect];
+    page.querySelectorAll(".try-again-button, .show-correct-button").forEach(
+        (button) => {
+            const style = view.getComputedStyle(button);
+            const left = parseFloat(checkStyle.right) - parseFloat(style.right);
+            const down =
+                parseFloat(checkStyle.bottom) - parseFloat(style.bottom);
+            if (isNaN(left) || isNaN(down)) return;
+            result.push({
+                ...checkRect,
+                left: checkRect.left + left,
+                top: checkRect.top + down,
+            });
+        },
+    );
+    return result;
 }
 
-const overlap = (a: Rect, b: Rect) =>
-    a.left + a.width > b.left + 1 &&
-    b.left + b.width > a.left + 1 &&
-    a.top + a.height > b.top + 1 &&
-    b.top + b.height > a.top + 1;
+// How far one box would have to move to leave the other; 0 when they are apart.
+const getOverlapDepth = (a: Rect, b: Rect) =>
+    Math.max(
+        0,
+        Math.min(
+            a.left + a.width - b.left,
+            b.left + b.width - a.left,
+            a.top + a.height - b.top,
+            b.top + b.height - a.top,
+        ),
+    );
+
+const overlap = (a: Rect, b: Rect) => getOverlapDepth(a, b) > 1;
 
 // The element's box, with the room of its marker.
 function getRect(elt: HTMLElement): Rect {

@@ -19,7 +19,7 @@ export type GamePageSettings = {
     // How many wrong answers the page's task allows before it counts as wrong and the Wrong screen
     // offers Next in place of Try Again and Show Answer. Undefined: no limit.
     allowTriesPerTask: number | undefined;
-    // What Try Again does. false: every piece goes back where the author put it (a fresh start).
+    // What Try Again does. false: every piece goes back where it started (a fresh start).
     // true: the Wrong screen goes away and the pieces stay where the player left them.
     tryAgainKeepsPlayersWork: boolean;
     // Whether the Wrong screen offers Show Answer.
@@ -33,7 +33,8 @@ export type GamePageSettings = {
     goToPageWhenFinished: string | undefined;
     // Whether the choices of a Multiple Choice page, or the starting places of a drag page's pieces,
     // are in a random order: a new one each time the page starts, and on Play again, but not on Try
-    // Again, when the player is still answering the same question.
+    // Again, when the player is still answering the same question. On a page whose play comes from a
+    // script, the order is drawn only when the page starts.
     shuffleOptions: boolean;
     // Whether the page names any of the settings above, even at its default. A page that names
     // none plays as game pages did before these settings existed: its finished page offers no

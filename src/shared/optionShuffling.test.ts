@@ -79,9 +79,9 @@ function addElement(box: Box): HTMLElement {
     return element;
 }
 
-// Random numbers that put `count` options in the author's order turned by one: the last option goes
-// first. Each draw of an order takes count - 1 numbers.
-const turnByOne = () => 0.999999;
+// Random numbers that turn the author's order by one, so that the first option goes last.
+const firstGoesLast = () => 0;
+// Random numbers that turn it the other way. Each draw of an order takes count - 1 numbers.
 const lastGoesFirst = (count: number) => {
     // Fisher-Yates from the end: swapping each place with the one before turns the list.
     let i = count;
@@ -182,14 +182,57 @@ describe.each(["choices", "pieces"] as const)("a page of %s", (kind) => {
         expect(random).toHaveBeenCalledTimes(drawn);
 
         press("check-button");
-        random.mockImplementation(turnByOne); // leaves each option in its own place
+        random.mockImplementation(firstGoesLast);
         press("game-play-again-button");
         expect(placesOf(options)).toEqual([
+            "50px 110px",
             "50px 10px",
             "50px 60px",
-            "50px 110px",
         ]);
     });
+});
+
+test("after Play again, a piece dropped nowhere goes to its new start", () => {
+    const [piece] = makePage("pieces", column, {
+        shuffleOptions: true,
+        allowTriesPerTask: 1,
+    });
+    // jsdom lays nothing out: a piece is where its style says.
+    for (const elt of page.querySelectorAll<HTMLElement>("[data-name]")) {
+        Object.defineProperties(elt, {
+            offsetLeft: { get: () => parseFloat(elt.style.left) },
+            offsetTop: { get: () => parseFloat(elt.style.top) },
+        });
+    }
+    const random = vi.fn(lastGoesFirst(3));
+    play(random);
+    random.mockImplementation(firstGoesLast);
+    press("check-button");
+    press("game-play-again-button");
+    expect(placesOf([piece])).toEqual(["50px 110px"]);
+
+    piece.setPointerCapture = () => {};
+    const send = (type: string, x: number) =>
+        piece.dispatchEvent(
+            new MouseEvent(type, { bubbles: true, clientX: x, clientY: x }),
+        );
+    page.getBoundingClientRect = () => new DOMRect(0, 0, 600, 400);
+    Object.defineProperty(page, "offsetWidth", { value: 600 });
+    send("pointerdown", 100);
+    send("pointermove", 300);
+    expect(placesOf([piece]), "test setup: it moved").not.toEqual([
+        "50px 110px",
+    ]);
+    send("pointerup", 300);
+
+    expect(placesOf([piece])).toEqual(["50px 110px"]);
+});
+
+test("a piece that the page's language hides takes no part", () => {
+    const options = makePage("pieces", column);
+    options[1].classList.add("bloom-unused-in-lang");
+    play(firstGoesLast);
+    expect(placesOf(options)).toEqual(["50px 110px", "50px 60px", "50px 10px"]);
 });
 
 describe("the right answer", () => {
@@ -331,6 +374,70 @@ describe("options of different sizes", () => {
             [1020, 250, 160, 80],
         );
         expect(draw(options, swaps)).toEqual(["50px 60px", "50px 110px"]);
+    });
+
+    test("a column whose options overlap a little is still stacked, and overlaps no more", () => {
+        const options = makePage("pieces", [
+            [50, 10, 200, 42],
+            [50, 50, 200, 42],
+            [50, 90, 200, 90],
+        ]);
+        expect(draw(options, lastGoesFirst(3))).toEqual([
+            "50px 98px",
+            "50px 138px",
+            "50px 10px",
+        ]);
+    });
+
+    test("options lined up on the right stay so", () => {
+        const options = makePage("pieces", [
+            [400, 10, 100, 40],
+            [200, 60, 300, 40],
+        ]);
+        expect(draw(options, () => 0)).toEqual(["400px 60px", "200px 10px"]);
+    });
+
+    // In a layout that is neither a column nor a row, as these are.
+    const grid = (wide: number): Box[] => [
+        [100, 100, 40, 40],
+        [200, 80, 40, 100],
+        [100, 170, wide, 40],
+    ];
+    test("an order in which one option would cover another is drawn again", () => {
+        const options = makePage("pieces", grid(260));
+        const random = vi.fn(firstGoesLast);
+        // The wide one fits only at the bottom: anywhere else it covers a neighbor.
+        random.mockReturnValueOnce(0).mockReturnValueOnce(0);
+        const places = draw(options, random);
+        expect(places[2]).toBe("100px 170px");
+    });
+
+    test("no option leaves the page", () => {
+        const options = makePage("choices", [
+            [40, 10, 60, 40],
+            [300, 60, 200, 40],
+        ]);
+        // Centered on the first place, the wide one would start left of the page.
+        expect(draw(options, () => 0)).toEqual(["40px 10px", "300px 60px"]);
+    });
+
+    test("the radio button of a choice has room beside a wide neighbor", () => {
+        const boxes: Box[] = [
+            [200, 100, 60, 40],
+            [350, 80, 60, 80],
+            [200, 200, 60, 40],
+            [350, 200, 200, 40],
+        ];
+        // The wide one goes to the first place, where it reaches to 20 pixels from the next choice:
+        // enough without radio buttons, but not for the 34 that one takes.
+        const wideGoesFirst = lastGoesFirst(4);
+        const cards = makePage("choices", boxes);
+        page.setAttribute("data-show-choice-markers", "false");
+        const withoutMarkers = draw(cards, wideGoesFirst);
+        expect(withoutMarkers[3]).toBe("130px 100px");
+
+        const radios = makePage("choices", boxes);
+        expect(draw(radios, lastGoesFirst(4))).not.toEqual(withoutMarkers);
     });
 
     test("options whose bubbles are drawn apart from them stay where they are", () => {
