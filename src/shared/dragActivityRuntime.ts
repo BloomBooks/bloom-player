@@ -639,6 +639,7 @@ const putPageBackAsAtStart = (page: HTMLElement) => {
     removeShuffledSentences(page);
     prepareOrderSentenceActivity(page);
     stopPlayAllVideoPlayback();
+    stopVideosOfPage(page);
     // A video piece that the player tapped plays outside the queue that stopPlayAllVideoPlayback
     // rewinds (see playVideo), so it would still show where it stopped.
     page.querySelectorAll<HTMLVideoElement>("[data-draggable-id] video").forEach(
@@ -934,6 +935,15 @@ export function setReportScore(
     reportScore = reportScoreFunction;
 }
 
+// The host sets a function that stops the videos that it is playing on the page, such as the video
+// answers of a Multiple Choice page. It is called when the reader presses a button of the game, so
+// that those videos do not play over what the button shows. Until it is set, they play on.
+let stopVideosOfPage: (page: HTMLElement) => void = () => {};
+
+export function setStopVideosOfPage(stop: (page: HTMLElement) => void) {
+    stopVideosOfPage = stop;
+}
+
 // Reports a score to the host, for the play of a page that performCheck does not judge.
 export function reportScoreToHost(possible: number, actual: number) {
     reportScore(possible, actual);
@@ -1048,6 +1058,7 @@ const showCorrect = (e: MouseEvent) => {
     if (!currentPage) {
         return; // huh?? but makes TS happy
     }
+    stopVideosOfPage(currentPage);
     const videoElements = isMultipleChoicePage(currentPage)
         ? selectRightAnswers(currentPage)
         : putPiecesInTheirTargets(currentPage);
@@ -1406,6 +1417,7 @@ export const performTryAgain = (e: MouseEvent) => {
     }
     // If we're still playing video, e.g. a 'wrong' video, stop it.
     stopPlayAllVideoPlayback();
+    stopVideosOfPage(page);
 };
 
 export const classSetter = (
@@ -1542,6 +1554,7 @@ export function playCorrectOrWrongSound(
 // Show the Correct or Wrong state, play its sound, and then play the narration and videos of the
 // items that state shows. A page whose play comes from a script (scriptedGamePlay.ts) uses it too.
 export function showCorrectOrWrongItems(page: HTMLElement, correct: boolean) {
+    stopVideosOfPage(page);
     classSetter(page, "drag-activity-correct", correct);
     classSetter(page, "drag-activity-wrong", !correct);
 
@@ -1571,6 +1584,8 @@ export function showCorrectOrWrongItems(page: HTMLElement, correct: boolean) {
             videoElements.push(...Array.from(e.getElementsByTagName("video")));
         });
         const playables = getAudioSentences(possibleNarrationElements);
+        // The reader may have started a video of the page while the sound played.
+        if (videoElements.length > 0) stopVideosOfPage(page);
         playAllVideo(videoElements, () => playAllAudio(playables, page));
     };
     playCorrectOrWrongSound(page, correct, playOtherStuff);

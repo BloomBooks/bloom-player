@@ -81,6 +81,7 @@ import { logSound } from "./videoRecordingSupport";
 import {
     kLegacyCanvasElementSelector,
     playSoundOf,
+    setStopVideosOfPage,
 } from "./shared/dragActivityRuntime";
 import {
     addScrollbarsToPage,
@@ -459,6 +460,7 @@ export class BloomPlayerCore extends React.Component<IProps, IPlayerState> {
         });
 
         setReportGamePageChange(this.keepPlayerOnPageWhileItAsks);
+        setStopVideosOfPage((page) => this.video?.stopVideosOfPage(page));
 
         // March 2020 - Andrew/JohnH got confused about this line because 1) we don't actually *know* the
         // previous props & state, so it's a bit bogus (but it does work), and 2) when we remove it
@@ -1416,6 +1418,7 @@ export class BloomPlayerCore extends React.Component<IProps, IPlayerState> {
     public componentWillUnmount() {
         this.pauseAllMultimedia();
         setReportGamePageChange(() => {});
+        setStopVideosOfPage(() => {});
         // A game's script may have timers running.
         this.activityManager.stopCurrentActivity();
         forgetGameScores();
