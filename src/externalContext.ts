@@ -129,6 +129,18 @@ export function logError(logMessage: string) {
     sendMessageToHost({ messageType: "logError", message: logMessage });
 }
 
+let reviewLoginCallback: ((message: any) => void) | undefined;
+export function setReviewLoginCallback(callback: (message: any) => void) {
+    reviewLoginCallback = callback;
+}
+/** The host answers, and answers again whenever someone signs in or out. */
+export function requestReviewLogin(book: {
+    bookInstanceId: string;
+    bookUrl: string;
+}) {
+    sendMessageToHost({ messageType: "requestReviewLogin", ...book });
+}
+
 let externalControlCallback: ((data: any) => void) | null = null;
 export function setExternalControlCallback(callback: (data: any) => void) {
     externalControlCallback = callback;
@@ -215,6 +227,10 @@ export function receiveMessage(data: any) {
     // This is the callback we requested by sending requestCapabilities
     if (messageType === "capabilities" && capabilitiesCallback) {
         capabilitiesCallback(message);
+    }
+
+    if (messageType === "reviewLogin") {
+        reviewLoginCallback?.(message);
     }
 
     if (messageType === "control" && externalControlCallback) {

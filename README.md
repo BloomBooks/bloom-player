@@ -214,6 +214,27 @@ Default: none
 
 Bloom Editor uses these when it previews a book or records it as a video. Other hosts shouldn't need them: `videoPreviewMode`, `videoSettings`, `reportSoundLog`, `useOriginalPageSize`, `roundPageWidthToNearestK` and `roundMarginToNearestK`.
 
+## Letting people comment on a book
+
+People can comment on the pages of a book that is on Bloom Library, in a panel that a button in the app bar opens. The server decides who may: anyone signed in, on a draft; on any other book, only its uploader and staff. For everyone else, and when there is no internet connection, there is no button.
+
+Your host only has to tell bloom-player who is signed in to Bloom Library. When bloom-player opens a book, or a link takes the reader to another one, it posts the message `{ messageType: "requestReviewLogin", bookInstanceId, bookUrl }`. Answer it, and send the answer again whenever someone signs in or out, by posting this to the player as a JSON string:
+
+```js
+{
+  messageType: "reviewLogin",
+  sessionToken: "...", // of the Bloom Library (Parse) login; leave it out when nobody is signed in
+  email: "someone@example.com",
+  parseEnvironment: "prod", // or "dev" for a login to dev.bloomlibrary.org
+  // The rest is optional:
+  bookInstanceId: "0b82aab3-61fb-429e-864f-ce7671a3d372", // when the answer is only for this book...
+  bookId: "ZWI7FUQnDd", // ...and that book's id on Bloom Library
+  apiUrl: "https://api.bloomlibrary.org/v1",
+}
+```
+
+Without `bookId`, the server finds the book by its Instance ID. When several people have uploaded the book, it takes the user's own upload, and refuses if there is none, so give the `bookId` if your host knows which upload it is showing.
+
 ## How to support books that link to other books
 
 Some books are designed to be published together as a collection. These books may link to each other using underlined phrases or buttons. Users can click on these links and also backtrack. You can see examples of this in the Storybook stories under "MultiBook".

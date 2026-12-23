@@ -355,6 +355,31 @@ We just make them follow the main content normally. */
     // I think we're done with IE6 *width: 100%; // IE6
 }
 
+.control-bar .commentButton {
+    &.pressed,
+    &.pressed:hover {
+        background-color: @bloomRed;
+        color: white;
+    }
+    .commentCount {
+        position: absolute;
+        // These are from the edges of the icon, not those of the button.
+        top: -10px;
+        right: -12px;
+        box-sizing: border-box;
+        min-width: 18px;
+        height: 18px;
+        padding: 0 5px;
+        border-radius: 9px;
+        background-color: white;
+        color: @bloomGrey;
+        font-size: 12px;
+        font-weight: bold;
+        line-height: 18px;
+        text-align: center;
+    }
+}
+
 .control-bar .button.disabled {
     color: @disabledButton;
 }
