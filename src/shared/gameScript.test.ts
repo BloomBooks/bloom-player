@@ -1,3 +1,4 @@
+import { forgetDragHint, kDragHintClass } from "./dragHint";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { playInitialElements, setReportScore } from "./dragActivityRuntime";
 import {
@@ -660,5 +661,31 @@ describe("the page's recordings", () => {
         page.removeAttribute("data-game-script");
         playInitialElements(page, false);
         expect(playAllAudio).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe("the hint that pieces can be dragged", () => {
+    test("waits for a slow script, and is not put back with the page", async () => {
+        vi.useFakeTimers();
+        forgetDragHint();
+        const page = makePage();
+        page.insertAdjacentHTML("beforeend", "<div data-draggable-id='a'></div>");
+        const piece = page.querySelector<HTMLElement>("[data-draggable-id]")!;
+        Object.defineProperty(piece, "offsetWidth", { value: 60 });
+        const hint = () => page.querySelector(`.${kDragHintClass}`);
+        let load: (module: GameScriptModule) => void = () => {};
+        await showPage(page, () => new Promise((resolve) => (load = resolve)));
+
+        vi.advanceTimersByTime(5000);
+        expect(hint()).toBeNull();
+        load(makeScript().module);
+        await settle();
+        vi.advanceTimersByTime(2100);
+        expect(hint()).not.toBeNull();
+
+        piece.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+        leavePage(page); // which puts the page back as its author made it
+        expect(hint()).toBeNull();
+        vi.useRealTimers();
     });
 });

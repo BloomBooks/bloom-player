@@ -10,6 +10,8 @@ export const kDragHintClass = "game-drag-hint";
 
 const kWaitMs = 2000;
 
+const kPieceSelector = "[data-draggable-id]";
+
 // Material's "touch app", as a path in a 24 x 24 box. The tip of its finger is at (11.5, 9).
 const kHandIcon =
     "M9 11.24V7.5a2.5 2.5 0 0 1 5 0v3.74c1.21-.81 2-2.18 2-3.74C16 5.01 13.99 3 11.5 3S7 5.01 7 7.5c0 1.56.79 2.93 2 3.74zm9.84 4.63l-4.54-2.26c-.17-.07-.35-.11-.54-.11H13v-6a1.5 1.5 0 0 0-3 0v10.74l-3.43-.72c-.08-.01-.15-.03-.24-.03-.31 0-.59.13-.79.33l-.79.8 4.94 4.94c.27.27.65.44 1.06.44h6.79c.75 0 1.33-.55 1.44-1.28l.75-5.27c.01-.07.02-.14.02-.2 0-.62-.38-1.16-.91-1.38z";
@@ -26,10 +28,11 @@ export function forgetDragHint() {
     hasPlayerTouchedPiece = false;
 }
 
-// Play of the page has begun, with these pieces to drag.
-export function startDragHint(page: HTMLElement, pieces: HTMLElement[]) {
+// Play of the page has begun. On a page with a script, it begins when the script does (gameScript.ts):
+// before that nothing can be dragged, and the page is recorded as the author made it.
+export function startDragHint(page: HTMLElement) {
     stopDragHint();
-    if (hasPlayerTouchedPiece || pieces.length === 0) return;
+    if (hasPlayerTouchedPiece || !page.querySelector(kPieceSelector)) return;
     const thisPage = page.id || page;
     pageWithHint = pageWithHint ?? thisPage;
     if (pageWithHint !== thisPage) return;
@@ -43,12 +46,12 @@ export function startDragHint(page: HTMLElement, pieces: HTMLElement[]) {
     };
     const waitAndShow = () => {
         timer = setTimeout(() => {
-            hint = showHint(pieces);
+            if (!isResultShowing(page)) hint = showHint(page);
         }, kWaitMs);
     };
     const handleTouch = (e: Event) => {
         hide();
-        if (pieces.some((piece) => piece.contains(e.target as Node))) {
+        if ((e.target as Element).closest(kPieceSelector)) {
             hasPlayerTouchedPiece = true;
             stopDragHint();
         } else {
@@ -70,9 +73,17 @@ export function stopDragHint() {
     stopShownHint = undefined;
 }
 
+// Whether the page shows the result of a check, or the answer, when there is nothing to drag.
+const isResultShowing = (page: HTMLElement) =>
+    ["correct", "wrong", "solution"].some((result) =>
+        page.parentElement?.classList.contains(`drag-activity-${result}`),
+    );
+
 // Puts the hand and the copy over the first piece that shows, and returns them in one element.
-function showHint(pieces: HTMLElement[]): HTMLElement | undefined {
-    const shown = pieces.filter((piece) => piece.offsetWidth > 0);
+function showHint(page: HTMLElement): HTMLElement | undefined {
+    const shown = Array.from(
+        page.querySelectorAll<HTMLElement>(kPieceSelector),
+    ).filter((piece) => piece.offsetWidth > 0);
     // A copy of a video would show nothing until it had loaded.
     const piece = shown.find((p) => !p.querySelector("video")) ?? shown[0];
     if (!piece) return undefined;

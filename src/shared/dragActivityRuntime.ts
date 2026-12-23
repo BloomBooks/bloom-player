@@ -380,7 +380,7 @@ export function prepareActivity(
 
     prepareOrderSentenceActivity(page);
 
-    startDragHint(page, draggables);
+    if (!page.hasAttribute(kGameScriptAttribute)) startDragHint(page);
 
     prepareMultipleChoice(page, updateCheckButton);
 

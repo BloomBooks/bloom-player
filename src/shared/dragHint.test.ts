@@ -16,24 +16,27 @@ afterEach(() => {
     document.body.innerHTML = "";
 });
 
+const giveSize = (piece: HTMLElement) =>
+    ["offsetWidth", "offsetHeight"].forEach((side) =>
+        Object.defineProperty(piece, side, { value: 60, configurable: true }),
+    );
+
 // A page with a button and pieces, which have the sizes that jsdom does not give.
 function makePage(id: string, pieces = ['<p id="words">one</p>']) {
     const page = document.createElement("div");
     page.id = id;
+    const wrapper = document.createElement("div");
+    wrapper.appendChild(page);
     page.innerHTML =
         `<button></button>` +
         pieces
             .map((html, i) => `<div data-draggable-id="${i}">${html}</div>`)
             .join("");
-    document.body.appendChild(page);
+    document.body.appendChild(wrapper);
     const elements = Array.from(
         page.querySelectorAll<HTMLElement>("[data-draggable-id]"),
     );
-    elements.forEach((e) =>
-        ["offsetWidth", "offsetHeight"].forEach((side) =>
-            Object.defineProperty(e, side, { value: 60, configurable: true }),
-        ),
-    );
+    elements.forEach(giveSize);
     return { page, pieces: elements, button: page.querySelector("button")! };
 }
 const hintOn = (page: HTMLElement) => page.querySelector(`.${kDragHintClass}`);
@@ -43,7 +46,7 @@ const touch = (elt: Element) =>
 describe("the hint that pieces can be dragged", () => {
     test("comes when the player has touched nothing for two seconds", () => {
         const { page, pieces } = makePage("first");
-        startDragHint(page, pieces);
+        startDragHint(page);
         vi.advanceTimersByTime(1900);
         expect(hintOn(page)).toBeNull();
         vi.advanceTimersByTime(200);
@@ -52,7 +55,7 @@ describe("the hint that pieces can be dragged", () => {
 
     test("the copy of the piece is not one that the game would count", () => {
         const { page, pieces } = makePage("first");
-        startDragHint(page, pieces);
+        startDragHint(page);
         vi.advanceTimersByTime(2100);
         expect(hintOn(page)!.textContent).toContain("one");
         expect(page.querySelectorAll("[data-draggable-id]").length).toBe(1);
@@ -61,7 +64,7 @@ describe("the hint that pieces can be dragged", () => {
 
     test("stops at a touch anywhere, and comes back after another wait", () => {
         const { page, pieces, button } = makePage("first");
-        startDragHint(page, pieces);
+        startDragHint(page);
         vi.advanceTimersByTime(2100);
         touch(button);
         expect(hintOn(page)).toBeNull();
@@ -71,33 +74,33 @@ describe("the hint that pieces can be dragged", () => {
 
     test("never comes back in the book once the player has touched a piece", () => {
         const { page, pieces } = makePage("first");
-        startDragHint(page, pieces);
+        startDragHint(page);
         vi.advanceTimersByTime(2100);
         touch(pieces[0].firstElementChild!);
         expect(hintOn(page)).toBeNull();
         vi.advanceTimersByTime(5000);
-        startDragHint(page, pieces);
+        startDragHint(page);
         vi.advanceTimersByTime(5000);
         expect(hintOn(page)).toBeNull();
     });
 
     test("is only on the first page with pieces, until another book opens", () => {
         const noPieces = makePage("no-pieces", []);
-        startDragHint(noPieces.page, noPieces.pieces);
+        startDragHint(noPieces.page);
         const first = makePage("first");
-        startDragHint(first.page, first.pieces);
+        startDragHint(first.page);
         const second = makePage("second");
-        startDragHint(second.page, second.pieces);
+        startDragHint(second.page);
         vi.advanceTimersByTime(5000);
         expect(hintOn(first.page)).toBeNull(); // the player has left it
         expect(hintOn(second.page)).toBeNull();
 
-        startDragHint(first.page, first.pieces);
+        startDragHint(first.page);
         vi.advanceTimersByTime(2100);
         expect(hintOn(first.page)).not.toBeNull();
 
         forgetDragHint();
-        startDragHint(second.page, second.pieces);
+        startDragHint(second.page);
         vi.advanceTimersByTime(2100);
         expect(hintOn(first.page)).toBeNull();
         expect(hintOn(second.page)).not.toBeNull();
@@ -105,9 +108,31 @@ describe("the hint that pieces can be dragged", () => {
 
     test("shows a piece without a video when there is one", () => {
         const { page, pieces } = makePage("first", ["<video></video>", "two"]);
-        startDragHint(page, pieces);
+        startDragHint(page);
         vi.advanceTimersByTime(2100);
         expect(hintOn(page)!.textContent).toContain("two");
         expect(hintOn(page)!.querySelector("video")).toBeNull();
     });
+
+    test("knows a piece that a script added after play began", () => {
+        const { page, pieces } = makePage("first");
+        startDragHint(page);
+        const added = pieces[0].cloneNode(true) as HTMLElement;
+        page.appendChild(added);
+        touch(added);
+        vi.advanceTimersByTime(5000);
+        expect(hintOn(page)).toBeNull();
+    });
+
+    test.each(["correct", "wrong", "solution"])(
+        "does not show over a page in the state %s",
+        (result) => {
+            const { page, button } = makePage("first");
+            startDragHint(page);
+            page.parentElement!.classList.add(`drag-activity-${result}`);
+            touch(button);
+            vi.advanceTimersByTime(5000);
+            expect(hintOn(page)).toBeNull();
+        },
+    );
 });
