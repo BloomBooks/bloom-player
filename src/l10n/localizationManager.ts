@@ -1,4 +1,8 @@
 import i18nData from "./all-messages.json"; // file created at build time
+// The English strings that the code is written against. all-messages.json holds only the
+// translations that come from Crowdin, so English comes from its source. Without it, an English
+// reader finds no English string and falls through to the book's other languages.
+import englishMessages from "./en/messages.json";
 
 // Handles loading and retrieving of localization data.
 //
@@ -30,7 +34,9 @@ class LocalizationManagerImplementation {
         }
         this.isSetup = true;
 
-        const i18nDataToUse = i18nDataOverride ? i18nDataOverride : i18nData;
+        const i18nDataToUse = i18nDataOverride
+            ? i18nDataOverride
+            : { ...i18nData, en: englishMessages };
 
         Object.keys(i18nDataToUse).forEach((lang) => {
             const strings = i18nDataToUse[lang];
