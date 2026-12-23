@@ -37,6 +37,11 @@ fallback or a small polyfill if needed. A book-folder activity script needs ES m
 61+. `e2e/bundle-browser-support.spec.ts` checks the built bundle's syntax and APIs against both,
 and `pnpm test:old-chromium` runs it in the real Chrome; see Preflight checks below.
 
+Don't write an `async` arrow function inside a component that is itself an arrow function
+(`const X = () => { const save = async () => ... }`): esbuild then wraps the whole bundle as a
+module ending in `export default`, and the player never loads. The test "the built player bundle
+parses in chrome 54" catches it. Use `.then`, or an `async function` outside the component.
+
 `browserslist` is the one place the versions are set. The JS build target, the lint's syntax level
 and the smoke test follow its Chrome entry; the CSS target and the API check follow every entry. To
 change the Chrome version, change these together:
