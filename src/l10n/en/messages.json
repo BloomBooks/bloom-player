@@ -78,5 +78,133 @@
     "Version.Problem.Host": {
         "message": "This book uses the feature {feature} and requires a newer version of {host} to read it. Please upgrade to the latest version.",
         "description": "Please make sure that your translation contains {feature} and {host} as placeholders; they will be replaced with actual data. Do not translate those words. Host is the name of the app that should be upgraded, e.g., Bloom Reader."
+    },
+    "Review.Page": {
+        "message": "Page {number}",
+        "description": "{number} is a page number"
+    },
+    "Review.UnnumberedPage": {
+        "message": "Unnumbered page",
+        "description": "stands in place of 'Page 3' for a page that has no number, such as the title page"
+    },
+    "Review.Comments": {
+        "message": "Comments",
+        "description": "in the panel where people comment on the pages of a book"
+    },
+    "Review.Close": {
+        "message": "Close",
+        "description": "in the panel where people comment on the pages of a book"
+    },
+    "Review.AllPages": {
+        "message": "All pages",
+        "description": "in the panel where people comment on the pages of a book"
+    },
+    "Review.WhichComments": {
+        "message": "Which comments to show",
+        "description": "in the panel where people comment on the pages of a book"
+    },
+    "Review.All": {
+        "message": "All",
+        "description": "in the panel where people comment on the pages of a book"
+    },
+    "Review.Resolved": {
+        "message": "Resolved",
+        "description": "a checkbox that marks a comment as dealt with, and a choice in the menu that says which comments to show"
+    },
+    "Review.Unresolved": {
+        "message": "Unresolved",
+        "description": "in the panel where people comment on the pages of a book"
+    },
+    "Review.None": {
+        "message": "No comments to show here.",
+        "description": "in the panel where people comment on the pages of a book"
+    },
+    "Review.NewComment": {
+        "message": "New comment: {page}",
+        "description": "{page} is something like 'Page 3'"
+    },
+    "Review.Comment": {
+        "message": "Comment",
+        "description": "in the panel where people comment on the pages of a book"
+    },
+    "Review.ResolvedBy": {
+        "message": "Resolved by {name}",
+        "description": "{name} is the person who marked the comment as dealt with"
+    },
+    "Review.BeingWorkedOn": {
+        "message": "{name} is working on this",
+        "description": "{name} is the program or person that is making the change that a comment asks for"
+    },
+    "Review.PageChanged": {
+        "message": "This page has changed since this comment.",
+        "description": "in the panel where people comment on the pages of a book"
+    },
+    "Review.Reply": {
+        "message": "Reply",
+        "description": "in the panel where people comment on the pages of a book"
+    },
+    "Review.Edited": {
+        "message": "(edited)",
+        "description": "in the panel where people comment on the pages of a book"
+    },
+    "Review.EditComment": {
+        "message": "Edit comment",
+        "description": "in the panel where people comment on the pages of a book"
+    },
+    "Review.Save": {
+        "message": "Save",
+        "description": "in the panel where people comment on the pages of a book"
+    },
+    "Review.Edit": {
+        "message": "Edit",
+        "description": "in the panel where people comment on the pages of a book"
+    },
+    "Review.Delete": {
+        "message": "Delete",
+        "description": "in the panel where people comment on the pages of a book"
+    },
+    "Review.Cancel": {
+        "message": "Cancel",
+        "description": "in the panel where people comment on the pages of a book"
+    },
+    "Review.Picture": {
+        "message": "The page, with highlighting",
+        "description": "in the panel where people comment on the pages of a book"
+    },
+    "Review.Highlight": {
+        "message": "Highlight on the page",
+        "description": "in the panel where people comment on the pages of a book"
+    },
+    "Review.Failed": {
+        "message": "That could not be saved. Please try again.",
+        "description": "in the panel where people comment on the pages of a book"
+    },
+    "Review.PictureFailed": {
+        "message": "The picture could not be made. Try again, or cancel and describe it in words.",
+        "description": "in the panel where people comment on the pages of a book"
+    },
+    "Review.DrawOnPage": {
+        "message": "Draw on the page. Press Done or Cancel to go back to the book.",
+        "description": "in the panel where people comment on the pages of a book"
+    },
+    "Review.Undo": {
+        "message": "Undo",
+        "description": "in the panel where people comment on the pages of a book"
+    },
+    "Review.Done": {
+        "message": "Done",
+        "description": "in the panel where people comment on the pages of a book"
+    },
+    "Review.DeletePicture": {
+        "message": "Delete picture",
+        "description": "tooltip for the button on the picture that goes with a comment someone is writing"
+    },
+    "Review.Cover": {
+        "message": "Cover",
+        "description": "stands in place of 'Page 3' for the front cover of the book"
+    },
+    "Review.BackCover": {
+        "message": "Back cover",
+        "description": "stands in place of 'Page 3' for the back cover of the book"
     }
 }

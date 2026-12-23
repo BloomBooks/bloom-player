@@ -1,0 +1,389 @@
+import { expect, test } from "@playwright/test";
+import {
+    choosePanelFilter,
+    commentButton,
+    drawAcrossPage,
+    FakeReviewServer,
+    highlightAcrossPage,
+    highlightOverlay,
+    lookAtPicture,
+    newCommentBox,
+    openBookInHost,
+    openReviewPanel,
+    player,
+    reviewPanel,
+    reviewThread,
+    shownPage,
+    takePictureOfShownPage,
+    turnToNextPage,
+} from "./reviewHelpers";
+
+// Commenting on the pages of a book (src/review).
+
+const kGames = "/testBooks/Bloom games-2027 Games/Bloom games-2027 Games.htm";
+const kTwoLanguages = "/testBooks/drag and drop games/index.htm";
+const kLogin = {
+    sessionToken: "a-token",
+    email: "reviewer@example.com",
+    parseEnvironment: "dev",
+};
+const kOtherPage = { pageId: "a-later-page", pageNumber: "9" };
+
+test("someone comments, highlights, replies, edits, resolves and deletes", async ({
+    page,
+}) => {
+    const server = await FakeReviewServer.install(page);
+    await openBookInHost(page, kGames, kLogin);
+    await expect(commentButton(page)).toBeVisible();
+    // Nothing is unresolved, so the panel waits to be asked for.
+    await expect(reviewPanel(page)).toBeHidden();
+    await turnToNextPage(page);
+    const pageId = await shownPage(page).getAttribute("id");
+
+    await openReviewPanel(page);
+    await expect(newCommentBox(page)).toBeFocused();
+    // Elsewhere in the player, the space bar is Play and Pause.
+    await page.keyboard.type("A misspelled word");
+    await expect(newCommentBox(page)).toHaveValue("A misspelled word");
+    const pageAsShown = await takePictureOfShownPage(page);
+    await highlightAcrossPage(page);
+    // Turning the page while writing leaves the comment about the page it was begun on.
+    await turnToNextPage(page);
+    await newCommentBox(page).press("Enter");
+    // The panel now shows the other page's comments.
+    await reviewPanel(page).getByRole("button", { name: "All pages" }).click();
+    const thread = reviewThread(page, "A misspelled word");
+    await expect(thread.getByRole("img")).toBeVisible();
+    await expect(newCommentBox(page)).toHaveValue("");
+
+    const sent = server.posts[0].body;
+    expect(server.tokenSent).toBe("a-token");
+    expect(sent.pageId).toBe(pageId);
+    expect(sent.pageNumber).toBe("1");
+    expect(sent.languageTag).toBe("en");
+    expect(sent.playerVersion).toMatch(/^\d+\./);
+    expect(sent.playerSize).toBe("1280x720");
+    expect(sent.pageHtml).toContain(`id="${pageId}"`);
+    // The picture has everything where the page has it, and see-through orange where the line was
+    // drawn, across the middle.
+    const picture = await lookAtPicture(page, sent.screenshot);
+    const original = await lookAtPicture(page, pageAsShown);
+    expect(original.contentBox[2]).toBeGreaterThan(original.contentBox[0]);
+    original.contentBox.forEach((edge, i) =>
+        expect(Math.abs(picture.contentBox[i] - edge)).toBeLessThan(0.02),
+    );
+    const orange = [255, 106, 0];
+    picture.middle.forEach((value, i) =>
+        expect(
+            Math.abs(value - (0.4 * original.middle[i] + 0.6 * orange[i])),
+        ).toBeLessThan(15),
+    );
+
+    await thread.getByRole("textbox", { name: "Reply" }).fill("In two places");
+    await thread.getByRole("textbox", { name: "Reply" }).press("Enter");
+    await expect(thread).toContainText("In two places");
+
+    await thread.getByRole("button", { name: "Edit" }).last().click();
+    await thread
+        .getByRole("textbox", { name: "Edit comment" })
+        .fill("In three places");
+    await thread.getByRole("button", { name: "Save" }).click();
+    await expect(thread).toContainText("In three places");
+    await expect(thread).toContainText("(edited)");
+
+    // The comment that started the thread has a reply, so only the reply can be deleted.
+    const deleteButton = thread.getByRole("button", { name: "Delete" });
+    await expect(deleteButton).toHaveCount(1);
+    await deleteButton.click();
+    await expect(thread).not.toContainText("In three places");
+
+    const resolved = thread.getByRole("checkbox", { name: "Resolved" });
+    await expect(resolved).not.toBeChecked();
+    await resolved.click();
+    await expect(thread).toBeHidden();
+    await choosePanelFilter(page, "Resolved");
+    await expect(thread).toContainText("Resolved by reviewer");
+    await expect(resolved).toBeChecked();
+    await resolved.click();
+    await choosePanelFilter(page, "Unresolved");
+    await expect(thread).toBeVisible();
+
+    await deleteButton.click();
+    await expect(thread).toBeHidden();
+    expect(server.threads).toEqual([]);
+});
+
+test("a drawing goes with its comment when the user does not press Done", async ({
+    page,
+}) => {
+    const server = await FakeReviewServer.install(page);
+    await openBookInHost(page, kGames, kLogin);
+    await openReviewPanel(page);
+    await drawAcrossPage(page);
+    await newCommentBox(page).fill("Look here");
+    await newCommentBox(page).press("Enter");
+    await expect(
+        reviewThread(page, "Look here").getByRole("img"),
+    ).toBeVisible();
+    await expect(highlightOverlay(page)).toBeHidden();
+    expect(server.posts[0].body.screenshot).toMatch(/^data:image\/jpeg/);
+    await expect(newCommentBox(page)).toHaveValue("");
+});
+
+test("what is typed while drawing is kept, and closing the panel keeps the drawing", async ({
+    page,
+}) => {
+    await FakeReviewServer.install(page);
+    await openBookInHost(page, kGames, kLogin);
+    await openReviewPanel(page);
+    await drawAcrossPage(page);
+    await newCommentBox(page).fill("Look here");
+    await reviewPanel(page).getByRole("button", { name: "Close" }).click();
+    await expect(reviewPanel(page)).toBeHidden();
+    await expect(highlightOverlay(page)).toBeHidden();
+    await openReviewPanel(page);
+    await expect(newCommentBox(page)).toHaveValue("Look here");
+    await expect(reviewPanel(page).getByRole("img")).toBeVisible();
+
+    await reviewPanel(page)
+        .getByRole("button", { name: "Delete picture" })
+        .click();
+    await expect(reviewPanel(page).getByRole("img")).toHaveCount(0);
+    await expect(newCommentBox(page)).toHaveValue("Look here");
+});
+
+test("a comment is not sent without its drawing when the picture cannot be made", async ({
+    page,
+}) => {
+    const server = await FakeReviewServer.install(page);
+    await openBookInHost(page, kGames, kLogin);
+    await openReviewPanel(page);
+    await drawAcrossPage(page);
+    await shownPage(page).evaluate(() => {
+        HTMLCanvasElement.prototype.toDataURL = () => {
+            throw new Error("no picture");
+        };
+    });
+    await newCommentBox(page).fill("Look here");
+    await newCommentBox(page).press("Enter");
+    await expect(highlightOverlay(page).getByRole("alert")).toContainText(
+        "The picture could not be made",
+    );
+    await expect(newCommentBox(page)).toHaveValue("Look here");
+    expect(server.posts).toEqual([]);
+});
+
+test("keys that turn pages do not turn them from the panel, or while drawing", async ({
+    page,
+}) => {
+    await FakeReviewServer.install(page);
+    await openBookInHost(page, kGames, kLogin);
+    await turnToNextPage(page);
+    const pageId = (await shownPage(page).getAttribute("id"))!;
+    await openReviewPanel(page);
+    await newCommentBox(page).fill("bc");
+    await page.keyboard.press("Home");
+    await page.keyboard.type("a");
+    await expect(newCommentBox(page)).toHaveValue("abc");
+    await reviewPanel(page).getByRole("button", { name: "All pages" }).focus();
+    for (const key of ["End", "ArrowRight"]) await page.keyboard.press(key);
+
+    await drawAcrossPage(page);
+    for (const key of ["End", "ArrowRight"]) await page.keyboard.press(key);
+    // A page would have turned by now.
+    await page.waitForTimeout(600);
+    await expect(shownPage(page)).toHaveAttribute("id", pageId);
+    await highlightOverlay(page)
+        .getByRole("button", { name: "Cancel" })
+        .click();
+    await turnToNextPage(page);
+});
+
+test("an unsent reply survives a page turn and someone else resolving the thread", async ({
+    page,
+}) => {
+    const server = await FakeReviewServer.install(page);
+    await openBookInHost(page, kGames, kLogin);
+    const thread = server.add(
+        {
+            pageId: (await shownPage(page).getAttribute("id"))!,
+            pageNumber: "",
+        },
+        "Too fast",
+    );
+    await openReviewPanel(page);
+    const reply = reviewThread(page, "Too fast").getByRole("textbox", {
+        name: "Reply",
+    });
+    await reply.fill("Which part?");
+    await turnToNextPage(page);
+    await expect(reply).toBeHidden();
+    await player(page).locator(".swiper-button-prev").click();
+    await expect(reply).toHaveValue("Which part?");
+
+    thread.resolvedAt = "2026-12-22T16:00:00Z";
+    thread.resolvedByName = "ana";
+    await reviewPanel(page).getByRole("button", { name: "Close" }).click();
+    await openReviewPanel(page);
+    await expect(reviewThread(page, "Too fast")).toContainText(
+        "Resolved by ana",
+    );
+    await expect(reply).toHaveValue("Which part?");
+});
+
+test("an answer that comes after the reader has gone to another book stays out of it", async ({
+    page,
+}) => {
+    const server = await FakeReviewServer.install(page);
+    await openBookInHost(
+        page,
+        "/testBooks/multibook-index/index.htm#653f29c1-665b-4d63-a061-086401abc106",
+        kLogin,
+    );
+    await openReviewPanel(page);
+    await newCommentBox(page).fill("About the index");
+    const letAnswerGo = server.holdNextPost();
+    await newCommentBox(page).press("Enter");
+    await expect.poll(() => server.posts.length).toBe(1);
+    // The address of this book names a page of it too.
+    expect(server.posts[0].body.pageHtml).toContain("another book");
+    const firstBook = server.bookAsked;
+    server.threads = [];
+    // The reader follows a link to another book.
+    await player(page)
+        .locator(".swiper-slide-active a", { hasText: "Crab Page" })
+        .first()
+        .click();
+    await expect.poll(() => server.bookAsked).not.toBe(firstBook);
+    letAnswerGo();
+    await openReviewPanel(page);
+    await choosePanelFilter(page, "All");
+    await reviewPanel(page).getByRole("button", { name: "All pages" }).click();
+    await expect(reviewPanel(page)).toContainText("No comments to show here.");
+});
+
+test("a comment records the language that the reader chose", async ({
+    page,
+}) => {
+    const server = await FakeReviewServer.install(page);
+    await openBookInHost(page, kTwoLanguages, kLogin);
+    await player(page).getByRole("button", { name: "Choose Language" }).click();
+    await player(page).locator("label", { hasText: "English" }).click();
+    await openReviewPanel(page);
+    await newCommentBox(page).fill("Odd wording");
+    await newCommentBox(page).press("Enter");
+    await expect(reviewThread(page, "Odd wording")).toBeVisible();
+    expect(server.posts[0].body.languageTag).toBe("en");
+});
+
+for (const viewport of [
+    { width: 1280, height: 720 },
+    { width: 420, height: 800 },
+])
+    test(`unresolved comments open the panel by themselves, clear of the book, at ${viewport.width}x${viewport.height}`, async ({
+        page,
+    }) => {
+        await page.setViewportSize(viewport);
+        const server = await FakeReviewServer.install(page);
+        server.add(kOtherPage, "Too fast");
+        await openBookInHost(page, kGames, kLogin);
+
+        // Only another page has a comment, so the panel shows all pages.
+        await expect(reviewThread(page, "Too fast")).toBeVisible();
+        await expect(newCommentBox(page)).not.toBeFocused();
+        const gap = async () => {
+            const book = (await shownPage(page).boundingBox())!;
+            const panel = (await reviewPanel(page).boundingBox())!;
+            return Math.max(
+                panel.x - (book.x + book.width),
+                panel.y - (book.y + book.height),
+            );
+        };
+        await expect.poll(gap).toBeGreaterThanOrEqual(-1);
+        // The page slider goes across all the space beside or above the panel.
+        const slider = (await player(page)
+            .locator("#pageNumberControl")
+            .boundingBox())!;
+        const panel = (await reviewPanel(page).boundingBox())!;
+        const isBeside = panel.x > 0;
+        expect(slider.x + slider.width).toBeCloseTo(
+            (isBeside ? panel.x : viewport.width) - 12,
+            0,
+        );
+        expect(slider.y + slider.height).toBeLessThanOrEqual(
+            (isBeside ? viewport.height : panel.y) + 1,
+        );
+
+        // Opening and closing the panel leaves the book where it was, and what was typed.
+        await turnToNextPage(page);
+        const pageId = await shownPage(page).getAttribute("id");
+        await newCommentBox(page).fill("Half a thought");
+        await reviewPanel(page).getByRole("button", { name: "Close" }).click();
+        await expect(reviewPanel(page)).toBeHidden();
+        await openReviewPanel(page);
+        await expect(newCommentBox(page)).toHaveValue("Half a thought");
+        await expect(shownPage(page)).toHaveAttribute("id", pageId!);
+    });
+
+test("a thread says when its page has changed and when it is being worked on", async ({
+    page,
+}) => {
+    const server = await FakeReviewServer.install(page);
+    server.add({ ...kOtherPage, html: "<div>As it was</div>" }, "Old", {
+        claimedByName: "Book worker",
+    });
+    server.add(kOtherPage, "Unknown");
+    await openBookInHost(page, kGames, kLogin);
+
+    const changed = "This page has changed since this comment.";
+    await expect(reviewThread(page, "Old")).toContainText(changed);
+    await expect(reviewThread(page, "Old")).toContainText(
+        "Book worker is working on this",
+    );
+    await expect(reviewThread(page, "Unknown")).not.toContainText(changed);
+});
+
+test("the server is asked for the book by the host's id, or else by its instance id", async ({
+    page,
+}) => {
+    const server = await FakeReviewServer.install(page);
+    await openBookInHost(page, kGames, kLogin);
+    await expect(commentButton(page)).toBeVisible();
+    const bookInstanceId = server.bookAsked;
+    expect(bookInstanceId).toMatch(/^[0-9a-f-]{36}$/);
+
+    await openBookInHost(page, kGames, {
+        ...kLogin,
+        bookInstanceId,
+        bookId: "abcde12345",
+    });
+    await expect(commentButton(page)).toBeVisible();
+    expect(server.bookAsked).toBe("abcde12345");
+
+    // The host's id is for some other book than the one that is showing.
+    await openBookInHost(page, kGames, {
+        ...kLogin,
+        bookInstanceId: "another-book",
+        bookId: "abcde12345",
+    });
+    await expect(commentButton(page)).toBeVisible();
+    expect(server.bookAsked).toBe(bookInstanceId);
+});
+
+test("there is no button for someone signed out, or whom the server refuses", async ({
+    page,
+}) => {
+    const server = await FakeReviewServer.install(page);
+    server.add(kOtherPage, "Private");
+    await openBookInHost(page, kGames);
+    await turnToNextPage(page);
+    await expect(commentButton(page)).toBeHidden();
+    expect(server.timesAsked).toBe(0);
+
+    server.refuses = true;
+    await openBookInHost(page, kGames, kLogin);
+    await expect.poll(() => server.tokenSent).toBe("a-token");
+    await turnToNextPage(page);
+    await expect(commentButton(page)).toBeHidden();
+    await expect(reviewPanel(page)).toBeHidden();
+});

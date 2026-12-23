@@ -1,0 +1,290 @@
+// The panel of comments on a book, and the highlighter for drawing on its pages.
+
+@reviewPanelWidth: 340px;
+
+@lineColor: #dedede;
+@quietColor: #616161;
+@buttonColor: #1a818f; // Bloom Library's blue, dark enough for white text
+
+// The panel covers the right of the window, or the bottom half of a narrow one. These keep the rest
+// of the player out from under it.
+body.showingReview {
+    @media (min-width: 701px) {
+        margin-right: @reviewPanelWidth;
+    }
+    @media (max-width: 700px) {
+        #pageNumberControl,
+        .behindBigButtonOverlay {
+            bottom: 50%;
+        }
+        .bigButtonOverlay {
+            bottom: 55%;
+        }
+    }
+}
+
+#reviewPanel,
+.highlightOverlay {
+    box-sizing: border-box;
+    font-family: Roboto, "Segoe UI", sans-serif;
+    font-size: 14px;
+    line-height: 1.45;
+    color: #212121;
+
+    * {
+        box-sizing: border-box;
+    }
+    .grow {
+        flex: 1;
+        min-width: 0;
+        overflow-wrap: break-word;
+    }
+    button {
+        padding: 5px 10px;
+        font: inherit;
+        color: inherit;
+        cursor: pointer;
+        background-color: white;
+        border: 1px solid #bbb;
+        border-radius: 4px;
+        &:hover {
+            background-color: #f0f0f0;
+        }
+        &.main {
+            color: white;
+            background-color: @buttonColor;
+            border-color: @buttonColor;
+            &:hover {
+                background-color: darken(@buttonColor, 5%);
+            }
+        }
+        &:disabled {
+            color: #757575;
+            cursor: default;
+            background-color: #eee;
+            border-color: #eee;
+        }
+        &.iconButton {
+            display: flex;
+            padding: 6px;
+            background: none;
+            border: none;
+            &:hover {
+                background-color: rgba(0, 0, 0, 0.08);
+            }
+        }
+    }
+}
+
+#reviewPanel {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 1100; // under Material UI's dialogs, such as the language menu
+    display: flex;
+    flex-direction: column;
+    width: @reviewPanelWidth;
+    background-color: white;
+    @media (max-width: 700px) {
+        top: 50%;
+        width: 100%;
+    }
+
+    .quiet {
+        color: @quietColor;
+    }
+    .small {
+        font-size: 12px;
+    }
+    .panelTop,
+    .filters,
+    .boxButtons {
+        display: flex;
+        align-items: center;
+    }
+    .panelTop {
+        padding: 8px 8px 4px 16px;
+        h2 {
+            margin: 0;
+            font-size: 17px;
+        }
+    }
+    .filters {
+        padding: 0 16px 10px;
+        border-bottom: 1px solid @lineColor;
+        button {
+            margin-right: 6px;
+            &[aria-pressed="true"] {
+                color: white;
+                background-color: #333;
+                border-color: #333;
+            }
+        }
+        select {
+            margin-left: auto;
+            padding: 5px 6px;
+            font: inherit;
+            background-color: white;
+            border: 1px solid #bbb;
+            border-radius: 4px;
+        }
+    }
+    .threads {
+        flex: 1;
+        min-height: 0;
+        overflow-y: auto;
+        > p {
+            padding: 12px 16px;
+            text-align: center;
+        }
+    }
+    section {
+        padding: 12px 16px 14px;
+        border-bottom: 1px solid @lineColor;
+        &.resolved {
+            background-color: #f5f5f5;
+        }
+    }
+    .threadStatus {
+        margin-bottom: 6px;
+    }
+    .resolvedBy {
+        color: #226b04;
+    }
+    .comment {
+        display: flex;
+        margin-bottom: 10px;
+    }
+    .reply {
+        margin-left: 22px;
+    }
+    .commentTop {
+        display: flex;
+        align-items: flex-start;
+    }
+    .body {
+        white-space: pre-wrap;
+        overflow-wrap: break-word;
+    }
+    .avatar {
+        flex: none;
+        width: 28px;
+        height: 28px;
+        margin-right: 9px;
+        font-size: 12px;
+        line-height: 28px;
+        color: white;
+        text-align: center;
+        text-transform: uppercase;
+        background-color: @buttonColor;
+        border-radius: 50%;
+        &.bot {
+            background-color: #4b5b3c;
+        }
+    }
+    img {
+        display: block;
+        max-width: 100%;
+        max-height: 180px;
+        margin-top: 6px;
+        border: 1px solid @lineColor;
+    }
+    textarea {
+        display: block;
+        width: 100%;
+        padding: 7px 9px;
+        font: inherit;
+        color: inherit;
+        resize: vertical;
+        background-color: white;
+        border: 1px solid #aaa;
+        border-radius: 4px;
+    }
+    .resolve {
+        display: flex;
+        align-items: center;
+        cursor: pointer;
+        input {
+            margin: 0 5px 0 0;
+        }
+    }
+    .commentButtons {
+        display: flex;
+        margin-left: -4px; // lines the first icon up with the text
+        button {
+            padding: 4px;
+            color: @quietColor;
+        }
+    }
+    .draftPicture {
+        position: relative;
+        display: inline-block;
+        max-width: 100%;
+        button {
+            position: absolute;
+            top: 10px;
+            right: 4px;
+            display: flex;
+            padding: 4px;
+        }
+    }
+    .boxLabel {
+        margin-bottom: 6px;
+        font-weight: bold;
+    }
+    .boxButtons {
+        margin-top: 6px;
+        > * {
+            margin-left: 6px;
+            &:first-child {
+                margin-left: 0;
+            }
+        }
+    }
+    .newComment {
+        padding: 12px 16px 14px;
+        border-top: 1px solid @lineColor;
+    }
+    .failed {
+        margin: 6px 0;
+        color: #b00020;
+    }
+}
+
+.highlightOverlay {
+    position: fixed;
+    top: 0;
+    right: @reviewPanelWidth;
+    bottom: 0;
+    left: 0;
+    z-index: 1100;
+    outline: none;
+    @media (max-width: 700px) {
+        right: 0;
+        bottom: 50%;
+    }
+
+    svg {
+        display: block;
+        width: 100%;
+        height: 100%;
+        cursor: crosshair;
+        touch-action: none; // so that a finger draws, and does not scroll
+    }
+    .highlightBar {
+        position: absolute;
+        top: 0;
+        right: 0;
+        left: 0;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        margin: 5px; // clear of the frame around the book
+        padding: 8px 12px;
+        background-color: white;
+        button {
+            margin-left: 8px;
+        }
+    }
+}

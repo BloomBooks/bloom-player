@@ -197,6 +197,16 @@ interface IProps {
         hasVideo: boolean;
     }) => void;
 
+    // The controls need the page to stay: someone is drawing on it.
+    keepOnPage?: boolean;
+
+    // Called each time a page is shown, once the page is really there.
+    pageShown?: (page: {
+        bookInstanceId: string;
+        pageId: string;
+        pageNumber: string; // empty for a page that shows no number, such as the cover
+    }) => void;
+
     locationOfDistFolder: string;
 
     // may be "largeOutsideButtons" or "smallOutsideButtons" or empty.
@@ -817,6 +827,9 @@ export class BloomPlayerCore extends React.Component<IProps, IPlayerState> {
                 if (this.finishUpCalled) {
                     this.finishUp(false); // finishUp(false) just reloads the swiper pages from our stored html
                 }
+            }
+            if (this.props.keepOnPage !== prevProps.keepOnPage) {
+                this.keepPlayerOnPageWhileItAsks();
             }
             if (this.state.currentSwiperIndex != prevState.currentSwiperIndex) {
                 // Doing this cleanup is unfortunate overhead, but niceScrolls stick around too much,
@@ -1572,6 +1585,7 @@ export class BloomPlayerCore extends React.Component<IProps, IPlayerState> {
     // already turns no page, since a game page takes the pointer. Once the page is finished, its own
     // Next turns the page.
     private shownPageKeepsPlayer(): boolean {
+        if (this.props.keepOnPage) return true;
         if (!this.swiperInstance) return false;
         const shownPage = this.getPageAtSwiperIndex(
             this.swiperInstance.activeIndex,
@@ -2132,6 +2146,17 @@ export class BloomPlayerCore extends React.Component<IProps, IPlayerState> {
         return page.hasAttribute("data-xmatter-page");
     }
 
+    private reportPageShown(bloomPage: HTMLElement): void {
+        this.props.pageShown?.({
+            bookInstanceId: this.bookInfo.bookInstanceId,
+            pageId: bloomPage.getAttribute("id") ?? "",
+            // Many published books have data-page-number on back-matter pages too (BL-7303).
+            pageNumber: bloomPage.classList.contains("numberedPage")
+                ? (bloomPage.getAttribute("data-page-number") ?? "")
+                : "",
+        });
+    }
+
     // Called from slideChange, starts narration, etc.
     private showingPage(index: number): void {
         if (this.state.isLoading || this.startingUpSwiper) {
@@ -2150,7 +2175,12 @@ export class BloomPlayerCore extends React.Component<IProps, IPlayerState> {
             // But if swiper itself is gone (we were unmounted), the page is never
             // coming; retrying would loop forever.
             if (this.swiperInstance) {
-                this.setPlayerTimeout(() => this.showingPage(index), 50);
+                this.setPlayerTimeout(() => {
+                    // The reader may have gone on to another page meanwhile.
+                    if (this.swiperInstance?.activeIndex === index) {
+                        this.showingPage(index);
+                    }
+                }, 50);
             }
             return; // nothing more we can do until the page we want really exists.
         }
@@ -2208,6 +2238,8 @@ export class BloomPlayerCore extends React.Component<IProps, IPlayerState> {
                     this.bookInteraction.lastNumberedPageWasRead = true;
                 }
             }
+
+            this.reportPageShown(bloomPage);
 
             if (this.props.reportPageProperties) {
                 // Informs containing react controls (in the same frame)
