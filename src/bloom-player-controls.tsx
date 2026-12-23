@@ -1102,12 +1102,7 @@ export const BloomPlayerControls: React.FunctionComponent<BloomPlayerProps> = (
                         setPageNumberControlPos(n);
                     }
                 }}
-                // The player can report twice in one event (the page's own option, then whether a
-                // game page keeps the player on it), so each report goes straight to the state,
-                // where the last one wins; comparing with the state as last rendered would drop it.
-                hidingNavigationButtonsCallback={(hiding) =>
-                    setHidingNavigationButtons(hiding)
-                }
+                hidingNavigationButtonsCallback={setHidingNavigationButtons}
                 shouldReportSoundLog={props.shouldReportSoundLog}
                 startPageIndex={props.startPage}
                 autoplayCount={props.autoplayCount}

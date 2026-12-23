@@ -731,8 +731,7 @@ export class BloomPlayerCore extends React.Component<IProps, IPlayerState> {
                     .then((loadedBook) => {
                         const { bookHtmlElement } = loadedBook;
                         this.metaDataObject = loadedBook.metaDataObject;
-                        this.distributionSource =
-                            loadedBook.distributionSource;
+                        this.distributionSource = loadedBook.distributionSource;
 
                         const requiredVersionMessage =
                             this.getRequiredVersionMessage(
@@ -1111,8 +1110,10 @@ export class BloomPlayerCore extends React.Component<IProps, IPlayerState> {
                 this.props.controlsCallback(
                     languages,
                     this.hasImageDescriptions,
+                    // The page chooser turns the page even when a game page keeps the player on
+                    // it (shownPageKeepsPlayer).
                     (pageNumber: number) => {
-                        this.slideToIndex(pageNumber);
+                        this.swiperInstance?.slideTo(pageNumber);
                     },
                 );
             }
@@ -1463,11 +1464,9 @@ export class BloomPlayerCore extends React.Component<IProps, IPlayerState> {
             this.handlePointerDownCapture,
             { capture: true },
         );
-        document.removeEventListener(
-            "dragstart",
-            this.handleDragStartCapture,
-            { capture: true },
-        );
+        document.removeEventListener("dragstart", this.handleDragStartCapture, {
+            capture: true,
+        });
         this.unsubscribeAllEvents();
         this.pendingTimeouts.forEach((id) => window.clearTimeout(id));
         this.pendingTimeouts.clear();
@@ -1596,10 +1595,11 @@ export class BloomPlayerCore extends React.Component<IProps, IPlayerState> {
     // A game page whose settings ask for keepPlayerOnPageUntilFinished keeps the player on it until
     // it is finished (src/shared/gamePagePlay.ts). While it does, no page turn happens:
     // slideToIndex, slideNext, slidePrevious and navigate refuse to turn (they serve the page-turn
-    // buttons, links, Back, Home, End, the page chooser and autoplay), swiper's keyboard is off
-    // (updateKeyboard), and the page-turn buttons and the page chooser show as disabled. A swipe
-    // already turns no page, since a game page takes the pointer. Once the page is finished, its own
-    // Next turns the page.
+    // buttons, links, Back, Home, End and autoplay), swiper's keyboard is off (updateKeyboard), and
+    // the page-turn buttons show as disabled. A swipe already turns no page, since a game page takes
+    // the pointer. Only the page chooser still turns pages, so that someone who wants to look
+    // through the book, such as a reviewer or a teacher, need not play every game. Once the page is
+    // finished, its own Next turns the page.
     private shownPageKeepsPlayer(): boolean {
         if (!this.swiperInstance) return false;
         const shownPage = this.getPageAtSwiperIndex(
@@ -1615,13 +1615,6 @@ export class BloomPlayerCore extends React.Component<IProps, IPlayerState> {
         const kept = this.shownPageKeepsPlayer();
         if (!!this.state.playerIsKeptOnPage !== kept) {
             this.setState({ playerIsKeptOnPage: kept });
-        }
-        // The controls disable the page chooser on a page that hides the navigation buttons, and
-        // on one that keeps the player.
-        if (this.props.hidingNavigationButtonsCallback) {
-            this.props.hidingNavigationButtonsCallback(
-                this.currentPageHidesNavigationButtons || kept,
-            );
         }
     };
 
@@ -2377,9 +2370,7 @@ export class BloomPlayerCore extends React.Component<IProps, IPlayerState> {
 
         if (!this.bookInteraction.reportedAudioOnCurrentPage) {
             this.bookInteraction.reportedAudioOnCurrentPage = true;
-            this.bookInteraction.audioPageShown(
-                this.currentPageIndex,
-            );
+            this.bookInteraction.audioPageShown(this.currentPageIndex);
         }
         this.sendUpdateOfBookProgressReportToExternalContext();
     }

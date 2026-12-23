@@ -7,9 +7,9 @@ import {
 } from "./gameBook";
 
 // A game page whose settings ask for keepPlayerOnPageUntilFinished keeps the player on it until it
-// is finished: the page-turn buttons and the keys (arrows, Home, End) turn no page and the page
-// chooser is disabled, and once the page is finished, both the page-turn buttons and the page's
-// own Next work. A swipe on a game page already turns no page (the drag code takes the pointer),
+// is finished: the page-turn buttons and the keys (arrows, Home, End) turn no page, and once the
+// page is finished, both the page-turn buttons and the page's own Next work. The page chooser turns
+// pages all the time, so that someone can look through the book without playing every game. A swipe on a game page already turns no page (the drag code takes the pointer),
 // with or without the setting.
 //
 // Swiper moves its active-slide class as soon as it starts to turn a page, so checking the shown
@@ -31,7 +31,6 @@ test("a game page that keeps the player turns no page until Show Answer finishes
 
     await expect(player.nextButton()).toBeHidden();
     await expect(player.prevButton()).toBeHidden();
-    await expect(pageChooser(page)).toHaveClass(/Mui-disabled/);
     await player.nextButton().dispatchEvent("click");
     await player.prevButton().dispatchEvent("click");
     await page.keyboard.press("ArrowRight");
@@ -49,13 +48,40 @@ test("a game page that keeps the player turns no page until Show Answer finishes
     await buttons.showAnswer.click();
 
     await expect(player.nextButton()).toBeVisible();
-    await expect(pageChooser(page)).not.toHaveClass(/Mui-disabled/);
     await player.nextButton().click();
     await expect(player.activePage()).not.toHaveAttribute(
         "id",
         kDragImagesPageId,
     );
 });
+
+for (const { direction, x } of [
+    { direction: "back", x: 0 },
+    { direction: "ahead", x: 1 },
+])
+    test(`the page chooser goes ${direction} from a game page that keeps the player`, async ({
+        page,
+    }) => {
+        const player = await openDragImagesPageWithSettings(page, {
+            keepPlayerOnPageUntilFinished: true,
+        });
+        await player.waitForPlayerToSettle();
+        await expect(player.nextButton()).toBeHidden();
+        await expect(pageChooser(page)).not.toHaveClass(/Mui-disabled/);
+
+        const { width, height } = (await pageChooser(page).boundingBox())!;
+        await pageChooser(page).click({
+            position: { x: x * (width - 1), y: height / 2 },
+        });
+
+        await expect(player.activePage()).toHaveClass(
+            x === 0 ? /outsideFrontCover/ : /outsideBackCover/,
+        );
+        // The page that shows now keeps nobody.
+        await expect(
+            x === 0 ? player.nextButton() : player.prevButton(),
+        ).toBeVisible();
+    });
 
 test("the page's own Next turns the page once the last try finishes it", async ({
     page,
