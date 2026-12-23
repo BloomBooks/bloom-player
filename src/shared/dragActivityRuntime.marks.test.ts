@@ -1401,3 +1401,24 @@ describe("hooks for scripts", () => {
         expect(findPiecesOn(bowl)).toEqual([beans[0], beans[1]]);
     });
 });
+
+describe("a finger on a piece", () => {
+    const isPrevented = (elt: HTMLElement, type: string) =>
+        !elt.dispatchEvent(
+            new Event(type, { bubbles: true, cancelable: true }),
+        );
+
+    test("its moves are prevented while the page is played, but its touch is not, so that a tap gives a click", () => {
+        let only!: HTMLElement;
+        makePage((add) => {
+            add(target("a", 200, 200));
+            only = add(piece("a", 10, 10));
+        });
+        expect(isPrevented(only, "touchmove")).toBe(true);
+        expect(isPrevented(only, "touchstart")).toBe(false);
+
+        undoPrepareActivity(page);
+
+        expect(isPrevented(only, "touchmove")).toBe(false);
+    });
+});
