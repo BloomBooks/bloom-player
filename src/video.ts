@@ -9,12 +9,15 @@ import {
     hideVideoError,
     hideVideoAutoplayBlockedHint,
     isDefiniteVideoPlaybackSupportFailure,
+    isPausedAtFirstFrame,
+    isPrimingFirstFrame,
     isTransientVideoPlayFailure,
     PlayFailed,
     PlayUnblocked,
     showVideoFirstFrameWhenReady,
     showVideoError,
     stopPlayAllVideoPlayback,
+    takeOverFromPlayAllVideo,
 } from "./shared/narration";
 import { getPlayIcon } from "./playIcon";
 import { getPauseIcon } from "./pauseIcon";
@@ -37,6 +40,9 @@ export class Video {
     private currentVideoElement: HTMLVideoElement | undefined;
     private currentVideoStartTime: number = 0;
     private isPlayingSingleVideo: boolean = false;
+    // The current video, when a game started it and not this class (see takeChargeOf).
+    private videoStartedByGame: HTMLVideoElement | undefined;
+    private videosWithButtons = new WeakSet<HTMLVideoElement>();
     private transientPlayRetryCounts = new WeakMap<HTMLVideoElement, number>();
     private playAllVideoGeneration: number = 0;
     private autoplayBlockedSequence: HTMLVideoElement[] | undefined;
@@ -97,24 +103,10 @@ export class Video {
             videoElement.addEventListener("play", this.markWhetherRunning);
             videoElement.addEventListener("pause", this.markWhetherRunning);
             videoElement.addEventListener("ended", this.markWhetherRunning);
-            const playButton = this.wrapVideoIcon(
-                videoElement,
-                // Alternatively, we could import the Material UI icon, make this file a TSX, and use
-                // ReactDom.render to render the icon into the div. But just creating the SVG
-                // ourselves (as these methods do) seems more natural to me. We would not be using
-                // React for anything except to make use of an image which unfortunately is only
-                // available by default as a component.
-                getPlayIcon("#ffffff"),
-                "videoPlayIcon",
-            );
-            playButton.addEventListener("click", this.handlePlayClick);
-            const replayButton = this.wrapVideoIcon(
-                videoElement,
-                getReplayIcon("#ffffff"),
-                "videoReplayIcon",
-            );
-            replayButton.addEventListener("click", this.handleReplayClick);
-
+            if (!this.videosWithButtons.has(videoElement)) {
+                this.videosWithButtons.add(videoElement);
+                this.addButtons(videoElement);
+            }
             // Prevent iOS from opening the video in a fullscreen/PiP pop-up window,
             // which breaks playback (especially for draggable videos). See BL-16146.
             videoElement.setAttribute("playsinline", "");
@@ -132,8 +124,30 @@ export class Video {
         });
     }
 
+    // The Play and Replay buttons that show over the video when it is stopped.
+    private addButtons(videoElement: HTMLVideoElement) {
+        const playButton = this.wrapVideoIcon(
+            videoElement,
+            // Alternatively, we could import the Material UI icon, make this file a TSX, and use
+            // ReactDom.render to render the icon into the div. But just creating the SVG
+            // ourselves (as these methods do) seems more natural to me. We would not be using
+            // React for anything except to make use of an image which unfortunately is only
+            // available by default as a component.
+            getPlayIcon("#ffffff"),
+            "videoPlayIcon",
+        );
+        playButton.addEventListener("click", this.handlePlayClick);
+        const replayButton = this.wrapVideoIcon(
+            videoElement,
+            getReplayIcon("#ffffff"),
+            "videoReplayIcon",
+        );
+        replayButton.addEventListener("click", this.handleReplayClick);
+    }
+
     public HandlePageVisible(bloomPage: HTMLElement, isPaused: () => boolean) {
         this.pauseCurrentVideo();
+        this.forgetCurrentVideo();
         this.currentPage = bloomPage as HTMLDivElement;
         this.hasStartedPlaybackOnCurrentPage = false;
         this.clearDelayedAutoplayTimeout();
@@ -280,24 +294,70 @@ export class Video {
 
     private handleVideoClick = (ev: MouseEvent) => {
         const video = ev.currentTarget as HTMLVideoElement;
-        if (video.paused) {
+        // One that plays only until its first frame shows looks stopped to the reader.
+        if (video.paused || isPrimingFirstFrame(video)) {
             this.handlePlayClick(ev);
         } else {
             this.handlePauseClick(ev);
         }
     };
 
-    // Whatever plays the video, this class or a game's Show Answer, its container has the class
-    // "running" while it plays, so that the stylesheet keeps the Play and Replay buttons off it.
+    // Whatever plays the video, this class or a game (its Show Answer, its Correct and Wrong screens, or
+    // its script), its container has the class "running" while it plays, so that the stylesheet keeps the
+    // Play and Replay buttons off it. The class "paused", which shows them, comes once it stops, and is on
+    // no video of the page while one plays.
     private markWhetherRunning = (ev: Event) => {
         const video = ev.currentTarget as HTMLVideoElement;
         const container = video.closest(".bloom-videoContainer");
-        if (video.paused || video.ended) {
-            container?.classList.remove("running");
-        } else {
+        const isRunning = !video.paused && !video.ended;
+        if (isRunning) {
             container?.classList.add("running");
+        } else {
+            container?.classList.remove("running");
+        }
+        if (
+            // The game plays its pieces, which have no buttons.
+            video.closest("[data-draggable-id]") ||
+            isPrimingFirstFrame(video) ||
+            isPausedAtFirstFrame(video)
+        ) {
+            return;
+        }
+        if (isRunning) {
+            cancelVideoFirstFramePriming(video); // a script may have played it without this
+            this.removePausedClasses();
+            if (video !== this.currentVideoElement) this.takeChargeOf(video);
+            return;
+        }
+        const isAnotherRunning = Array.from(
+            this.currentPage.getElementsByClassName("running"),
+        ).some((element) => !element.closest("[data-draggable-id]"));
+        if (!isAnotherRunning) {
+            container?.classList.add("paused");
+        }
+        if (video.ended && video === this.videoStartedByGame) {
+            this.markAllVideosPaused();
+            this.reportCurrentVideoPlayed();
+            this.forgetCurrentVideo();
         }
     };
+
+    // Makes a video that a game started the current one, so that a tap pauses it, Play goes on with it,
+    // and stopVideosOfPage stops it, as for a video that this class started. The game still hears when it
+    // ends.
+    private takeChargeOf(video: HTMLVideoElement) {
+        this.reportCurrentVideoPlayed();
+        this.currentVideoElement = video;
+        this.videoStartedByGame = video;
+        this.isPlayingSingleVideo = true;
+        this.currentVideoStartTime = video.currentTime || 0;
+    }
+
+    private forgetCurrentVideo() {
+        this.currentVideoElement = undefined;
+        this.videoStartedByGame = undefined;
+        this.isPlayingSingleVideo = false;
+    }
 
     // After a click on the video or Play (or even Replay) button, the Play button
     // fades out over a second.
@@ -366,7 +426,11 @@ export class Video {
     };
 
     public play() {
-        if (currentPlaybackMode === PlaybackMode.VideoPlaying) {
+        if (
+            currentPlaybackMode === PlaybackMode.VideoPlaying &&
+            // A game may have paused it.
+            !this.currentVideoElement?.paused
+        ) {
             return; // no change.
         }
         if (this.resumeAutoplayBlockedSequenceIfNeeded()) {
@@ -401,14 +465,26 @@ export class Video {
     };
 
     public pause() {
-        // The videos that a game plays, for Show Answer or its Correct and Wrong screens, do not go
-        // through this class.
-        stopPlayAllVideoPlayback();
-        if (currentPlaybackMode == PlaybackMode.VideoPaused) {
+        // A video that a game plays, for Show Answer or its Correct and Wrong screens, pauses where it
+        // is, like any other.
+        const video = this.currentVideoElement;
+        if (video) {
+            takeOverFromPlayAllVideo(video);
+        } else {
+            stopPlayAllVideoPlayback();
+        }
+        if (
+            currentPlaybackMode == PlaybackMode.VideoPaused &&
+            // A game starts a video without changing the mode.
+            (!video || video.paused)
+        ) {
             return;
         }
         this.pauseCurrentVideo();
-        setCurrentPlaybackMode(PlaybackMode.VideoPaused);
+        // A scripted game may play a recording along with its video, which goes on.
+        if (currentPlaybackMode !== PlaybackMode.AudioPlaying) {
+            setCurrentPlaybackMode(PlaybackMode.VideoPaused);
+        }
     }
 
     private pauseCurrentVideo() {
@@ -428,9 +504,7 @@ export class Video {
             !videoElement.ended
         ) {
             // It's playing, and we're about to stop it...report how long it's been going.
-            this.reportVideoPlayed(
-                videoElement.currentTime - this.currentVideoStartTime,
-            );
+            this.reportCurrentVideoPlayed();
         }
         const container = videoElement?.closest(
             ".bloom-videoContainer",
@@ -438,6 +512,15 @@ export class Video {
         container?.classList.add("paused");
         this.stopPlayButtonFade(videoElement);
         videoElement.pause();
+    }
+
+    // Reports what has played of the current video since it started or was last reported.
+    private reportCurrentVideoPlayed() {
+        const time = this.currentVideoElement?.currentTime ?? 0;
+        if (time > this.currentVideoStartTime) {
+            this.reportVideoPlayed(time - this.currentVideoStartTime);
+            this.currentVideoStartTime = time;
+        }
     }
 
     private reportVideoPlayed(duration: number) {
@@ -462,13 +545,16 @@ export class Video {
         this.playAllVideoGeneration++; // the videos waiting for their turn don't get it
         this.clearDelayedAutoplayTimeout();
         const video = this.currentVideoElement;
-        if (!video || this.autoplayBlockedSequence) {
+        if (this.autoplayBlockedSequence) {
             return; // nothing is playing
         }
-        this.pauseCurrentVideo();
-        video.currentTime = 0;
-        this.currentVideoElement = undefined;
-        this.isPlayingSingleVideo = false;
+        // In the first second of a page its videos only show their first frame. They will not start by
+        // themselves now, so they too need their buttons.
+        if (video) {
+            this.pauseCurrentVideo();
+            video.currentTime = 0;
+        }
+        this.forgetCurrentVideo();
         this.markAllVideosPaused();
     }
 
@@ -480,6 +566,12 @@ export class Video {
         video.currentTime = 0;
         this.isPlayingSingleVideo = true;
         this.playAllVideo([video]);
+    }
+
+    private removePausedClasses(): void {
+        Array.from(this.currentPage.getElementsByClassName("paused")).forEach(
+            (element) => element.classList.remove("paused"),
+        );
     }
 
     private markAllVideosPaused(): void {
@@ -636,9 +728,7 @@ export class Video {
         this.hasStartedPlaybackOnCurrentPage = true;
 
         // Remove the paused class from all videos on the page. We're playing.
-        Array.from(this.currentPage.getElementsByClassName("paused")).forEach(
-            (element) => element.classList.remove("paused"),
-        );
+        this.removePausedClasses();
 
         const video = elements[0];
 
@@ -659,6 +749,7 @@ export class Video {
         }
 
         this.currentVideoElement = video;
+        this.videoStartedByGame = undefined;
 
         // If there is an error, try to continue with the next video.
         if (isDefiniteVideoPlaybackSupportFailure(video)) {

@@ -7,7 +7,12 @@ vi.mock("./bloom-player-core", () => ({
 }));
 
 import { Video } from "./video";
-import { playAllVideo, PlayFailed, PlayUnblocked } from "./shared/narration";
+import {
+    playAllVideo,
+    PlayFailed,
+    PlayUnblocked,
+    showVideoFirstFrameWhenReady,
+} from "./shared/narration";
 
 describe("Video.pageHasVideo", () => {
     test("returns true for a visible video container", () => {
@@ -280,6 +285,31 @@ describe("one video at a time", () => {
         playAllVideo([videos[1]], () => {});
         manager.playAllVideo(videos);
         expect(playing()).toEqual([0]);
+    });
+
+    test("a click on a video that only shows its first frame plays it", () => {
+        const { videos, playing, click } = makePlayingPage(1);
+        showVideoFirstFrameWhenReady(videos[0]);
+        expect(videos[0].muted).toBe(true);
+
+        click(0);
+
+        expect(playing()).toEqual([0]);
+        expect(videos[0].muted).toBe(false);
+    });
+
+    test("a click pauses, and Play goes on with, a video that a game started", () => {
+        const { videos, playing, click } = makePlayingPage(1);
+        void videos[0].play();
+        videos[0].currentTime = 3;
+
+        click(0);
+        expect(playing()).toEqual([]);
+        expect(videos[0].currentTime).toBe(3);
+
+        click(0);
+        expect(playing()).toEqual([0]);
+        expect(videos[0].currentTime).toBe(3);
     });
 
     test("the click that ends a tap on a draggable video leaves it playing", () => {

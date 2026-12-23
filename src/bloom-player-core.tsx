@@ -286,6 +286,8 @@ export interface IPlayerState {
     // True while the shown page keeps the player on it (shownPageKeepsPlayer), so that the
     // page-turn buttons show as disabled.
     playerIsKeptOnPage?: boolean;
+    // Whether the shown page takes the reader's drags, so that a swipe does not turn it.
+    pageTakesDrags?: boolean;
     // Whether the shown page has anything that the reader can press (thingsToPress.ts).
     pageHasThingsToPress?: boolean;
 }
@@ -1393,6 +1395,14 @@ export class BloomPlayerCore extends React.Component<IProps, IPlayerState> {
         // props indicates the state we want to be in, typically from the BloomPlayerControls state.
         // Calling this method indicates we are not in that state, so we need to change it to match.
         if (this.props.paused) {
+            if (
+                this.currentPage?.hasAttribute(kGameScriptAttribute) &&
+                currentPlaybackMode === PlaybackMode.VideoPlaying
+            ) {
+                // A script may play a recording along with a video.
+                this.video.pause();
+                pauseNarration();
+            }
             this.pauseAllMultimedia();
         } else {
             // This test determines if we changed pages while paused,
@@ -1664,7 +1674,7 @@ export class BloomPlayerCore extends React.Component<IProps, IPlayerState> {
     public render() {
         const showNavigationButtonsEvenOnTouchDevices =
             // we have to have *some* way of changing the page
-            this.activityManager.getActivityAbsorbsDragging();
+            !!this.state.pageTakesDrags;
         if (this.state.isLoading) {
             return (
                 <CircularProgress
@@ -2215,10 +2225,25 @@ export class BloomPlayerCore extends React.Component<IProps, IPlayerState> {
             );
         }
         setScriptedPageMediaPaused(!!this.props.paused);
+        if (
+            bloomPage.hasAttribute(kGameScriptAttribute) &&
+            Video.pageHasVideo(bloomPage)
+        ) {
+            // The script's play puts the page back as it found it at each task, so the buttons of the
+            // videos must be there before it starts. (setIndex, which adds them, does not find the page
+            // after a jump of several pages.)
+            this.video.hidingPage(); // reports how long the last page's video played
+            this.video.HandlePageBeforeVisible(bloomPage);
+        }
         // Values this sets are used in the render of the new page, so it must NOT
         // be postponed like the other actions below.
         if (this.activityManager.showingPage(index, bloomPage)) {
             this.indicesOfPagesWhereWeShouldPreserveDOMState[index] = true;
+        }
+        const pageTakesDrags =
+            this.activityManager.getActivityAbsorbsDragging();
+        if (!!this.state.pageTakesDrags !== pageTakesDrags) {
+            this.setState({ pageTakesDrags });
         }
         this.keepPlayerOnPageWhileItAsks();
 
