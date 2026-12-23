@@ -1060,6 +1060,11 @@ export function setStopVideosOfPage(stop: (page: HTMLElement) => void) {
     stopVideosOfPage = stop;
 }
 
+// Stops the videos that the host is playing on the page, for the play of a scripted page.
+export function stopVideosOfHost(page: HTMLElement) {
+    stopVideosOfPage(page);
+}
+
 // Reports a score to the host, for the play of a page that performCheck does not judge.
 export function reportScoreToHost(possible: number, actual: number) {
     reportScore(possible, actual);

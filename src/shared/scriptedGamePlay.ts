@@ -12,6 +12,7 @@ import {
     setReportPieceDropped,
     showCorrectOrWrongItems,
     shuffle,
+    stopVideosOfHost,
 } from "./dragActivityRuntime";
 import { setCheckButtonEnabled } from "./checkButton";
 import {
@@ -30,7 +31,10 @@ import {
     readGamePageSettings,
 } from "./gamePageSettings";
 import {
+    cancelVideoFirstFramePriming,
     hideVideoAutoplayBlockedHint,
+    isPrimingFirstFrame,
+    isTransientVideoPlayFailure,
     playAllAudio,
     PlayCompleted,
     showVideoAutoplayBlockedHint,
@@ -402,9 +406,11 @@ export class ScriptedPagePlay {
     // Counts the tasks started (and play ending), so that a report from a task that has ended, or
     // from after play ended, is ignored: each task gets a host of its own.
     private generation = 0;
-    // What goes on when the player resumes: the task's videos that were playing or about to play when
-    // the book was paused, and the recording of a task that started while it was.
-    private videosToResume: HTMLVideoElement[] = [];
+    // The videos that the task plays one after the other: the one that is playing, and those that wait.
+    private taskVideos: HTMLVideoElement[] = [];
+    // What goes on when the player resumes: the video that was playing or about to play when the book was
+    // paused, and the recording of a task that started while it was.
+    private resumeVideo: () => void = () => {};
     private recordingToStart: HTMLElement | undefined;
     // Settles the promise of the recording that is playing (host.playRecordingOf).
     private endRecording: () => void = () => {};
@@ -436,6 +442,13 @@ export class ScriptedPagePlay {
         this.page.addEventListener("click", this.handleButtonClick, {
             capture: true,
         });
+        // These events do not bubble.
+        this.page.addEventListener("play", this.videoStarted, {
+            capture: true,
+        });
+        this.page.addEventListener("ended", this.videoEnded, {
+            capture: true,
+        });
         // This replaces what prepareActivity gave for Play again, which knows nothing of the script.
         startPlayingGamePage(this.page, () => this.playAgain());
         // A page that judges nothing never keeps the player (design §4.17).
@@ -458,12 +471,18 @@ export class ScriptedPagePlay {
                 capture: true,
             }),
         );
+        this.page.removeEventListener("play", this.videoStarted, {
+            capture: true,
+        });
+        this.page.removeEventListener("ended", this.videoEnded, {
+            capture: true,
+        });
         if (playingPagePlay === this) {
             playingPagePlay = undefined;
         }
         setReportPieceDropped(() => {});
         this.stopTask();
-        this.page.querySelectorAll("video").forEach((video) => video.pause());
+        this.stopVideos();
         this.restoreAuthoredState();
         classSetter(this.page, kGamePageHidesCheckClass, false);
         classSetter(this.page, kGamePageJudgesNothingClass, false);
@@ -471,7 +490,8 @@ export class ScriptedPagePlay {
 
     private stopTask(): void {
         this.callScript(this.task.stopGame);
-        this.videosToResume = [];
+        this.taskVideos = [];
+        this.resumeVideo = () => {};
         this.recordingToStart = undefined;
         this.stopRecording();
         this.task = {};
@@ -486,14 +506,16 @@ export class ScriptedPagePlay {
     // recording that is playing.
     public pausedOrResumed(): void {
         if (isMediaPaused) {
-            this.videosToResume = Array.from(
-                this.page.querySelectorAll("video"),
-            ).filter((video) => !video.paused && !video.ended);
-            this.videosToResume.forEach((video) => video.pause());
+            this.videosOfPage()
+                .filter((video) => !video.paused && !video.ended)
+                .forEach((video) => {
+                    video.pause();
+                    this.resumeVideo = () => playVideo(video);
+                });
             return;
         }
-        this.videosToResume.forEach(playVideo);
-        this.videosToResume = [];
+        this.resumeVideo();
+        this.resumeVideo = () => {};
         if (this.recordingToStart) {
             void this.playRecordingOf(this.recordingToStart);
             this.recordingToStart = undefined;
@@ -602,23 +624,80 @@ export class ScriptedPagePlay {
         }
     }
 
-    // Each task starts the page's videos from their beginning (design §2.3 and §4.2): the start of
-    // the clip that the author trimmed. The videos of the Correct and Wrong screens wait for their
-    // answer (showCorrectOrWrongItems plays them). A video that the browser will not play now (no
-    // source, or a playback rule) stays at its start.
+    // Each task plays the page's videos from their beginning (design §2.3 and §4.2), which is the start
+    // of the clip that the author trimmed, one after the other, as on any other page. The videos of the
+    // Correct and Wrong screens wait for their answer (showCorrectOrWrongItems plays them), and a piece's
+    // video waits for a tap.
     private restartVideos(): void {
-        this.page.querySelectorAll("video").forEach((video) => {
+        this.stopVideos();
+        this.taskVideos = this.videosOfPage().filter(
+            (video) =>
+                !video.closest(
+                    ".drag-item-correct, .drag-item-wrong, [data-draggable-id]",
+                ),
+        );
+        // The script may first hide or show some of them.
+        void Promise.resolve().then(() => this.playTaskVideo());
+    }
+
+    // Plays the first of taskVideos that shows. One that the browser will not play now, because the
+    // player has not touched the page yet, stays the first, and shows the hint to tap it.
+    private playTaskVideo(): void {
+        while (this.taskVideos.length > 0 && !isShown(this.taskVideos[0])) {
+            this.taskVideos.shift();
+        }
+        const video = this.taskVideos[0];
+        if (!video) {
+            showPlayButtons(this.page);
+        } else if (isMediaPaused) {
+            showPlayButtons(this.page);
+            this.resumeVideo = () => this.playTaskVideo();
+        } else {
+            playVideo(video, () => this.endTaskVideo(video));
+        }
+    }
+
+    private endTaskVideo(video: HTMLVideoElement): void {
+        if (video === this.taskVideos[0]) {
+            this.taskVideos.shift();
+            this.playTaskVideo();
+        }
+    }
+
+    private videoEnded = (e: Event): void =>
+        this.endTaskVideo(e.target as HTMLVideoElement);
+
+    // Only one video plays at a time. When the player, or the script, plays another than the task was
+    // playing, those that waited for their turn do not get it.
+    private videoStarted = (e: Event): void => {
+        const started = e.target as HTMLVideoElement;
+        if (started.paused || isPrimingFirstFrame(started)) {
+            return;
+        }
+        this.videosOfPage()
+            .filter((video) => video !== started && !video.paused)
+            .forEach((video) => video.pause());
+        if (started !== this.taskVideos[0]) {
+            this.taskVideos = [];
+        }
+    };
+
+    // Stops whatever video plays on the page, and puts each back at its beginning, where the player can
+    // still play it.
+    private stopVideos(): void {
+        this.taskVideos = [];
+        this.resumeVideo = () => {};
+        stopVideosOfHost(this.page);
+        stopPlayAllVideoPlayback();
+        this.videosOfPage().forEach((video) => {
             video.pause();
-            if (video.closest(".drag-item-correct, .drag-item-wrong")) {
-                return;
-            }
             video.currentTime = readClipStart(video);
-            if (isMediaPaused) {
-                this.videosToResume.push(video);
-            } else {
-                playVideo(video);
-            }
         });
+        showPlayButtons(this.page);
+    }
+
+    private videosOfPage(): HTMLVideoElement[] {
+        return Array.from(this.page.querySelectorAll("video"));
     }
 
     // Check disabled (if the page has it), and no other button.
@@ -675,6 +754,7 @@ export class ScriptedPagePlay {
             return;
         }
         this.state = "checking";
+        this.stopVideos();
         const cover = this.coverPage();
         const generation = this.generation;
         // Play may have ended, or moved on, while the script worked out its answer.
@@ -728,6 +808,7 @@ export class ScriptedPagePlay {
         }
         this.tasksRight++;
         this.points++;
+        this.stopVideosUnlessChecked();
         this.showResultScreen(true);
         this.endTask();
     }
@@ -737,6 +818,7 @@ export class ScriptedPagePlay {
         if (!this.judgesAnswers || !this.isAnswerAwaited()) {
             return;
         }
+        this.stopVideosUnlessChecked();
         this.state = "result";
         this.triesUsed++;
         const limit = this.row.allowTries ?? this.settings.allowTriesPerTask;
@@ -758,6 +840,17 @@ export class ScriptedPagePlay {
         return this.state === "playing" || this.state === "checking";
     }
 
+    // Check has stopped the videos already, and one that plays after it is one that the script started. On
+    // a page whose script reports the answer itself, the Correct or Wrong screen stops them.
+    private stopVideosUnlessChecked(): void {
+        if (
+            this.state === "playing" &&
+            this.rawSettings.showResultScreens !== false
+        ) {
+            this.stopVideos();
+        }
+    }
+
     private showResultScreen(isRight: boolean): void {
         if (this.rawSettings.showResultScreens === false) {
             return;
@@ -772,7 +865,7 @@ export class ScriptedPagePlay {
         }
         classSetter(this.page, "drag-activity-wrong", false);
         // The Wrong screen's videos may still be playing.
-        stopPlayAllVideoPlayback();
+        this.stopVideos();
         this.stopRecording();
         // Play goes on from the player's work only when nothing that the check showed is left on
         // the page: Bloom's own check shows nothing there, and a script that judges takes away
@@ -803,6 +896,7 @@ export class ScriptedPagePlay {
         }
         classSetter(this.page, "drag-activity-wrong", false);
         classSetter(this.page, "drag-activity-solution", true);
+        this.stopVideos();
         this.callScript(this.task.showRightAnswer);
         this.endTask();
     }
@@ -943,16 +1037,50 @@ export function urlOfBookFile(page: HTMLElement, path: string): string {
 const moveEventTypes = ["pointerdown", "mousedown", "touchstart", "click"];
 
 // A video that the browser will not play now stays where it is. When that is because the player has
-// not touched the page yet, the video shows the hint to tap it, as on other pages.
-function playVideo(video: HTMLVideoElement): void {
+// not touched the page yet, the video shows the hint to tap it, as on other pages. cannotPlay is called
+// when the browser cannot play it at all.
+function playVideo(
+    video: HTMLVideoElement,
+    cannotPlay: () => void = () => {},
+): void {
     hideVideoAutoplayBlockedHint(video);
     void Promise.resolve()
-        .then(() => video.play())
+        .then(() => {
+            cancelVideoFirstFramePriming(video);
+            return video.play();
+        })
         .catch((reason) => {
             if (reason?.name === "NotAllowedError") {
                 showVideoAutoplayBlockedHint(video);
+            } else if (!isTransientVideoPlayFailure(reason)) {
+                cannotPlay();
             }
         });
+}
+
+// Marks the page's videos as stopped, for which the host shows Play and Replay over them. A piece has
+// no such buttons.
+function showPlayButtons(page: HTMLElement): void {
+    page.querySelectorAll(".bloom-videoContainer").forEach((container) => {
+        if (!container.closest("[data-draggable-id]")) {
+            container.classList.add("paused");
+        }
+    });
+}
+
+function isShown(element: HTMLElement): boolean {
+    const view = element.ownerDocument.defaultView;
+    for (let elt: HTMLElement | null = element; elt; elt = elt.parentElement) {
+        const style = view?.getComputedStyle(elt);
+        // The visibility of the element itself includes what it inherits.
+        if (
+            style?.display === "none" ||
+            (elt === element && style?.visibility === "hidden")
+        ) {
+            return false;
+        }
+    }
+    return true;
 }
 
 // Where a video's clip starts, in seconds: the start of the media fragment (#t=start,end) that the

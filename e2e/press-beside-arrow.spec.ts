@@ -41,14 +41,6 @@ async function openChoicesPage(page: Page, left: number): Promise<Locator> {
     return game.element().locator(".game-choice");
 }
 
-// On a touch screen, a book that opens at a game page shows its arrows only once the reader has touched
-// the page. This touches or clicks where there is nothing.
-async function showArrows(page: Page): Promise<void> {
-    const box = await boxOf(new PlayerPage(page).activePage());
-    await page.mouse.click(box.x + box.width * 0.75, box.y + box.height / 2);
-    await expect(arrowOf(new PlayerPage(page).nextButton())).toBeVisible();
-}
-
 async function expectPressToTurnPage(
     page: Page,
     press: () => Promise<void>,
@@ -56,6 +48,16 @@ async function expectPressToTurnPage(
     const before = await activePageId(page);
     await press();
     await expect.poll(() => activePageId(page)).not.toBe(before);
+    // The page counts as turned as soon as it starts to slide in.
+    await expect
+        .poll(() =>
+            page.evaluate(
+                () =>
+                    (document.querySelector(".swiper-container") as any).swiper
+                        .animating,
+            ),
+        )
+        .toBe(false);
 }
 
 // Does the press and waits for longer than a page turn takes.
@@ -86,7 +88,6 @@ for (const input of ["mouse", "touch"] as const) {
             page,
         }) => {
             const choice = (await openChoicesPage(page, 34)).nth(2);
-            if (input === "touch") await showArrows(page);
             const player = new PlayerPage(page);
             const strip = await boxOf(player.prevButton());
             const box = await boxOf(choice);
@@ -116,7 +117,6 @@ for (const input of ["mouse", "touch"] as const) {
 
         test("an answer under the arrow itself is chosen", async ({ page }) => {
             const choice = (await openChoicesPage(page, 0)).nth(1);
-            if (input === "touch") await showArrows(page);
             const player = new PlayerPage(page);
             const arrow = await middleOf(arrowOf(player.prevButton()));
             await page.addStyleTag({
@@ -146,7 +146,6 @@ for (const input of ["mouse", "touch"] as const) {
             page,
         }) => {
             await openChoicesPage(page, 60);
-            if (input === "touch") await showArrows(page);
             const player = new PlayerPage(page);
             await expectPressToTurnPage(page, async () =>
                 pressAt(page, await middleOf(arrowOf(player.nextButton()))),
@@ -165,6 +164,19 @@ for (const input of ["mouse", "touch"] as const) {
     });
 }
 
+test.describe("on a touch screen", () => {
+    test.use({ viewport: kTablet, hasTouch: true, isMobile: true });
+
+    test("a book that opens at a game page shows the arrows before any touch", async ({
+        page,
+    }) => {
+        await openChoicesPage(page, 60);
+        const player = new PlayerPage(page);
+        await expect(arrowOf(player.nextButton())).toBeVisible();
+        await expect(arrowOf(player.prevButton())).toBeVisible();
+    });
+});
+
 test.describe("on a phone held upright", () => {
     test.use({ viewport: kUprightPhone, hasTouch: true, isMobile: true });
 
@@ -172,7 +184,6 @@ test.describe("on a phone held upright", () => {
         page,
     }) => {
         await openChoicesPage(page, 60);
-        await showArrows(page);
         const player = new PlayerPage(page);
         const strip = await boxOf(player.nextButton());
         const arrow = await boxOf(arrowOf(player.nextButton()));

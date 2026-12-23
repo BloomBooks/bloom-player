@@ -1564,6 +1564,15 @@ export function stopPlayAllVideoPlayback() {
     }
 }
 
+// Plays none of the videos that wait for their turn after this one, and leaves this one to the caller.
+// Any other video that playAllVideo was playing stops, as stopPlayAllVideoPlayback stops it.
+export function takeOverFromPlayAllVideo(video: HTMLVideoElement) {
+    if (activePlayAllVideoElement === video) {
+        activePlayAllVideoElement = undefined;
+    }
+    stopPlayAllVideoPlayback();
+}
+
 export function isTransientVideoPlayFailure(reason: any): boolean {
     if (!reason) {
         return false;
@@ -1581,12 +1590,26 @@ export function isTransientVideoPlayFailure(reason: any): boolean {
 // showVideoFirstFrameWhenReady below), keyed by the video being primed.
 const firstFramePrimingCancels = new WeakMap<HTMLVideoElement, () => void>();
 
+// The videos that were last paused because their first frame showed.
+const pausedAtFirstFrame = new WeakSet<HTMLVideoElement>();
+
+// Whether the video plays only until its first frame shows.
+export function isPrimingFirstFrame(video: HTMLVideoElement): boolean {
+    return firstFramePrimingCancels.has(video);
+}
+
+// Whether the video is paused because its first frame showed, and not because it was stopped.
+export function isPausedAtFirstFrame(video: HTMLVideoElement): boolean {
+    return video.paused && pausedAtFirstFrame.has(video);
+}
+
 // Anything about to start real playback of a video should call this first:
 // if a first-frame priming attempt is in progress on the video, it is
 // cancelled (restoring the video's muted state and removing the transparent
 // poster) so the primer can't mute or pause the real playback.
 export function cancelVideoFirstFramePriming(video: HTMLVideoElement) {
     firstFramePrimingCancels.get(video)?.();
+    pausedAtFirstFrame.delete(video);
 }
 
 // Attempt to show a video's first frame by briefly starting muted playback and
@@ -1614,6 +1637,7 @@ export function showVideoFirstFrameWhenReady(
     // attempt's listeners/timer linger, and this attempt would wrongly record
     // the old attempt's muting as the video's real muted state.
     cancelVideoFirstFramePriming(video);
+    pausedAtFirstFrame.add(video);
     const wasMuted = video.muted;
     let giveUpTimeout: number | undefined;
     let done = false;
@@ -1647,6 +1671,7 @@ export function showVideoFirstFrameWhenReady(
         if (!shouldPauseAfterPlaying()) {
             // Real playback has taken over; restore audio and get out of the way.
             finish();
+            pausedAtFirstFrame.delete(video);
             video.removeAttribute("poster");
             return;
         }
