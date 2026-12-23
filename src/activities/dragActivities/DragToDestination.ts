@@ -13,6 +13,7 @@ import {
 } from "../../shared/gamePagePlay";
 import { setGameScoreWords } from "../../shared/gameScoreDisplay";
 import { markDirectionOfGamePage } from "../../shared/gamePageDirection";
+import { getGameButtonWordsForPage } from "./gameButtonWords";
 import { doesPageShuffleOptions } from "../../shared/optionShuffling";
 import {
     GameScriptHost,
@@ -117,21 +118,7 @@ class DragToDestinationActivity implements IActivityObject {
                 activityContext.navigateToNextPage();
             }
         });
-        setGameButtonWords(() => {
-            const uiLanguages = [LocalizationManager.getBloomUiLanguage()];
-            return {
-                next: LocalizationManager.getTranslation(
-                    "Game.Next",
-                    uiLanguages,
-                    "Next",
-                ),
-                playAgain: LocalizationManager.getTranslation(
-                    "Game.PlayAgain",
-                    uiLanguages,
-                    "Play again",
-                ),
-            };
-        });
+        setGameButtonWords(getGameButtonWordsForPage);
         setGameScoreWords(() => ({
             language: navigator.language,
             sentence: LocalizationManager.getTranslation(

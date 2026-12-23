@@ -342,3 +342,35 @@ describe("startScoreAgainForLinkTo", () => {
         expect(quiz()).toEqual({ tasksPlayed: 2, tasksRight: 1 });
     });
 });
+
+describe("the icons of the finished page's buttons", () => {
+    test.each([
+        { direction: "ltr", nearSide: "marginRight", arrowTransform: "" },
+        {
+            direction: "rtl",
+            nearSide: "marginLeft",
+            arrowTransform: "scaleX(-1)",
+        },
+    ] as const)(
+        "on a $direction page, Play again's comes before its words and Next's after, pointing onward",
+        ({ direction, nearSide, arrowTransform }) => {
+            const page = makeGamePage(`icons-${direction}`, {
+                allowTriesPerTask: 1,
+            });
+            page.innerHTML = `<div class="bloom-editable bloom-visibility-code-on" dir="${direction}" style="direction: ${direction}">text</div>`;
+            startPlayingGamePage(page, () => {});
+            recordRightAnswer(page);
+
+            const playAgain = page.querySelector(".game-play-again-button")!;
+            const next = page.querySelector(".game-next-button")!;
+            const [replayIcon, arrow] = [playAgain, next].map(
+                (button) => button.querySelector("svg")!,
+            );
+            expect(playAgain.firstChild).toBe(replayIcon);
+            expect(next.lastChild).toBe(arrow);
+            expect(replayIcon.style[nearSide]).toBe("4px");
+            expect(replayIcon.style.transform).toBe("");
+            expect(arrow.style.transform).toBe(arrowTransform);
+        },
+    );
+});

@@ -27,11 +27,19 @@ export function getDirectionOf(elt: Element): Direction {
 // The direction of the text that shows in the element: that of the book's first language when it shows,
 // or else of the first text. Undefined when no text shows.
 export function getDirectionOfTextIn(elt: Element): Direction | undefined {
-    const shown = ".bloom-editable.bloom-visibility-code-on";
-    const text =
-        elt.querySelector(`${shown}.bloom-content1`) ??
-        elt.querySelector(shown);
+    const text = getMainTextIn(elt);
     return text ? getDirectionOf(text) : undefined;
+}
+
+// The language tag of that same text. Undefined when no text shows.
+export const getLanguageOfTextIn = (elt: Element): string | undefined =>
+    getMainTextIn(elt)?.getAttribute("lang") || undefined;
+
+function getMainTextIn(elt: Element): Element | null {
+    const shown = ".bloom-editable.bloom-visibility-code-on";
+    return (
+        elt.querySelector(`${shown}.bloom-content1`) ?? elt.querySelector(shown)
+    );
 }
 
 export const getDirectionOfPage = (page: Element): Direction =>

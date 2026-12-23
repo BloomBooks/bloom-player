@@ -19,7 +19,7 @@ import {
     kDefaultGamePageSettings,
     readGamePageSettings,
 } from "./gamePageSettings";
-import { getDirectionOfPage } from "./gamePageDirection";
+import { Direction, getDirectionOfPage } from "./gamePageDirection";
 import {
     makeRoomForGameScore,
     removeGameScore,
@@ -40,14 +40,22 @@ export const kGamePlayAgainButtonClass = "game-play-again-button";
 
 export type GameButtonWords = { next: string; playAgain: string };
 
-// The host (bloom-player, or Bloom's editor) sets the words of the Next and Play again buttons, in
-// the player's interface language. Until it does, they are English.
-let getGameButtonWords: () => GameButtonWords = () => ({
+// The host (bloom-player, or Bloom's editor) sets the words of the Next and Play again buttons on a
+// page, in the language that it chooses. Until it does, they are English.
+let getGameButtonWords: (page: HTMLElement) => GameButtonWords = () => ({
     next: "Next",
     playAgain: "Play again",
 });
 
-export function setGameButtonWords(getWords: () => GameButtonWords) {
+// The pictures on those buttons, for players who are learning to read: Material's "replay" and
+// "arrow forward", as paths in a 24 x 24 box.
+const kPlayAgainIcon =
+    "M12 5V1L7 6l5 5V7c3.31 0 6 2.69 6 6s-2.69 6-6 6-6-2.69-6-6H4c0 4.42 3.58 8 8 8s8-3.58 8-8-3.58-8-8-8z";
+const kNextIcon = "M12 4l-1.41 1.41L16.17 11H4v2h12.17l-5.58 5.59L12 20l8-8z";
+
+export function setGameButtonWords(
+    getWords: (page: HTMLElement) => GameButtonWords,
+) {
     getGameButtonWords = getWords;
 }
 
@@ -327,40 +335,38 @@ export function markGamePageFinished(page: HTMLElement) {
 
 // Offers Next and Play again on a finished page, in place of Check, Try Again and Show Answer.
 export function showNextAndPlayAgain(page: HTMLElement) {
-    const words = getGameButtonWords();
     showFinishedButtons(page, [
         {
             className: kGamePlayAgainButtonClass,
-            words: words.playAgain,
+            words: getGameButtonWords(page).playAgain,
             action: () => playAgain(page),
         },
-        {
-            className: kGameNextButtonClass,
-            words: words.next,
-            action: () =>
-                goToPage(getSettingsOfPlayingPage(page).goToPageWhenFinished),
-        },
+        describeNextButton(page, () =>
+            goToPage(getSettingsOfPlayingPage(page).goToPageWhenFinished),
+        ),
     ]);
 }
 
 // Offers only Next, which does the action given: a page with several tasks shows it after each task
 // but the last.
 export function showNextButton(page: HTMLElement, action: () => void) {
-    showFinishedButtons(page, [
-        {
-            className: kGameNextButtonClass,
-            words: getGameButtonWords().next,
-            action,
-        },
-    ]);
+    showFinishedButtons(page, [describeNextButton(page, action)]);
 }
+
+type FinishedButton = { className: string; words: string; action: () => void };
+
+const describeNextButton = (
+    page: HTMLElement,
+    action: () => void,
+): FinishedButton => ({
+    className: kGameNextButtonClass,
+    words: getGameButtonWords(page).next,
+    action,
+});
 
 // Hides Check, Try Again and Show Answer, and puts these buttons in one row where Check was, at the
 // edge of the page where the template puts its buttons, so that their words never overlap.
-function showFinishedButtons(
-    page: HTMLElement,
-    buttons: { className: string; words: string; action: () => void }[],
-) {
+function showFinishedButtons(page: HTMLElement, buttons: FinishedButton[]) {
     removeWhatFinishingAdded(page);
     setWrapperClass(page, kGamePageFinishedClass, true);
     const row = page.ownerDocument.createElement("div");
@@ -431,6 +437,15 @@ function makeButton(
     // game-button gives it the template's look.
     button.classList.add("game-button", className);
     button.textContent = words;
+    const direction = getDirectionOfPage(page);
+    if (className === kGameNextButtonClass) {
+        button.appendChild(makeIcon(page, kNextIcon, "after", direction));
+    } else {
+        button.insertBefore(
+            makeIcon(page, kPlayAgainIcon, "before", direction),
+            button.firstChild,
+        );
+    }
     button.addEventListener("click", (e) => {
         // In bloom-player, a click would otherwise also toggle the toolbars.
         e.preventDefault();
@@ -438,6 +453,35 @@ function makeButton(
         action();
     });
     return button;
+}
+
+// A picture that goes before or after the words of a button, in the color of the words. Its look is in
+// its own style, because a published book brings its own copy of the games stylesheet.
+function makeIcon(
+    page: HTMLElement,
+    path: string,
+    place: "before" | "after",
+    direction: Direction,
+): SVGElement {
+    const svgNamespace = "http://www.w3.org/2000/svg";
+    const icon = page.ownerDocument.createElementNS(svgNamespace, "svg");
+    icon.setAttribute("viewBox", "0 0 24 24");
+    icon.setAttribute("width", "20");
+    icon.setAttribute("height", "20");
+    // The words already say it to a screen reader.
+    icon.setAttribute("aria-hidden", "true");
+    icon.style.fill = "currentColor";
+    icon.style.verticalAlign = "middle";
+    const isLeftOfWords = (place === "before") === (direction === "ltr");
+    icon.style[isLeftOfWords ? "marginRight" : "marginLeft"] = "4px";
+    // Next points the way that the pages turn.
+    if (place === "after" && direction === "rtl") {
+        icon.style.transform = "scaleX(-1)";
+    }
+    const shape = page.ownerDocument.createElementNS(svgNamespace, "path");
+    shape.setAttribute("d", path);
+    icon.appendChild(shape);
+    return icon;
 }
 
 // Takes away the buttons that showNextAndPlayAgain or showNextButton added.

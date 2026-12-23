@@ -90,6 +90,23 @@ test("the buttons are in order from the right, with room between them", async ({
     const playAgain = button("game-play-again-button");
     const next = button("game-next-button");
     expect(await gapBetween(playAgain, next)).toBeGreaterThan(8);
+
+    // Each icon is on the side of its words where the reader meets it: Play again's first, Next's last,
+    // and Next's arrow points the way that the pages turn.
+    const iconIsInRightHalf = async (elt: Locator) => {
+        const [icon, whole] = [
+            await boxOf(elt.locator("svg")),
+            await boxOf(elt),
+        ];
+        return icon.x + icon.width / 2 > whole.x + whole.width / 2;
+    };
+    expect(await iconIsInRightHalf(playAgain)).toBe(true);
+    expect(await iconIsInRightHalf(next)).toBe(false);
+    expect(
+        await next
+            .locator("svg")
+            .evaluate((e) => getComputedStyle(e).transform),
+    ).toBe("matrix(-1, 0, 0, 1, 0, 0)");
 });
 
 // The words of the sentence by where the reader sees them: row by row, each from the right.
