@@ -1,10 +1,13 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
+    getPageBox,
+    IBox,
     kHighlighterColor,
     kHighlighterOpacity,
     kHighlighterWidth,
+    shapeOf,
     Stroke,
-    strokePath,
+    strokesPath,
     takeHighlightedPicture,
 } from "./highlighter";
 import { useReviewStrings } from "./reviewStrings";
@@ -45,6 +48,31 @@ export const HighlightOverlay: React.FunctionComponent<{
             });
     }, []);
 
+    // The page's place in the window. The player takes a moment to fit it to a new window size.
+    const [box, setBox] = useState(() => getPageBox(props.pageId));
+    const shapeWhenDrawn = useRef(0);
+    useEffect(() => {
+        let timers: number[] = [];
+        const onResize = () => {
+            timers.forEach(window.clearTimeout);
+            timers = [0, 150, 600].map((delay) =>
+                window.setTimeout(
+                    () => setBox((old) => getPageBox(props.pageId) ?? old),
+                    delay,
+                ),
+            );
+        };
+        window.addEventListener("resize", onResize);
+        return () => {
+            timers.forEach(window.clearTimeout);
+            window.removeEventListener("resize", onResize);
+        };
+    }, [props.pageId]);
+    const pointOf = (e: React.PointerEvent, box: IBox) => ({
+        x: (e.clientX - box.left) / box.width,
+        y: (e.clientY - box.top) / box.height,
+    });
+
     const stop = () => {
         isDrawing.current = false;
     };
@@ -55,7 +83,11 @@ export const HighlightOverlay: React.FunctionComponent<{
         }
         setBusy(true);
         setFailed(false);
-        return takeHighlightedPicture(props.pageId, strokes).then(
+        return takeHighlightedPicture(
+            props.pageId,
+            strokes,
+            shapeWhenDrawn.current,
+        ).then(
             (picture) => {
                 props.onDone(picture);
                 return picture;
@@ -92,15 +124,20 @@ export const HighlightOverlay: React.FunctionComponent<{
             {/* This starts at the window's top left corner, so its coordinates are the window's. */}
             <svg
                 onPointerDown={(e) => {
-                    if (busy || e.button !== 0) return;
+                    const box = getPageBox(props.pageId);
+                    if (busy || !box || e.button !== 0) return;
+                    setBox(box);
+                    if (strokes.length === 0) {
+                        shapeWhenDrawn.current = shapeOf(box);
+                    }
                     e.currentTarget.setPointerCapture(e.pointerId);
                     isDrawing.current = true;
-                    const point = { x: e.clientX, y: e.clientY };
+                    const point = pointOf(e, box);
                     setStrokes((old) => [...old, [point]]);
                 }}
                 onPointerMove={(e) => {
-                    if (!isDrawing.current) return;
-                    const point = { x: e.clientX, y: e.clientY };
+                    if (!isDrawing.current || !box) return;
+                    const point = pointOf(e, box);
                     setStrokes((old) => [
                         ...old.slice(0, -1),
                         [...old[old.length - 1], point],
@@ -110,7 +147,7 @@ export const HighlightOverlay: React.FunctionComponent<{
                 onPointerCancel={stop}
             >
                 <path
-                    d={strokes.map(strokePath).join(" ")}
+                    d={box ? strokesPath(strokes, box) : ""}
                     fill="none"
                     stroke={kHighlighterColor}
                     strokeWidth={kHighlighterWidth}

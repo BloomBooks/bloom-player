@@ -324,6 +324,62 @@ test("someone can draw only on the page that the comment is about, and for one c
     await expect(highlighters.last()).toBeDisabled();
 });
 
+test("a comment that is being sent cannot be changed, even in a panel that was closed and opened", async ({
+    page,
+}) => {
+    const server = await FakeReviewServer.install(page);
+    await openBookInHost(page, kGames, kLogin);
+    await openReviewPanel(page);
+    await newCommentBox(page).fill("Look here");
+    const letAnswerGo = server.holdNextPost();
+    await newCommentBox(page).press("Enter");
+    await reviewPanel(page).getByRole("button", { name: "Close" }).click();
+    await openReviewPanel(page);
+    await expect(newCommentBox(page)).toHaveValue("Look here");
+    await expect(newCommentBox(page)).not.toBeEditable();
+    // It was sent at once, and still has its page.
+    await expect.poll(() => server.posts.length).toBe(1);
+    expect(server.posts[0].body.pageHtml).toContain("bloom-page");
+    letAnswerGo();
+    await expect(newCommentBox(page)).toHaveValue("");
+    await expect(newCommentBox(page)).toBeEditable();
+});
+
+test("a drawing stays on what it marks when the window changes its size", async ({
+    page,
+}) => {
+    const server = await FakeReviewServer.install(page);
+    await openBookInHost(page, kGames, kLogin);
+    await turnToNextPage(page);
+    await openReviewPanel(page);
+    await drawAcrossPage(page);
+    await page.setViewportSize({ width: 1000, height: 560 });
+    await page.waitForTimeout(900);
+    await newCommentBox(page).fill("Look here");
+    await newCommentBox(page).press("Enter");
+    await expect.poll(() => server.posts.length).toBe(1);
+    const { middle } = await lookAtPicture(
+        page,
+        server.posts[0].body.screenshot,
+    );
+    // Orange, over whatever is in the middle of the page.
+    expect(middle[0] - middle[2]).toBeGreaterThan(80);
+});
+
+test("an existing comment can be read and answered on a phone that is held sideways", async ({
+    page,
+}) => {
+    await page.setViewportSize({ width: 667, height: 375 });
+    const server = await FakeReviewServer.install(page);
+    server.add(kOtherPage, "Too fast");
+    await openBookInHost(page, kGames, kLogin);
+    const thread = reviewThread(page, "Too fast");
+    await expect(thread.getByText("Too fast")).toBeInViewport({ ratio: 1 });
+    await thread.getByRole("textbox", { name: "Reply" }).fill("Which part?");
+    await thread.getByRole("textbox", { name: "Reply" }).press("Enter");
+    await expect.poll(() => server.posts.length).toBe(1);
+});
+
 test("a comment with a picture can be sent on a small phone", async ({
     page,
 }) => {

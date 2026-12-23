@@ -92,14 +92,8 @@ export const ReviewThread: React.FunctionComponent<{
                         buttonLabel={t("Reply", "Reply")}
                         hideButtonsUntilUsed={true}
                         highlighter={highlighterFor(replyKey, thread.pageId)}
-                        draft={reply}
-                        changeDraft={(changes) => {
-                            const changed = { text: "", ...reply, ...changes };
-                            if (changed.text === "" && !changed.screenshot) {
-                                drafts.remove(replyKey);
-                            } else drafts.change(replyKey, changes);
-                        }}
-                        onSent={() => drafts.remove(replyKey)}
+                        drafts={drafts}
+                        draftKey={replyKey}
                         send={(content) =>
                             api.reply(thread.id, content).then(showChanged)
                         }
@@ -162,14 +156,11 @@ const Comment: React.FunctionComponent<{
                     <CommentBox
                         rows={3}
                         takeFocus={true}
-                        draft={edit}
-                        changeDraft={(changes) =>
-                            drafts.change(editKey, changes)
-                        }
-                        onSent={() => drafts.remove(editKey)}
+                        drafts={drafts}
+                        draftKey={editKey}
+                        isEdit={true}
                         label={t("EditComment", "Edit comment")}
                         buttonLabel={t("Save", "Save")}
-                        onCancel={() => drafts.remove(editKey)}
                         send={({ body }) =>
                             api
                                 .editComment(thread.id, comment.id, body)

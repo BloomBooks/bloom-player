@@ -26,6 +26,8 @@ export interface IReview {
     userName: string;
     /** The book before the player changed anything in it; undefined until it is read. */
     publishedBook: Document | undefined;
+    /** Waits for publishedBook. Gives undefined if the book cannot be read. */
+    whenBookIsRead: () => Promise<Document | undefined>;
     threads: IReviewThread[];
     /** The threads whose page is no longer as it was when they were started. */
     idsOfThreadsWhosePageChanged: string[];
@@ -155,19 +157,25 @@ export function useReview(
     const [readBook, setReadBook] = useState<{ url: string; book: Document }>();
     const publishedBook = readBook?.url === bookUrl ? readBook.book : undefined;
     const [changedIds, setChangedIds] = useState<string[]>([]);
-    const urlBeingRead = useRef<string>();
+    const reading = useRef<{
+        url: string;
+        promise: Promise<Document | undefined>;
+    }>();
+    const whenBookIsRead = () =>
+        reading.current?.promise ?? Promise.resolve(undefined);
     useEffect(() => {
-        if (!isOpen || urlBeingRead.current === bookUrl) return;
-        urlBeingRead.current = bookUrl;
-        getPublishedBook(bookUrl).then(
-            (book) => {
-                // The reader may have gone on to another book meanwhile.
-                if (urlBeingRead.current === bookUrl) {
-                    setReadBook({ url: bookUrl, book });
-                }
-            },
-            (error) => console.log(`Could not read the book again: ${error}`),
-        );
+        if (!isOpen || reading.current?.url === bookUrl) return;
+        const promise = getPublishedBook(bookUrl).catch((error) => {
+            console.log(`Could not read the book again: ${error}`);
+            return undefined;
+        });
+        reading.current = { url: bookUrl, promise };
+        promise.then((book) => {
+            // The reader may have gone on to another book meanwhile.
+            if (book && reading.current?.promise === promise) {
+                setReadBook({ url: bookUrl, book });
+            }
+        });
     }, [isOpen, bookUrl]);
     useEffect(() => {
         if (!threads || !publishedBook) return;
@@ -202,6 +210,7 @@ export function useReview(
                   api,
                   userName: login.email.split("@")[0],
                   publishedBook,
+                  whenBookIsRead,
                   threads,
                   idsOfThreadsWhosePageChanged: changedIds,
                   page: {

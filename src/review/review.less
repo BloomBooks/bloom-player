@@ -1,6 +1,9 @@
 // The panel of comments on a book, and the highlighter for drawing on its pages.
 
 @reviewPanelWidth: 340px;
+// Where the panel goes below the book, and not beside it. This must not depend on the height, which
+// changes when a phone's keyboard opens.
+@belowBook: ~"(max-width: 560px)";
 
 @lineColor: #dedede;
 @quietColor: #616161;
@@ -9,10 +12,9 @@
 // The panel covers the right of the window, or the bottom half of a narrow one. These keep the rest
 // of the player out from under it.
 body.showingReview {
-    @media (min-width: 701px) {
-        margin-right: @reviewPanelWidth;
-    }
-    @media (max-width: 700px) {
+    margin-right: @reviewPanelWidth;
+    @media @belowBook {
+        margin-right: 0;
         #pageNumberControl,
         .behindBigButtonOverlay {
             bottom: 50%;
@@ -86,7 +88,7 @@ body.showingReview {
     flex-direction: column;
     width: @reviewPanelWidth;
     background-color: white;
-    @media (max-width: 700px) {
+    @media @belowBook {
         top: 50%;
         width: 100%;
     }
@@ -132,7 +134,7 @@ body.showingReview {
     }
     .threads {
         flex: 1;
-        min-height: 0;
+        min-height: 60px;
         overflow-y: auto;
         > p {
             padding: 12px 16px;
@@ -263,7 +265,7 @@ body.showingReview {
     left: 0;
     z-index: 1100;
     outline: none;
-    @media (max-width: 700px) {
+    @media @belowBook {
         right: 0;
         bottom: 50%;
     }

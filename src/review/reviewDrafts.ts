@@ -8,6 +8,8 @@ export interface IDraft {
     // For a new comment: the page that it is about, which stays the same if the user turns the page
     // while writing it.
     page?: IViewedPage;
+    // On its way to the server, so it must not be changed; or the server did not take it.
+    sending?: "now" | "failed";
 }
 
 // The drafts are kept here, and not in the boxes that they are typed in, because a box goes away
@@ -26,6 +28,11 @@ export interface IDrafts {
     /** Change the draft, or start it. */
     change: (key: string, changes: Partial<IDraft>) => void;
     remove: (key: string) => void;
+    /**
+     * Do what sends the draft to the server. The draft goes away when the server has taken it, and
+     * stays when it has not. Gives whether the server took it.
+     */
+    send: (key: string, action: () => Promise<void>) => Promise<boolean>;
 }
 
 export function useDrafts(): IDrafts {
@@ -46,5 +53,22 @@ export function useDrafts(): IDrafts {
             }),
         [],
     );
-    return { get: (key) => drafts[key], change, remove };
+    const send = useCallback(
+        (key: string, action: () => Promise<void>) => {
+            change(key, { sending: "now" });
+            return action().then(
+                () => {
+                    remove(key);
+                    return true;
+                },
+                (error) => {
+                    console.log(`A comment could not be saved: ${error}`);
+                    change(key, { sending: "failed" });
+                    return false;
+                },
+            );
+        },
+        [change, remove],
+    );
+    return { get: (key) => drafts[key], change, remove, send };
 }

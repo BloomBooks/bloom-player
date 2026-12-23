@@ -11,8 +11,7 @@ export function useServerAction() {
             mounted.current = false;
         };
     }, []);
-    // onSuccess runs even when what started this has gone from the screen.
-    const run = async (action: () => Promise<void>, onSuccess?: () => void) => {
+    const run = async (action: () => Promise<void>) => {
         setBusy(true);
         setFailed(false);
         let succeeded = false;
@@ -20,9 +19,8 @@ export function useServerAction() {
             await action();
             succeeded = true;
         } catch (error) {
-            console.log(`A review comment could not be saved: ${error}`);
+            console.log(`A comment could not be changed: ${error}`);
         }
-        if (succeeded) onSuccess?.();
         if (mounted.current) {
             setFailed(!succeeded);
             setBusy(false);

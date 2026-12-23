@@ -200,40 +200,29 @@ const OpenPanel: React.FunctionComponent<{
                             newCommentKey,
                             newCommentPage.pageId,
                         )}
-                        draft={newComment}
-                        changeDraft={(changes) => {
-                            const changed = {
-                                text: "",
-                                ...newComment,
-                                ...changes,
-                            };
-                            if (changed.text === "" && !changed.screenshot) {
-                                drafts.remove(newCommentKey);
-                            } else {
-                                drafts.change(newCommentKey, {
-                                    page: newCommentPage,
-                                    ...changes,
-                                });
-                            }
-                        }}
+                        drafts={drafts}
+                        draftKey={newCommentKey}
+                        newDraft={{ page }}
                         send={(content) =>
-                            api
-                                .startThread(
-                                    {
-                                        ...newCommentPage,
-                                        pageHtml:
-                                            review.publishedBook &&
-                                            getPageHtml(
-                                                review.publishedBook,
-                                                newCommentPage.pageId,
-                                            ),
-                                    },
-                                    content,
+                            review
+                                .whenBookIsRead()
+                                .then((book) =>
+                                    api.startThread(
+                                        {
+                                            ...newCommentPage,
+                                            pageHtml:
+                                                book &&
+                                                getPageHtml(
+                                                    book,
+                                                    newCommentPage.pageId,
+                                                ),
+                                        },
+                                        content,
+                                    ),
                                 )
                                 .then((thread) => putThread(thread.id, thread))
                         }
                         onSent={() => {
-                            drafts.remove(newCommentKey);
                             // Let people see what they just wrote.
                             setResolvedFilter((f) =>
                                 f === "resolved" ? "unresolved" : f,

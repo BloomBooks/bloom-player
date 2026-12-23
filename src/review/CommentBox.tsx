@@ -3,9 +3,8 @@ import HighlightIcon from "@material-ui/icons/BorderColor";
 import DeleteIcon from "@material-ui/icons/Delete";
 import { canHighlight, kHighlighterColor } from "./highlighter";
 import { ICommentContent } from "./reviewApi";
-import { IDraft } from "./reviewDrafts";
+import { IDraft, IDrafts } from "./reviewDrafts";
 import { useReviewStrings } from "./reviewStrings";
-import { useServerAction } from "./useServerAction";
 
 const kMaxCommentLength = 5000; // the server refuses more
 
@@ -25,23 +24,37 @@ export const CommentBox: React.FunctionComponent<{
     showLabel?: boolean;
     note?: string;
     rows: number;
-    draft: IDraft | undefined;
-    changeDraft: (changes: Partial<IDraft>) => void;
+    drafts: IDrafts;
+    draftKey: string;
+    /** What a draft has from its start, besides what the user puts in it. */
+    newDraft?: Partial<IDraft>;
     buttonLabel: string;
     hideButtonsUntilUsed?: boolean;
     takeFocus?: boolean;
     /** Without this, the box offers no highlighter. */
     highlighter?: IHighlighter;
-    onCancel?: () => void;
+    /** For changing a comment: the box is there for as long as its draft is. */
+    isEdit?: boolean;
     send: (content: ICommentContent) => Promise<void>;
-    /** The comment is on the server, so its draft can go. */
-    onSent: () => void;
+    onSent?: () => void;
 }> = (props) => {
     const t = useReviewStrings();
     const [wasUsed, setWasUsed] = useState(false);
-    const { busy, failed, run } = useServerAction();
-    const { highlighter } = props;
-    const { text, screenshot } = props.draft ?? { text: "" };
+    const { drafts, draftKey, highlighter, isEdit } = props;
+    const draft = drafts.get(draftKey);
+    const { text, screenshot, sending } = draft ?? { text: "" };
+    const changeDraft = (changes: Partial<IDraft>) => {
+        const changed = { text, screenshot, ...changes };
+        if (changed.text === "" && !changed.screenshot && !isEdit) {
+            drafts.remove(draftKey);
+        } else {
+            drafts.change(
+                draftKey,
+                draft ? changes : { ...props.newDraft, ...changes },
+            );
+        }
+    };
+    const busy = sending === "now";
     const body = text.trim();
     const canSend = body !== "" && !busy;
 
@@ -51,13 +64,15 @@ export const CommentBox: React.FunctionComponent<{
         const finishDrawing = highlighter?.isDrawing
             ? highlighter.finish
             : () => Promise.resolve(undefined);
-        run(
-            () =>
+        drafts
+            .send(draftKey, () =>
                 finishDrawing().then((picture) =>
                     props.send({ body, screenshot: picture ?? screenshot }),
                 ),
-            props.onSent,
-        );
+            )
+            .then((wasSent) => {
+                if (wasSent) props.onSent?.();
+            });
     };
     const highlightLabel = t("Highlight", "Highlight on the page");
     const deletePictureLabel = t("DeletePicture", "Delete picture");
@@ -72,7 +87,7 @@ export const CommentBox: React.FunctionComponent<{
                 maxLength={kMaxCommentLength}
                 value={text}
                 readOnly={busy}
-                onChange={(e) => props.changeDraft({ text: e.target.value })}
+                onChange={(e) => changeDraft({ text: e.target.value })}
                 onKeyDown={(e) => {
                     if (
                         e.key === "Enter" &&
@@ -94,16 +109,14 @@ export const CommentBox: React.FunctionComponent<{
                         title={deletePictureLabel}
                         aria-label={deletePictureLabel}
                         disabled={busy}
-                        onClick={() =>
-                            props.changeDraft({ screenshot: undefined })
-                        }
+                        onClick={() => changeDraft({ screenshot: undefined })}
                     >
                         <DeleteIcon fontSize="small" />
                     </button>
                 </div>
             )}
-            {failed && <FailedMessage />}
-            {(!props.hideButtonsUntilUsed || wasUsed || props.draft) && (
+            {sending === "failed" && <FailedMessage />}
+            {(!props.hideButtonsUntilUsed || wasUsed || draft) && (
                 <div className="boxButtons">
                     {highlighter && canHighlight() && (
                         <button
@@ -119,8 +132,11 @@ export const CommentBox: React.FunctionComponent<{
                         </button>
                     )}
                     <span className="grow quiet">{props.note}</span>
-                    {props.onCancel && (
-                        <button disabled={busy} onClick={props.onCancel}>
+                    {isEdit && (
+                        <button
+                            disabled={busy}
+                            onClick={() => drafts.remove(draftKey)}
+                        >
                             {t("Cancel", "Cancel")}
                         </button>
                     )}
