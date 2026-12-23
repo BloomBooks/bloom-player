@@ -255,10 +255,7 @@ body.showingReview {
     }
     button.tool {
         padding: 3px;
-        color: rgb(225, 0, 0); // as what they draw: kInks in drawing.ts
-        &.highlighter {
-            color: rgb(255, 106, 0);
-        }
+        color: var(--toolColor);
         &[aria-pressed="true"] {
             background-color: #ffe3cf;
             box-shadow: inset 0 0 0 1px currentColor;

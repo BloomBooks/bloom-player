@@ -2,7 +2,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import ReactDOM from "react-dom";
 import CloseIcon from "@material-ui/icons/Close";
 import { CommentBox, IDrawingControl } from "./CommentBox";
-import { Tool } from "./drawing";
+import { canDraw, Tool } from "./drawing";
 import { DrawingOverlay } from "./DrawingOverlay";
 import { getCover, getPageHtml } from "./publishedPages";
 import "./review.less";
@@ -92,13 +92,25 @@ const OpenPanel: React.FunctionComponent<{
         onDrawing(isDrawing);
         return () => onDrawing(false);
     }, [isDrawing, onDrawing]);
-    const drawingFor = (key: string, pageId: string): IDrawingControl => ({
-        tool: drawing?.key === key ? drawing.tool : undefined,
-        // Only on the page that the comment is about, and one drawing at a time.
-        canDraw: drawing ? drawing.key === key : pageId === page.pageId,
-        use: (tool) => setDrawing({ key, pageId, tool }),
-        finish: finishDrawing,
-    });
+    const drawingFor = (
+        key: string,
+        pageId: string,
+    ): IDrawingControl | undefined => {
+        if (!canDraw()) return undefined;
+        const isThisOne = drawing?.key === key;
+        return {
+            tool: isThisOne ? drawing.tool : undefined,
+            // Only on the page that the comment is about, and one drawing at a time.
+            isAvailable: isThisOne || (!drawing && pageId === page.pageId),
+            // A drawing stays about the page that it was begun on.
+            use: (tool) =>
+                setDrawing((old) =>
+                    old ? { ...old, tool } : { key, pageId, tool },
+                ),
+            finish: () =>
+                isThisOne ? finishDrawing() : Promise.resolve(undefined),
+        };
+    };
 
     const newCommentKey = draftKeys.newComment(bookInstanceId);
     const newComment = drafts.get(newCommentKey);

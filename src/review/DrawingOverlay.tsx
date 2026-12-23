@@ -5,7 +5,8 @@ import {
     IMark,
     IPoint,
     kHighlighterColor,
-    kInks,
+    kToolNames,
+    kTools,
     marksPath,
     shapeOf,
     takePictureWithMarks,
@@ -15,16 +16,15 @@ import { useReviewStrings } from "./reviewStrings";
 
 /** The mark after the pointer has moved to this point. */
 function extend({ tool, points }: IMark, point: IPoint): IMark {
-    const isFreehand = tool === "highlighter" || tool === "pen";
     return {
         tool,
-        points: [...(isFreehand ? points : [points[0]]), point],
+        points: [...(kTools[tool].isFreehand ? points : [points[0]]), point],
     };
 }
 
 /** Whether this is a box or an arrow that is too small to be meant. */
 function isStrayTap({ tool, points }: IMark, box: IBox): boolean {
-    if (tool !== "box" && tool !== "arrow") return false;
+    if (kTools[tool].isFreehand) return false;
     const [start, end = start] = points;
     return (
         Math.abs(end.x - start.x) * box.width < 5 &&
@@ -53,8 +53,9 @@ export const DrawingOverlay: React.FunctionComponent<{
     const [busy, setBusy] = useState(false);
     const [failed, setFailed] = useState(false);
     const root = useRef<HTMLDivElement>(null);
+    // For the Escape key, also after the user has pressed another tool's button.
+    useEffect(() => root.current?.focus(), [props.tool]);
     useEffect(() => {
-        root.current?.focus();
         // A key that is pressed when nothing here has the focus must not turn the page.
         const keepOnPage = (e: KeyboardEvent) => {
             const isHere = (e.target as Element).closest?.(
@@ -95,8 +96,11 @@ export const DrawingOverlay: React.FunctionComponent<{
     });
 
     const stop = () => {
+        if (!isDrawing.current || !box) return;
         isDrawing.current = false;
-        setMarks((old) => old.filter((mark) => !box || !isStrayTap(mark, box)));
+        setMarks((old) =>
+            isStrayTap(old[old.length - 1], box) ? old.slice(0, -1) : old,
+        );
     };
     const finish = (): Promise<string | undefined> => {
         if (marks.length === 0) {
@@ -172,16 +176,16 @@ export const DrawingOverlay: React.FunctionComponent<{
                 onPointerCancel={stop}
             >
                 {box &&
-                    kInks.map((ink) => (
+                    kToolNames.map((tool) => (
                         <path
-                            key={ink.width}
-                            d={marksPath(marks, ink.tools, box)}
+                            key={tool}
+                            d={marksPath(marks, tool, box)}
                             fill="none"
-                            stroke={ink.color}
-                            strokeWidth={ink.width}
+                            stroke={kTools[tool].color}
+                            strokeWidth={kTools[tool].width}
                             strokeLinecap="round"
                             strokeLinejoin="round"
-                            opacity={ink.opacity}
+                            opacity={kTools[tool].opacity}
                         />
                     ))}
             </svg>

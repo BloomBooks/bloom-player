@@ -4,50 +4,36 @@ import ArrowIcon from "@material-ui/icons/CallMade";
 import PenIcon from "@material-ui/icons/Create";
 import BoxIcon from "@material-ui/icons/CropSquare";
 import DeleteIcon from "@material-ui/icons/Delete";
-import { canDraw, Tool } from "./drawing";
+import { kToolNames, kTools, Tool } from "./drawing";
 import { ICommentContent } from "./reviewApi";
 import { IDraft, IDrafts } from "./reviewDrafts";
 import { useReviewStrings } from "./reviewStrings";
 
 const kMaxCommentLength = 5000; // the server refuses more
 
-const kTools: {
-    tool: Tool;
-    Icon: typeof PenIcon;
-    id: string;
-    label: string;
-}[] = [
-    {
-        tool: "highlighter",
+const kToolButtons: Record<
+    Tool,
+    { Icon: typeof PenIcon; id: string; label: string }
+> = {
+    highlighter: {
         Icon: HighlighterIcon,
         id: "Highlight",
         label: "Highlight on the page",
     },
-    {
-        tool: "pen",
-        Icon: PenIcon,
-        id: "Draw",
-        label: "Draw on the page",
-    },
-    {
-        tool: "box",
-        Icon: BoxIcon,
-        id: "DrawBox",
-        label: "Draw a box on the page",
-    },
-    {
-        tool: "arrow",
+    pen: { Icon: PenIcon, id: "Draw", label: "Draw on the page" },
+    box: { Icon: BoxIcon, id: "DrawBox", label: "Draw a box on the page" },
+    arrow: {
         Icon: ArrowIcon,
         id: "DrawArrow",
         label: "Draw an arrow on the page",
     },
-];
+};
 
 /** Draws on the page for one draft. */
 export interface IDrawingControl {
     /** What the user is drawing with; undefined when not drawing for this draft. */
     tool: Tool | undefined;
-    canDraw: boolean;
+    isAvailable: boolean;
     /** Starts a drawing, or goes on with it using another tool. */
     use: (tool: Tool) => void;
     /** Ends the drawing as its Done button does, and gives the picture, or undefined when nothing
@@ -97,12 +83,10 @@ export const CommentBox: React.FunctionComponent<{
     const send = () => {
         if (!canSend) return;
         // People press Comment without pressing Done first, and mean the drawing to go with it.
-        const finishDrawing = drawing?.tool
-            ? drawing.finish
-            : () => Promise.resolve(undefined);
+        const finishDrawing = drawing?.finish() ?? Promise.resolve(undefined);
         drafts
             .send(draftKey, () =>
-                finishDrawing().then((picture) =>
+                finishDrawing.then((picture) =>
                     props.send({ body, screenshot: picture ?? screenshot }),
                 ),
             )
@@ -154,20 +138,28 @@ export const CommentBox: React.FunctionComponent<{
             {(!props.hideButtonsUntilUsed || wasUsed || draft) && (
                 <div className="boxButtons">
                     {drawing &&
-                        canDraw() &&
-                        kTools.map(({ tool, Icon, id, label }) => (
-                            <button
-                                key={tool}
-                                className={`iconButton tool ${tool}`}
-                                disabled={busy || !drawing.canDraw}
-                                aria-pressed={drawing.tool === tool}
-                                onClick={() => drawing.use(tool)}
-                                title={t(id, label)}
-                                aria-label={t(id, label)}
-                            >
-                                <Icon />
-                            </button>
-                        ))}
+                        kToolNames.map((tool) => {
+                            const { Icon, id, label } = kToolButtons[tool];
+                            const name = t(id, label);
+                            return (
+                                <button
+                                    key={tool}
+                                    className="iconButton tool"
+                                    style={
+                                        {
+                                            "--toolColor": kTools[tool].color,
+                                        } as React.CSSProperties
+                                    }
+                                    disabled={busy || !drawing.isAvailable}
+                                    aria-pressed={drawing.tool === tool}
+                                    onClick={() => drawing.use(tool)}
+                                    title={name}
+                                    aria-label={name}
+                                >
+                                    <Icon />
+                                </button>
+                            );
+                        })}
                     <span className="grow" />
                     {isEdit && (
                         <button

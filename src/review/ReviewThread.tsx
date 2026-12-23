@@ -14,7 +14,10 @@ export const ReviewThread: React.FunctionComponent<{
     drafts: IDrafts;
     thread: IReviewThread;
     pageLabel: string | undefined;
-    drawingFor: (draftKey: string, pageId: string) => IDrawingControl;
+    drawingFor: (
+        draftKey: string,
+        pageId: string,
+    ) => IDrawingControl | undefined;
 }> = ({ review, drafts, thread, pageLabel, drawingFor }) => {
     const t = useReviewStrings();
     const { api, bookInstanceId, putThread } = review;

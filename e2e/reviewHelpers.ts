@@ -1,6 +1,12 @@
 import { createHash } from "node:crypto";
 import { expect } from "@playwright/test";
-import type { FrameLocator, Locator, Page, Route } from "@playwright/test";
+import type {
+    FrameLocator,
+    JSHandle,
+    Locator,
+    Page,
+    Route,
+} from "@playwright/test";
 import type { IReviewComment, IReviewThread } from "../src/review/reviewApi";
 
 // Driving the comments panel, in a player that a host page embeds and tells who is signed in.
@@ -28,14 +34,12 @@ export async function openBookInHost(
     await page.goto("/analytics-host.html?player=about:blank");
     await page.evaluate(
         ({ bookUrl, login }) => {
-            const old = document.getElementById("player") as HTMLIFrameElement;
-            const iframe = old.cloneNode() as HTMLIFrameElement;
+            const iframe = document.getElementById(
+                "player",
+            ) as HTMLIFrameElement;
             document.body.style.margin = "0";
             iframe.style.cssText =
                 "display: block; border: 0; width: 100vw; height: 100vh";
-            iframe.src =
-                "/bloomplayer.htm?initiallyShowAppBar=true&allowToggleAppBar=true&useOriginalPageSize=true&centerVertically=false&url=" +
-                encodeURIComponent(bookUrl);
             window.addEventListener("message", (event) => {
                 if (!String(event.data).includes('"requestReviewLogin"'))
                     return;
@@ -44,7 +48,9 @@ export async function openBookInHost(
                     "*",
                 );
             });
-            old.replaceWith(iframe);
+            iframe.src =
+                "/bloomplayer.htm?initiallyShowAppBar=true&allowToggleAppBar=true&useOriginalPageSize=true&centerVertically=false&url=" +
+                encodeURIComponent(bookUrl);
         },
         { bookUrl, login },
     );
@@ -252,15 +258,6 @@ export async function choosePanelFilter(
         .selectOption({ label: filter });
 }
 
-/**
- * Press the new comment's highlighter button, draw a line across the middle of the
- * page that the player shows, and press Done.
- */
-export async function highlightAcrossPage(page: Page): Promise<void> {
-    await drawAcrossPage(page);
-    await finishDrawing(page);
-}
-
 export async function finishDrawing(page: Page): Promise<void> {
     await drawingOverlay(page).getByRole("button", { name: "Done" }).click();
     await expect(drawingOverlay(page)).toBeHidden();
@@ -270,8 +267,11 @@ export function drawingOverlay(page: Page): Locator {
     return player(page).getByRole("dialog", { name: "Drawing on the page" });
 }
 
-/** As highlightAcrossPage, but without pressing Done. */
-export async function drawAcrossPage(page: Page): Promise<void> {
+/**
+ * Press the new comment's highlighter button, and draw a line across the middle of the page that the
+ * player shows.
+ */
+export async function highlightAcrossPage(page: Page): Promise<void> {
     await chooseTool(page, "Highlight on the page");
     await dragOnPage(page, [0.2, 0.5], [0.8, 0.5]);
 }
@@ -296,6 +296,24 @@ export async function dragOnPage(
     await page.mouse.up();
 }
 
+/** A picture given as a data URL, on a canvas in the page. */
+function openPicture(
+    page: Page,
+    dataUrl: string,
+): Promise<JSHandle<CanvasRenderingContext2D>> {
+    return page.evaluateHandle(async (dataUrl) => {
+        const image = new Image();
+        image.src = dataUrl;
+        await image.decode();
+        const canvas = document.createElement("canvas");
+        canvas.width = image.width;
+        canvas.height = image.height;
+        const context = canvas.getContext("2d")!;
+        context.drawImage(image, 0, 0);
+        return context;
+    }, dataUrl);
+}
+
 /**
  * Whether there is red ink at each of these places in a picture given as a data URL. A place is
  * fractions of the picture's width and height, and ink a few pixels away counts.
@@ -305,32 +323,23 @@ export async function findRedInk(
     dataUrl: string,
     places: [number, number][],
 ): Promise<boolean[]> {
-    return page.evaluate(
-        async ({ dataUrl, places }) => {
-            const image = new Image();
-            image.src = dataUrl;
-            await image.decode();
-            const canvas = document.createElement("canvas");
-            canvas.width = image.width;
-            canvas.height = image.height;
-            const context = canvas.getContext("2d")!;
-            context.drawImage(image, 0, 0);
-            return places.map(([x, y]) => {
-                const { data } = context.getImageData(
-                    Math.round(x * image.width) - 4,
-                    Math.round(y * image.height) - 4,
-                    9,
-                    9,
-                );
-                for (let i = 0; i < data.length; i += 4) {
-                    if (data[i] > 180 && data[i + 1] < 60 && data[i + 2] < 60)
-                        return true;
-                }
-                return false;
-            });
-        },
-        { dataUrl, places },
-    );
+    const picture = await openPicture(page, dataUrl);
+    return picture.evaluate((context, places) => {
+        const { width, height } = context.canvas;
+        return places.map(([x, y]) => {
+            const { data } = context.getImageData(
+                Math.round(x * width) - 4,
+                Math.round(y * height) - 4,
+                9,
+                9,
+            );
+            for (let i = 0; i < data.length; i += 4) {
+                if (data[i] > 180 && data[i + 1] < 60 && data[i + 2] < 60)
+                    return true;
+            }
+            return false;
+        });
+    }, places);
 }
 
 /** The page that the player shows, as the browser draws it, as a data URL. */
@@ -350,15 +359,9 @@ export async function lookAtPicture(
     page: Page,
     dataUrl: string,
 ): Promise<{ middle: number[]; contentBox: number[] }> {
-    return page.evaluate(async (dataUrl) => {
-        const image = new Image();
-        image.src = dataUrl;
-        await image.decode();
-        const canvas = document.createElement("canvas");
-        canvas.width = image.width;
-        canvas.height = image.height;
-        const context = canvas.getContext("2d")!;
-        context.drawImage(image, 0, 0);
+    const picture = await openPicture(page, dataUrl);
+    return picture.evaluate((context) => {
+        const image = context.canvas;
         const { data } = context.getImageData(0, 0, image.width, image.height);
         let [left, top, right, bottom] = [1, 1, 0, 0];
         for (let i = 0; i < data.length; i += 4) {
@@ -382,5 +385,5 @@ export async function lookAtPicture(
             middle: Array.from(middle).slice(0, 3),
             contentBox: [left, top, right, bottom],
         };
-    }, dataUrl);
+    });
 }

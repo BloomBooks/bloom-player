@@ -4,7 +4,6 @@ import {
     commentButton,
     chooseTool,
     dragOnPage,
-    drawAcrossPage,
     findRedInk,
     finishDrawing,
     FakeReviewServer,
@@ -51,6 +50,7 @@ test("someone comments, highlights, replies, edits, resolves and deletes", async
     await expect(newCommentBox(page)).toHaveValue("A misspelled word");
     const pageAsShown = await takePictureOfShownPage(page);
     await highlightAcrossPage(page);
+    await finishDrawing(page);
     // Turning the page while writing leaves the comment about the page it was begun on.
     await turnToNextPage(page);
     await newCommentBox(page).press("Enter");
@@ -167,7 +167,7 @@ test("a drawing goes with its comment when the user does not press Done", async 
     const server = await FakeReviewServer.install(page);
     await openBookInHost(page, kGames, kLogin);
     await openReviewPanel(page);
-    await drawAcrossPage(page);
+    await highlightAcrossPage(page);
     await newCommentBox(page).fill("Look here");
     await newCommentBox(page).press("Enter");
     await expect(
@@ -184,7 +184,7 @@ test("what is typed while drawing is kept, and closing the panel keeps the drawi
     await FakeReviewServer.install(page);
     await openBookInHost(page, kGames, kLogin);
     await openReviewPanel(page);
-    await drawAcrossPage(page);
+    await highlightAcrossPage(page);
     await newCommentBox(page).fill("Look here");
     await reviewPanel(page).getByRole("button", { name: "Close" }).click();
     await expect(reviewPanel(page)).toBeHidden();
@@ -206,7 +206,7 @@ test("a comment is not sent without its drawing when the picture cannot be made"
     const server = await FakeReviewServer.install(page);
     await openBookInHost(page, kGames, kLogin);
     await openReviewPanel(page);
-    await drawAcrossPage(page);
+    await highlightAcrossPage(page);
     await shownPage(page).evaluate(() => {
         HTMLCanvasElement.prototype.toDataURL = () => {
             throw new Error("no picture");
@@ -236,11 +236,16 @@ test("keys that turn pages do not turn them from the panel, or while drawing", a
     await reviewPanel(page).getByRole("button", { name: "All pages" }).focus();
     for (const key of ["End", "ArrowRight"]) await page.keyboard.press(key);
 
-    await drawAcrossPage(page);
+    await highlightAcrossPage(page);
     for (const key of ["End", "ArrowRight"]) await page.keyboard.press(key);
     // A page would have turned by now.
     await page.waitForTimeout(600);
     await expect(shownPage(page)).toHaveAttribute("id", pageId);
+    // Escape cancels, also after a change of tool.
+    await chooseTool(page, "Draw on the page");
+    await page.keyboard.press("Escape");
+    await expect(drawingOverlay(page)).toBeHidden();
+    await highlightAcrossPage(page);
     await drawingOverlay(page).getByRole("button", { name: "Cancel" }).click();
     await turnToNextPage(page);
 });
@@ -338,7 +343,7 @@ test("someone can draw only on the page that the comment is about, and for one c
         name: "Highlight on the page",
     });
     await expect(highlighters).toHaveCount(2);
-    await drawAcrossPage(page);
+    await highlightAcrossPage(page);
     // The reply's tools wait, and the new comment's can be changed for one another.
     await expect(highlighters.first()).toBeDisabled();
     await expect(highlighters.last()).toBeEnabled();
@@ -346,7 +351,7 @@ test("someone can draw only on the page that the comment is about, and for one c
     await expect(highlighters.last()).toBeEnabled();
 
     // Something else turns the page while the user draws, so there is no right picture to take.
-    await drawAcrossPage(page);
+    await highlightAcrossPage(page);
     await page.evaluate(() =>
         (
             document.getElementById("player") as HTMLIFrameElement
@@ -359,6 +364,8 @@ test("someone can draw only on the page that the comment is about, and for one c
         ),
     );
     await page.waitForTimeout(600);
+    // Another tool goes on with the same drawing, and does not move it to the page shown now.
+    await chooseTool(page, "Draw a box on the page");
     await drawingOverlay(page).getByRole("button", { name: "Done" }).click();
     await expect(drawingOverlay(page).getByRole("alert")).toBeVisible();
     await drawingOverlay(page).getByRole("button", { name: "Cancel" }).click();
@@ -398,7 +405,7 @@ test("a drawing stays on what it marks when the window changes its size", async 
     await openBookInHost(page, kGames, kLogin);
     await turnToNextPage(page);
     await openReviewPanel(page);
-    await drawAcrossPage(page);
+    await highlightAcrossPage(page);
     await page.setViewportSize({ width: 1000, height: 560 });
     await page.waitForTimeout(900);
     await newCommentBox(page).fill("Look here");
@@ -461,7 +468,7 @@ for (const { width, height } of [
         const server = await FakeReviewServer.install(page);
         await openBookInHost(page, kGames, kLogin);
         await openReviewPanel(page);
-        await drawAcrossPage(page);
+        await highlightAcrossPage(page);
         // The bar with Done leaves all of the page free to draw on.
         const bar = (await player(page).locator(".drawingBar").boundingBox())!;
         const book = (await shownPage(page).boundingBox())!;

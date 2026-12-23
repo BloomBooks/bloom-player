@@ -2,42 +2,41 @@ import { domToCanvas } from "modern-screenshot";
 
 // What people draw on a page, and the picture of the page that it makes.
 
+// A fraction of the page's width and height, because the page can change its size and place while
+// someone draws: a phone is turned, or its keyboard opens.
 export interface IPoint {
     x: number;
     y: number;
 }
-// Each point is a fraction of the page's width and height, because the page can change its size and
-// place while someone draws: a phone is turned, or its keyboard opens.
+
 export type Tool = "highlighter" | "pen" | "box" | "arrow";
 export interface IMark {
     tool: Tool;
-    // The start, and then where the pointer went: all of its way for the highlighter and the pen,
-    // and for a box or an arrow only where it is now.
+    // The start, and then where the pointer went: all of its way for a freehand tool, and for the
+    // others only where it is now.
     points: IPoint[];
 }
 
 export const kHighlighterColor = "rgb(255, 106, 0)";
-// The marks in the order that they are drawn. The highlighter is see-through enough to read a
-// misspelled word under it, and it goes under the lines.
-export const kInks: {
-    tools: Tool[];
-    color: string;
-    width: number;
-    opacity: number;
-}[] = [
-    {
-        tools: ["highlighter"],
+const kRedLine = { color: "rgb(225, 0, 0)", width: 5, opacity: 1 };
+export const kTools: Record<
+    Tool,
+    { color: string; width: number; opacity: number; isFreehand: boolean }
+> = {
+    // See-through enough to read a misspelled word under it.
+    highlighter: {
         color: kHighlighterColor,
         width: 14,
         opacity: 0.6,
+        isFreehand: true,
     },
-    {
-        tools: ["pen", "box", "arrow"],
-        color: "rgb(225, 0, 0)",
-        width: 5,
-        opacity: 1,
-    },
-];
+    pen: { ...kRedLine, isFreehand: true },
+    box: { ...kRedLine, isFreehand: false },
+    arrow: { ...kRedLine, isFreehand: false },
+};
+// In the order that their buttons are in, and that their marks are drawn in: lines go over the
+// highlighter.
+export const kToolNames: Tool[] = ["highlighter", "pen", "box", "arrow"];
 const kArrowHeadLength = 20;
 
 const kMaxPictureSide = 1600;
@@ -125,29 +124,30 @@ export async function takePictureWithMarks(
     const scale = picture.width / shown.width;
     context.lineCap = "round";
     context.lineJoin = "round";
-    kInks.forEach((ink) => {
-        // All in one path, so that the color is no stronger where marks cross, just as on the screen.
-        context.strokeStyle = ink.color;
-        context.globalAlpha = ink.opacity;
-        context.lineWidth = ink.width * scale;
-        context.stroke(new Path2D(marksPath(marks, ink.tools, box, scale)));
+    kToolNames.forEach((tool) => {
+        const { color, width, opacity } = kTools[tool];
+        context.strokeStyle = color;
+        context.globalAlpha = opacity;
+        context.lineWidth = width * scale;
+        context.stroke(new Path2D(marksPath(marks, tool, box, scale)));
     });
     return picture.toDataURL("image/jpeg", kJpegQuality);
 }
 
 /**
- * The marks that these tools made, as an SVG path, for a page that is in this box. `scale` is how
- * much bigger than on the screen things are drawn.
+ * The marks that this tool made, as an SVG path, for a page that is in this box. They are all in one
+ * path, so that a see-through color is no stronger where they cross. `scale` is how much bigger than
+ * on the screen things are drawn.
  */
 export function marksPath(
     marks: IMark[],
-    tools: Tool[],
+    tool: Tool,
     box: IBox,
     scale = 1,
 ): string {
     return marks
-        .filter((mark) => tools.includes(mark.tool))
-        .map(({ tool, points }) => {
+        .filter((mark) => mark.tool === tool)
+        .map(({ points }) => {
             const inBox = points.map((p) => ({
                 x: box.left + p.x * box.width,
                 y: box.top + p.y * box.height,
@@ -157,10 +157,9 @@ export function marksPath(
             if (tool === "box") {
                 return `M ${start.x} ${start.y} H ${end.x} V ${end.y} H ${start.x} Z`;
             }
-            if (tool === "arrow") {
-                return line([start, end]) + " " + arrowHead(start, end, scale);
-            }
-            return line(inBox);
+            return tool === "arrow"
+                ? `${line(inBox)} ${arrowHead(start, end, scale)}`
+                : line(inBox);
         })
         .join(" ");
 }

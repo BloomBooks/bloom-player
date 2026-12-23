@@ -27,7 +27,7 @@ export interface IReviewThread {
     comments: IReviewComment[]; // the one that started the thread, then the replies
 }
 
-/** What someone wrote, and perhaps a picture of the page with their highlighting on it. */
+/** What someone wrote, and perhaps a picture of the page with their drawing on it. */
 export interface ICommentContent {
     body: string;
     screenshot?: string; // the data URL of a JPEG
