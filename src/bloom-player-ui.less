@@ -222,6 +222,24 @@ We just make them follow the main content normally. */
     }
 }
 
+// Where a button lies over a page that has things to press, only its arrow takes presses, so that the
+// button hides nothing from the reader. bloom-player-core.tsx turns the page for a press on the rest of
+// the button that lands on nothing.
+.bloomPlayer.pageHasThingsToPress:not(.smallOutsideButtons):not(
+        .largeOutsideButtons
+    ) {
+    .swiper-button-next,
+    .swiper-button-prev {
+        pointer-events: none;
+        &:hover {
+            background-color: transparent;
+        }
+        .nav-button {
+            pointer-events: auto;
+        }
+    }
+}
+
 // On devices where default pointing is coarse (touchscreens: phones, tablets),
 // hide the buttons completely.  Users will naturally expect to page by dragging.
 @media (pointer: coarse) {

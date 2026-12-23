@@ -44,6 +44,11 @@ import { ActivityManager } from "./activities/activityManager";
 import { LegacyQuestionHandler } from "./activities/legacyQuizHandling/LegacyQuizHandler";
 import { CircularProgress } from "@material-ui/core";
 import { BookInfo } from "./bookInfo";
+import {
+    getThingUnderArrow,
+    hasThingsToPress,
+    isThingToPressNear,
+} from "./thingsToPress";
 import { BookInteraction } from "./bookInteraction";
 import $ from "jquery";
 import { getQueryStringParamAndUnencode } from "./utilities/urlUtils";
@@ -397,6 +402,9 @@ export class BloomPlayerCore extends React.Component<IProps, IPlayerState> {
     private currentPageIndex: number;
     private currentPageHasVideo: boolean;
     private currentPageHidesNavigationButtons: boolean = false;
+    private currentPageHasThingsToPress: boolean = false;
+    // The page-turn button that the latest press on a page began on; see getPageTurnButtonAt.
+    private pageTurnButtonPressed: HTMLElement | null = null;
 
     private indexOflastNumberedPage: number;
 
@@ -710,8 +718,7 @@ export class BloomPlayerCore extends React.Component<IProps, IPlayerState> {
                     .then((loadedBook) => {
                         const { bookHtmlElement } = loadedBook;
                         this.metaDataObject = loadedBook.metaDataObject;
-                        this.distributionSource =
-                            loadedBook.distributionSource;
+                        this.distributionSource = loadedBook.distributionSource;
 
                         const requiredVersionMessage =
                             this.getRequiredVersionMessage(
@@ -1434,11 +1441,9 @@ export class BloomPlayerCore extends React.Component<IProps, IPlayerState> {
             this.handlePointerDownCapture,
             { capture: true },
         );
-        document.removeEventListener(
-            "dragstart",
-            this.handleDragStartCapture,
-            { capture: true },
-        );
+        document.removeEventListener("dragstart", this.handleDragStartCapture, {
+            capture: true,
+        });
         this.unsubscribeAllEvents();
         this.pendingTimeouts.forEach((id) => window.clearTimeout(id));
         this.pendingTimeouts.clear();
@@ -1801,6 +1806,9 @@ export class BloomPlayerCore extends React.Component<IProps, IPlayerState> {
         } else if (showNavigationButtonsEvenOnTouchDevices) {
             bloomPlayerClass += " showNavigationButtonsEvenOnTouchDevices";
         }
+        if (this.currentPageHasThingsToPress) {
+            bloomPlayerClass += " pageHasThingsToPress";
+        }
 
         // multiple classes help make rules more specific than those in the book's stylesheet
         // (which benefit from an extra attribute item like __scoped_N)
@@ -1840,6 +1848,10 @@ export class BloomPlayerCore extends React.Component<IProps, IPlayerState> {
                             <div
                                 key={index}
                                 className={"page-preview-slide"}
+                                onMouseDown={(e) =>
+                                    (this.pageTurnButtonPressed =
+                                        this.getPageTurnButtonAt(e))
+                                }
                                 onClick={(e) => this.handlePageClick(e)} // Changed this line
                             >
                                 {/* This is a huge performance enhancement on large books (from several minutes to a few seconds):
@@ -1916,7 +1928,9 @@ export class BloomPlayerCore extends React.Component<IProps, IPlayerState> {
                             ? " swiper-button-disabled"
                             : "")
                     }
-                    onClick={() => this.slidePrevious()}
+                    onClick={(e) =>
+                        this.handleArrowClick(e, () => this.slidePrevious())
+                    }
                     onTouchStart={(e) => {
                         this.setState({ ignorePhonyClick: true });
                         // not needed, touch still causes a click, this can cause double page change
@@ -1959,7 +1973,9 @@ export class BloomPlayerCore extends React.Component<IProps, IPlayerState> {
                             ? " swiper-button-disabled"
                             : "")
                     }
-                    onClick={() => this.slideNext()}
+                    onClick={(e) =>
+                        this.handleArrowClick(e, () => this.slideNext())
+                    }
                     onTouchStart={(e) => {
                         this.setState({ ignorePhonyClick: true });
                         // not needed, touch still causes a click, this can cause double page change
@@ -2159,6 +2175,7 @@ export class BloomPlayerCore extends React.Component<IProps, IPlayerState> {
         const options = this.getPlayerOptionsForPage(bloomPage);
         this.currentPageHidesNavigationButtons =
             options && options.hideNavigation ? true : false;
+        this.currentPageHasThingsToPress = hasThingsToPress(bloomPage);
         if (this.props.hidingNavigationButtonsCallback) {
             this.props.hidingNavigationButtonsCallback(
                 this.currentPageHidesNavigationButtons,
@@ -2300,9 +2317,7 @@ export class BloomPlayerCore extends React.Component<IProps, IPlayerState> {
 
         if (!this.bookInteraction.reportedAudioOnCurrentPage) {
             this.bookInteraction.reportedAudioOnCurrentPage = true;
-            this.bookInteraction.audioPageShown(
-                this.currentPageIndex,
-            );
+            this.bookInteraction.audioPageShown(this.currentPageIndex);
         }
         this.sendUpdateOfBookProgressReportToExternalContext();
     }
@@ -2482,7 +2497,63 @@ export class BloomPlayerCore extends React.Component<IProps, IPlayerState> {
         );
     }
 
+    // On a page with things to press, a page-turn button that lies over the page takes only the
+    // presses on its arrow (.pageHasThingsToPress in bloom-player-ui.less). The page gets the others,
+    // and one that is not near anything the reader can press still turns the page. Returns the button that
+    // the mouse is over in that case, or null.
+    private getPageTurnButtonAt(e: React.MouseEvent): HTMLElement | null {
+        if (!this.currentPageHasThingsToPress) return null;
+        const buttons = Array.from(
+            this.rootDiv?.querySelectorAll<HTMLElement>(
+                ".swiper-button-prev, .swiper-button-next",
+            ) ?? [],
+        );
+        const button = buttons.find((b) => {
+            // A button that is not displayed has an empty box.
+            const box = b.getBoundingClientRect();
+            return (
+                e.clientX > box.left &&
+                e.clientX < box.right &&
+                e.clientY > box.top &&
+                e.clientY < box.bottom &&
+                getComputedStyle(b).visibility !== "hidden"
+            );
+        });
+        const page = e.currentTarget.querySelector(".bloom-page");
+        return button && page && !isThingToPressNear(page, e.clientX, e.clientY)
+            ? button
+            : null;
+    }
+
+    // The arrow turns the page, except where it covers an answer, a link or the like, which then gets
+    // the click.
+    private handleArrowClick(e: React.MouseEvent, turnPage: () => void): void {
+        const page = this.rootDiv?.querySelector(
+            ".swiper-slide-active .bloom-page",
+        );
+        // While a page slides in, things pass under the arrow that the reader is not aiming at. A click
+        // made with the keyboard or by a script has detail 0 and is at no point.
+        const thing =
+            page && e.detail > 0 && !this.swiperInstance?.animating
+                ? getThingUnderArrow(page, e.clientX, e.clientY)
+                : null;
+        if (thing) {
+            this.setState({ ignorePhonyClick: false }, () => thing.click());
+        } else {
+            turnPage();
+        }
+    }
+
     private handlePageClick(e: React.MouseEvent): void {
+        const pageTurnButton = this.getPageTurnButtonAt(e);
+        if (pageTurnButton && pageTurnButton === this.pageTurnButtonPressed) {
+            if (pageTurnButton.classList.contains("swiper-button-next")) {
+                this.slideNext();
+            } else {
+                this.slidePrevious();
+            }
+            return;
+        }
         if (
             // Check for special circumstance that should prevent normal click handling. That is,
             // we're not processing a phony click from touching a nav button
