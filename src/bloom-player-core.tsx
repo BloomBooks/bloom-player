@@ -1395,6 +1395,14 @@ export class BloomPlayerCore extends React.Component<IProps, IPlayerState> {
         // props indicates the state we want to be in, typically from the BloomPlayerControls state.
         // Calling this method indicates we are not in that state, so we need to change it to match.
         if (this.props.paused) {
+            if (
+                this.currentPage?.hasAttribute(kGameScriptAttribute) &&
+                currentPlaybackMode === PlaybackMode.VideoPlaying
+            ) {
+                // A script may play a recording along with a video.
+                this.video.pause();
+                pauseNarration();
+            }
             this.pauseAllMultimedia();
         } else {
             // This test determines if we changed pages while paused,
@@ -2224,6 +2232,7 @@ export class BloomPlayerCore extends React.Component<IProps, IPlayerState> {
             // The script's play puts the page back as it found it at each task, so the buttons of the
             // videos must be there before it starts. (setIndex, which adds them, does not find the page
             // after a jump of several pages.)
+            this.video.hidingPage(); // reports how long the last page's video played
             this.video.HandlePageBeforeVisible(bloomPage);
         }
         // Values this sets are used in the render of the new page, so it must NOT

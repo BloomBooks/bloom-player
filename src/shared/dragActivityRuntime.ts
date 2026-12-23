@@ -1707,7 +1707,10 @@ export function playCorrectOrWrongSound(
 // Show the Correct or Wrong state, play its sound, and then play the narration and videos of the
 // items that state shows. A page whose play comes from a script (scriptedGamePlay.ts) uses it too.
 export function showCorrectOrWrongItems(page: HTMLElement, correct: boolean) {
-    stopVideosOfPage(page);
+    // The play of a scripted page has stopped its videos already. One that plays now is one that the
+    // script started to go with the answer.
+    const isScripted = page.hasAttribute(kGameScriptAttribute);
+    if (!isScripted) stopVideosOfPage(page);
     classSetter(page, "drag-activity-correct", correct);
     classSetter(page, "drag-activity-wrong", !correct);
 
@@ -1738,7 +1741,7 @@ export function showCorrectOrWrongItems(page: HTMLElement, correct: boolean) {
         });
         const playables = getAudioSentences(possibleNarrationElements);
         // The reader may have started a video of the page while the sound played.
-        if (videoElements.length > 0) stopVideosOfPage(page);
+        if (videoElements.length > 0 && !isScripted) stopVideosOfPage(page);
         playAllVideo(videoElements, () => playAllAudio(playables, page));
     };
     playCorrectOrWrongSound(page, correct, playOtherStuff);

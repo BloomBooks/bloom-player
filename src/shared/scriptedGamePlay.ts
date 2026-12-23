@@ -38,6 +38,7 @@ import {
     playAllAudio,
     PlayCompleted,
     showVideoAutoplayBlockedHint,
+    showVideoFirstFrameWhenReady,
     stopNarration,
     stopPlayAllVideoPlayback,
     urlPrefix,
@@ -637,7 +638,19 @@ export class ScriptedPagePlay {
                 ),
         );
         // The script may first hide or show some of them.
-        void Promise.resolve().then(() => this.playTaskVideo());
+        void Promise.resolve().then(() => {
+            this.playTaskVideo();
+            this.taskVideos.slice(1).forEach((video) => {
+                // bloom-player gives each video a transparent poster, which hides it until it plays.
+                if (video.hasAttribute("poster") && isShown(video)) {
+                    showVideoFirstFrameWhenReady(
+                        video,
+                        () => video !== this.taskVideos[0],
+                        () => {},
+                    );
+                }
+            });
+        });
     }
 
     // Plays the first of taskVideos that shows. One that the browser will not play now, because the
@@ -671,11 +684,20 @@ export class ScriptedPagePlay {
     // playing, those that waited for their turn do not get it.
     private videoStarted = (e: Event): void => {
         const started = e.target as HTMLVideoElement;
-        if (started.paused || isPrimingFirstFrame(started)) {
+        if (
+            started.tagName !== "VIDEO" || // a sound of the game
+            started.paused ||
+            isPrimingFirstFrame(started)
+        ) {
             return;
         }
         this.videosOfPage()
-            .filter((video) => video !== started && !video.paused)
+            .filter(
+                (video) =>
+                    video !== started &&
+                    !video.paused &&
+                    !isPrimingFirstFrame(video),
+            )
             .forEach((video) => video.pause());
         if (started !== this.taskVideos[0]) {
             this.taskVideos = [];
@@ -1063,6 +1085,7 @@ function playVideo(
 function showPlayButtons(page: HTMLElement): void {
     page.querySelectorAll(".bloom-videoContainer").forEach((container) => {
         if (!container.closest("[data-draggable-id]")) {
+            container.classList.remove("playing"); // Bloom's Play tab leaves it on a video stopped here
             container.classList.add("paused");
         }
     });

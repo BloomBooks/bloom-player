@@ -147,6 +147,7 @@ export class Video {
 
     public HandlePageVisible(bloomPage: HTMLElement, isPaused: () => boolean) {
         this.pauseCurrentVideo();
+        this.forgetCurrentVideo();
         this.currentPage = bloomPage as HTMLDivElement;
         this.hasStartedPlaybackOnCurrentPage = false;
         this.clearDelayedAutoplayTimeout();
@@ -293,7 +294,8 @@ export class Video {
 
     private handleVideoClick = (ev: MouseEvent) => {
         const video = ev.currentTarget as HTMLVideoElement;
-        if (video.paused) {
+        // One that plays only until its first frame shows looks stopped to the reader.
+        if (video.paused || isPrimingFirstFrame(video)) {
             this.handlePlayClick(ev);
         } else {
             this.handlePauseClick(ev);
@@ -335,9 +337,7 @@ export class Video {
         }
         if (video.ended && video === this.videoStartedByGame) {
             this.markAllVideosPaused();
-            this.reportVideoPlayed(
-                video.currentTime - this.currentVideoStartTime,
-            );
+            this.reportCurrentVideoPlayed();
             this.forgetCurrentVideo();
         }
     };
@@ -346,6 +346,7 @@ export class Video {
     // and stopVideosOfPage stops it, as for a video that this class started. The game still hears when it
     // ends.
     private takeChargeOf(video: HTMLVideoElement) {
+        this.reportCurrentVideoPlayed();
         this.currentVideoElement = video;
         this.videoStartedByGame = video;
         this.isPlayingSingleVideo = true;
@@ -427,7 +428,8 @@ export class Video {
     public play() {
         if (
             currentPlaybackMode === PlaybackMode.VideoPlaying &&
-            !(this.videoStartedByGame && this.videoStartedByGame.paused)
+            // A game may have paused it.
+            !this.currentVideoElement?.paused
         ) {
             return; // no change.
         }
@@ -471,16 +473,16 @@ export class Video {
         } else {
             stopPlayAllVideoPlayback();
         }
-        const isGamePlaying = !!video && video === this.videoStartedByGame;
-        if (currentPlaybackMode == PlaybackMode.VideoPaused && !isGamePlaying) {
+        if (
+            currentPlaybackMode == PlaybackMode.VideoPaused &&
+            // A game starts a video without changing the mode.
+            (!video || video.paused)
+        ) {
             return;
         }
         this.pauseCurrentVideo();
         // A scripted game may play a recording along with its video, which goes on.
-        if (
-            !isGamePlaying ||
-            currentPlaybackMode !== PlaybackMode.AudioPlaying
-        ) {
+        if (currentPlaybackMode !== PlaybackMode.AudioPlaying) {
             setCurrentPlaybackMode(PlaybackMode.VideoPaused);
         }
     }
@@ -502,9 +504,7 @@ export class Video {
             !videoElement.ended
         ) {
             // It's playing, and we're about to stop it...report how long it's been going.
-            this.reportVideoPlayed(
-                videoElement.currentTime - this.currentVideoStartTime,
-            );
+            this.reportCurrentVideoPlayed();
         }
         const container = videoElement?.closest(
             ".bloom-videoContainer",
@@ -512,6 +512,15 @@ export class Video {
         container?.classList.add("paused");
         this.stopPlayButtonFade(videoElement);
         videoElement.pause();
+    }
+
+    // Reports what has played of the current video since it started or was last reported.
+    private reportCurrentVideoPlayed() {
+        const time = this.currentVideoElement?.currentTime ?? 0;
+        if (time > this.currentVideoStartTime) {
+            this.reportVideoPlayed(time - this.currentVideoStartTime);
+            this.currentVideoStartTime = time;
+        }
     }
 
     private reportVideoPlayed(duration: number) {

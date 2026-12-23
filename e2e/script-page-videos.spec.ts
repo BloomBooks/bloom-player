@@ -228,7 +228,11 @@ test("a task plays its videos one after the other, unless the reader plays one",
     const first = videoOf(page, "first");
     const second = videoOf(page, "signing");
     await first.expectToPlay();
-    expect(await second.time()).toBe(0);
+    // The one that waits shows its first frame, and not the transparent poster that hides it.
+    await expect
+        .poll(() => page.locator("#signing video").getAttribute("poster"))
+        .toBeNull();
+    await expect.poll(second.time).toBeGreaterThan(0.5);
     await second.expectToPlay();
     await first.expectToGiveWay();
     await second.expectToBeStopped();
@@ -281,6 +285,50 @@ test("a video that the script plays tells the script when it ends, though the re
     await feedback.expectToBeStopped();
 
     expect(await page.evaluate(() => (window as any).endings)).toBe(1);
+});
+
+test("a video that the script starts as it judges the answer plays to its end on the Correct screen", async ({
+    page,
+}) => {
+    await turnToScriptedPage(page, 1, {
+        script: kScript.replace(
+            "isPlayersAnswerRight: () => true",
+            `isPlayersAnswerRight: () => {
+                const video = page.querySelector("#signing video");
+                video.addEventListener("ended", () => (window.endings = 1));
+                return video.play().then(() => true);
+            }`,
+        ),
+    });
+    await videoOf(page, "signing").expectToPlay();
+    await buttonsOfShownPage(page).check.click();
+
+    await expect
+        .poll(() => page.evaluate(() => (window as any).endings))
+        .toBe(1);
+    await expect(buttonsOfShownPage(page).playAgain).toBeVisible();
+    await videoOf(page, "signing").expectToBeStopped();
+});
+
+test("after the player's own Pause and Play, a press still pauses the video", async ({
+    page,
+}) => {
+    const player = await turnToScriptedPage(page, 0.1);
+    const video = videoOf(page, "signing");
+    await video.expectToPlay();
+    await video.press();
+    await video.expectToBeStopped();
+    await video.replay.click();
+    await video.expectToPlay();
+    await player.playPauseButton().click();
+    await video.expectToBeStopped();
+    await player.playPauseButton().click();
+    await video.expectToPlay();
+
+    await video.press();
+    await video.expectToBeStopped();
+    await video.play.click();
+    await video.expectToPlay();
 });
 
 test("a Check pressed before a page's video starts leaves it with its buttons", async ({
