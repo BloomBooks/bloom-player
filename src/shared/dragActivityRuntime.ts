@@ -12,6 +12,7 @@
 // For now, though, it's much easier to just edit them and have them built automatically
 // than to have this code in another repo.
 
+import { startDragHint, stopDragHint } from "./dragHint";
 import {
     preventFlick,
     preventFlicksOnPage,
@@ -378,6 +379,8 @@ export function prepareActivity(
     });
 
     prepareOrderSentenceActivity(page);
+
+    startDragHint(page, draggables);
 
     prepareMultipleChoice(page, updateCheckButton);
 
@@ -792,6 +795,7 @@ export function undoPrepareActivity(page: HTMLElement) {
     // Only when we are really ending the session, not cleaning a copy of a page still in play.
     if (page === currentPage) {
         stopPlayAllVideoPlayback();
+        stopDragHint();
     }
 
     undoPrepareMultipleChoice(page);
