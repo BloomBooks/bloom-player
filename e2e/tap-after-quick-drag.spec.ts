@@ -1,16 +1,17 @@
 import { expect, Locator, Page, test } from "@playwright/test";
 import {
     buttonsOfShownPage,
+    serveBookWithChanges,
     giveWrongAnswer,
     kDragLettersPageId,
     openDragImagesPageWithSettings,
 } from "./gameBook";
 import { boxOf, openGamePage } from "./games/games";
 
-// A finger that drags a piece and lifts while it is still moving must not cost the reader the next
-// tap. Chrome takes such a lift as a flick, and a tap that follows a flick only stops its
-// scrolling: the page gets no click. preventFlick in dragActivityRuntime.ts keeps the drag of a
-// piece from being a flick.
+// A finger that drags something on a game page and lifts while it is still moving must not cost the
+// reader the next tap. Chrome takes such a lift as a flick, and a tap that follows a flick only stops
+// its scrolling: the page gets no click. src/shared/flickPrevention.ts keeps such a drag from being
+// a flick, for the game's own pieces and for whatever a game's script lets the reader drag.
 //
 // Chrome decides this from real touch input, so these tests send touches through the Chrome
 // DevTools Protocol. Events made by a page's own script never start a flick. Every drag here is
@@ -25,16 +26,16 @@ async function middleOf(elt: Locator): Promise<Point> {
     return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 }
 
-// Drags the piece to the point with one finger that is still moving when it lifts, and at once
-// taps the other element.
+// Drags from the middle of the element to the point with one finger that is still moving when it
+// lifts, and at once taps the other element, if one is given.
 async function dragQuicklyThenTap(
     page: Page,
     piece: Locator,
     to: Point,
-    toTap: Locator,
+    toTap?: Locator,
 ): Promise<void> {
     const from = await middleOf(piece);
-    const tapAt = await middleOf(toTap);
+    const tapAt = toTap && (await middleOf(toTap));
     expect(
         Math.abs(to.y - from.y),
         "test setup: the drag should be steep",
@@ -60,8 +61,10 @@ async function dragQuicklyThenTap(
     }
     await touch("touchEnd");
 
-    await touch("touchStart", tapAt);
-    await touch("touchEnd");
+    if (tapAt) {
+        await touch("touchStart", tapAt);
+        await touch("touchEnd");
+    }
     await cdp.detach();
 }
 
@@ -180,4 +183,115 @@ test("on the Ethiopian Money Game, a tap on Check right after a note is quickly 
     await dragQuicklyThenTap(page, note, above, check);
 
     await expect(check).toBeHidden();
+});
+
+const kGames2027Book =
+    "/testBooks/Bloom games-2027 Games/Bloom games-2027 Games.htm";
+const kFillTheBowlPageId = "7c2e9b1d-0009-4d2a-8b7f-000000000009";
+
+// The bowl is far to the side of the heap, so a drag into it is too flat to be a flick. These drags go
+// straight up from where the bean is, and the script puts the bean back on the heap.
+for (const from of ["heap", "bowl"] as const) {
+    test(`a tap on Check right after a quick drag of a bean from the ${from}, which a game script moves, presses it`, async ({
+        page,
+    }) => {
+        const gamePage = await openGamePage(
+            page,
+            kGames2027Book,
+            kFillTheBowlPageId,
+        );
+        const { check } = buttonsOfShownPage(page);
+        const heap = gamePage.pictures("bean");
+        const inBowl = gamePage.element().locator("[data-in-bowl]");
+        // With a bean left in the bowl, Check can be pressed.
+        for (const count of [1, 2]) {
+            await gamePage.dragOnto(
+                heap.nth(count - 1),
+                gamePage.pictures("bowl"),
+            );
+            await expect(inBowl).toHaveCount(count);
+        }
+        const bean = from === "heap" ? heap.nth(2) : inBowl.first();
+        // The bean slides to its place in the bowl.
+        await bean.evaluate((e) =>
+            Promise.all(e.getAnimations().map((a) => a.finished)),
+        );
+        const { x, y } = await middleOf(bean);
+
+        await dragQuicklyThenTap(page, bean, { x, y: y - 200 }, check);
+
+        await expect(check).toBeHidden();
+        await expect(inBowl).toHaveCount(from === "heap" ? 2 : 1);
+    });
+}
+
+// An element that a script takes off the page as the finger lands on it, as a script does that
+// puts something else in its place to be dragged.
+test("a tap on Check right after a quick drag that began on an element no longer on the page presses it", async ({
+    page,
+}) => {
+    const player = await openDragImagesPageWithSettings(page, undefined);
+    const { check } = buttonsOfShownPage(page);
+    await player.activePage().evaluate((gamePage) => {
+        const handle = document.createElement("div");
+        handle.className = "test-handle";
+        handle.style.cssText =
+            "position:absolute;left:10px;top:200px;width:60px;height:60px;z-index:99999;touch-action:none";
+        handle.addEventListener("touchstart", () => handle.remove());
+        gamePage.appendChild(handle);
+    });
+    const handle = page.locator(".test-handle");
+    const start = await middleOf(handle);
+
+    await dragQuicklyThenTap(
+        page,
+        handle,
+        { x: start.x, y: start.y - 100 },
+        check,
+    );
+
+    await expect(handle).toHaveCount(0);
+    await expect(check).toBeHidden();
+});
+
+test("a finger still scrolls a text box that is too full, and a box that the browser scrolls", async ({
+    page,
+}) => {
+    // A choice of the first Multiple Choice page.
+    const text = "<p>circle</p>";
+    await serveBookWithChanges(page, kGames2027Book, [
+        [text, text + "<p>One of many more lines.</p>".repeat(60)],
+    ]);
+    const gamePage = await openGamePage(
+        page,
+        kGames2027Book,
+        "7c2e9b1d-0001-4d2a-8b7f-000000000001",
+    );
+    await gamePage.element().evaluate((shownPage) => {
+        const box = document.createElement("div");
+        box.className = "test-scroller";
+        box.style.cssText =
+            "position:absolute;left:10px;top:200px;width:80px;height:150px;overflow:auto;z-index:99999;background:white";
+        box.innerHTML = "<p>line</p>".repeat(60);
+        shownPage.appendChild(box);
+    });
+    const fullTextBox = gamePage
+        .element()
+        .locator(".bloom-editable.bloom-visibility-code-on")
+        .filter({ hasText: "One of many" });
+
+    // NiceScroll scrolls this one, and gives it the touch-action that a dragged element has.
+    await expect(fullTextBox).toHaveCSS("touch-action", "none");
+
+    for (const box of [fullTextBox, page.locator(".test-scroller")]) {
+        const { x, y } = await middleOf(box);
+
+        await dragQuicklyThenTap(page, box, { x, y: y - 60 });
+
+        await expect
+            .poll(() => box.evaluate((e) => e.scrollTop), {
+                message: `${box} should scroll`,
+            })
+            .toBeGreaterThan(20);
+    }
 });
