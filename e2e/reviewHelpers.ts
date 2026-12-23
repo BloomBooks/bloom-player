@@ -257,6 +257,10 @@ export async function choosePanelFilter(
  */
 export async function highlightAcrossPage(page: Page): Promise<void> {
     await drawAcrossPage(page);
+    await finishDrawing(page);
+}
+
+export async function finishDrawing(page: Page): Promise<void> {
     await highlightOverlay(page).getByRole("button", { name: "Done" }).click();
     await expect(highlightOverlay(page)).toBeHidden();
 }

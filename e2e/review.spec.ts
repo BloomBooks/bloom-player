@@ -3,6 +3,7 @@ import {
     choosePanelFilter,
     commentButton,
     drawAcrossPage,
+    finishDrawing,
     FakeReviewServer,
     highlightAcrossPage,
     highlightOverlay,
@@ -403,31 +404,37 @@ for (const { width, height } of [
         await expect.poll(() => server.posts.length).toBe(2);
     });
 
-test("a comment with a picture can be sent on a small phone", async ({
-    page,
-}) => {
-    await page.setViewportSize({ width: 360, height: 640 });
-    const server = await FakeReviewServer.install(page);
-    await openBookInHost(page, kGames, kLogin);
-    await openReviewPanel(page);
-    await drawAcrossPage(page);
-    // The bar with Done leaves all of the page free to draw on.
-    const bar = (await player(page).locator(".highlightBar").boundingBox())!;
-    const book = (await shownPage(page).boundingBox())!;
-    expect(bar.y + bar.height).toBeLessThanOrEqual(book.y + 1);
-    await highlightOverlay(page).getByRole("button", { name: "Done" }).click();
-    await expect(highlightOverlay(page)).toBeHidden();
-    await newCommentBox(page).fill("Look here");
-    const send = reviewPanel(page).getByRole("button", {
-        name: "Comment",
-        exact: true,
+for (const { width, height } of [
+    { width: 360, height: 640 },
+    { width: 533, height: 320 },
+    { width: 520, height: 700 },
+])
+    test(`a comment with a picture can be sent in a window of ${width}x${height}`, async ({
+        page,
+    }) => {
+        await page.setViewportSize({ width, height });
+        const server = await FakeReviewServer.install(page);
+        await openBookInHost(page, kGames, kLogin);
+        await openReviewPanel(page);
+        await drawAcrossPage(page);
+        // The bar with Done leaves all of the page free to draw on.
+        const bar = (await player(page)
+            .locator(".highlightBar")
+            .boundingBox())!;
+        const book = (await shownPage(page).boundingBox())!;
+        expect(bar.y + bar.height).toBeLessThanOrEqual(book.y + 1);
+        await finishDrawing(page);
+        await newCommentBox(page).fill("Look here");
+        const send = reviewPanel(page).getByRole("button", {
+            name: "Comment",
+            exact: true,
+        });
+        await send.scrollIntoViewIfNeeded();
+        const box = (await send.boundingBox())!;
+        expect(box.y + box.height).toBeLessThanOrEqual(height);
+        await send.click();
+        await expect.poll(() => server.posts.length).toBe(1);
     });
-    await send.scrollIntoViewIfNeeded();
-    const box = (await send.boundingBox())!;
-    expect(box.y + box.height).toBeLessThanOrEqual(640);
-    await send.click();
-    await expect.poll(() => server.posts.length).toBe(1);
-});
 
 test("a comment records the language that the reader chose", async ({
     page,

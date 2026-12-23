@@ -1,26 +1,32 @@
 // The panel of comments on a book, and the highlighter for drawing on its pages.
 
-@reviewPanelWidth: 340px;
+@widestPanel: 340px;
 // Where the panel goes below the book, and not beside it. This must not depend on the height, which
 // changes when a phone's keyboard opens. The smallest phones are 533px wide when held sideways, and
 // the largest are about 440px wide when held upright.
 @belowBook: ~"(max-width: 480px)";
-// Where the panel beside the book takes half of the window, because @reviewPanelWidth is more.
+// Where the panel beside the book takes half of the window, because @widestPanel is more.
 @halfAndHalf: ~"(max-width: 680px)";
 // Where the comments and the box for a new one do not both fit: kSmallWindow in ReviewPanel.tsx.
-@smallWindow: ~"(max-width: 480px), (max-height: 500px)";
+@smallWindow: ~"@{belowBook}, (max-height: 500px)";
+// Where the highlighter's instructions would cover the page that people draw on.
+@smallBook: ~"@{halfAndHalf}, (max-height: 500px)";
 
 @lineColor: #dedede;
 @quietColor: #616161;
 @buttonColor: #1a818f; // Bloom Library's blue, dark enough for white text
 
+:root {
+    --reviewPanelWidth: @widestPanel;
+    @media @halfAndHalf {
+        --reviewPanelWidth: 50vw;
+    }
+}
+
 // The panel covers the right of the window, or the bottom half of a narrow one. These keep the rest
 // of the player out from under it.
 body.showingReview {
-    margin-right: @reviewPanelWidth;
-    @media @halfAndHalf {
-        margin-right: 50vw;
-    }
+    margin-right: var(--reviewPanelWidth);
     @media @belowBook {
         margin-right: 0;
         #pageNumberControl,
@@ -94,11 +100,8 @@ body.showingReview {
     z-index: 1100; // under Material UI's dialogs, such as the language menu
     display: flex;
     flex-direction: column;
-    width: @reviewPanelWidth;
+    width: var(--reviewPanelWidth);
     background-color: white;
-    @media @halfAndHalf {
-        width: 50vw;
-    }
     @media @belowBook {
         top: 50%;
         width: 100%;
@@ -260,7 +263,7 @@ body.showingReview {
         }
     }
     .newComment {
-        // On a small screen, this scrolls when a picture leaves no room for its buttons.
+        // This scrolls when a picture leaves no room for its buttons, but the panel does not scroll.
         min-height: 0;
         overflow-y: auto;
         padding: 12px 16px 14px;
@@ -283,24 +286,17 @@ body.showingReview {
             padding-bottom: 0;
             background-color: white;
         }
-        .threads,
-        .newComment {
-            overflow-y: visible;
-        }
     }
 }
 
 .highlightOverlay {
     position: fixed;
     top: 0;
-    right: @reviewPanelWidth;
+    right: var(--reviewPanelWidth);
     bottom: 0;
     left: 0;
     z-index: 1100;
     outline: none;
-    @media @halfAndHalf {
-        right: 50vw;
-    }
     @media @belowBook {
         right: 0;
         bottom: 50%;
@@ -327,12 +323,15 @@ body.showingReview {
         button {
             margin-left: 8px;
         }
-        @media @smallWindow {
+        @media @smallBook {
             justify-content: flex-end;
             padding: 4px 8px;
-            // It would cover the top of the page, where people draw too.
             .howTo {
                 display: none;
+            }
+            // A message about a failure gets a line of its own.
+            .grow {
+                flex-basis: 100%;
             }
         }
     }
