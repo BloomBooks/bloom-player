@@ -12,6 +12,8 @@ import { filterThreads, ResolvedFilter } from "./reviewThreads";
 import { IReview } from "./useReview";
 
 const kPanelId = "reviewPanel";
+// Where all of the panel scrolls: @smallWindow in review.less.
+const kSmallWindow = "(max-width: 480px), (max-height: 500px)";
 
 /** How much of the window's width or height the comments panel takes from the book. */
 export function getReviewPanelSize(): { width: number; height: number } {
@@ -188,7 +190,12 @@ const OpenPanel: React.FunctionComponent<{
                 </div>
                 <div className="newComment">
                     <CommentBox
-                        takeFocus={!review.openedByItself}
+                        // In a small window this would scroll past the comments that are there,
+                        // and a phone's keyboard would cover them.
+                        takeFocus={
+                            !review.openedByItself &&
+                            !window.matchMedia(kSmallWindow).matches
+                        }
                         rows={2}
                         label={t("NewComment", "New comment: {page}", {
                             page: pageLabel(newCommentPage),

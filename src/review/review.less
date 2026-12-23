@@ -2,8 +2,13 @@
 
 @reviewPanelWidth: 340px;
 // Where the panel goes below the book, and not beside it. This must not depend on the height, which
-// changes when a phone's keyboard opens.
-@belowBook: ~"(max-width: 560px)";
+// changes when a phone's keyboard opens. The smallest phones are 533px wide when held sideways, and
+// the largest are about 440px wide when held upright.
+@belowBook: ~"(max-width: 480px)";
+// Where the panel beside the book takes half of the window, because @reviewPanelWidth is more.
+@halfAndHalf: ~"(max-width: 680px)";
+// Where the comments and the box for a new one do not both fit: kSmallWindow in ReviewPanel.tsx.
+@smallWindow: ~"(max-width: 480px), (max-height: 500px)";
 
 @lineColor: #dedede;
 @quietColor: #616161;
@@ -13,6 +18,9 @@
 // of the player out from under it.
 body.showingReview {
     margin-right: @reviewPanelWidth;
+    @media @halfAndHalf {
+        margin-right: 50vw;
+    }
     @media @belowBook {
         margin-right: 0;
         #pageNumberControl,
@@ -88,6 +96,9 @@ body.showingReview {
     flex-direction: column;
     width: @reviewPanelWidth;
     background-color: white;
+    @media @halfAndHalf {
+        width: 50vw;
+    }
     @media @belowBook {
         top: 50%;
         width: 100%;
@@ -113,8 +124,12 @@ body.showingReview {
         }
     }
     .filters {
-        padding: 0 16px 10px;
+        flex-wrap: wrap;
+        padding: 0 16px 4px;
         border-bottom: 1px solid @lineColor;
+        > * {
+            margin-bottom: 6px;
+        }
         button {
             margin-right: 6px;
             &[aria-pressed="true"] {
@@ -255,6 +270,24 @@ body.showingReview {
         margin: 6px 0;
         color: #b00020;
     }
+
+    // All of the panel scrolls, so that the box for a new comment cannot squeeze out the comments.
+    @media @smallWindow {
+        display: block;
+        overflow-y: auto;
+        .panelTop {
+            position: sticky; // keeps the Close button in reach
+            top: 0;
+            z-index: 1;
+            padding-top: 2px;
+            padding-bottom: 0;
+            background-color: white;
+        }
+        .threads,
+        .newComment {
+            overflow-y: visible;
+        }
+    }
 }
 
 .highlightOverlay {
@@ -265,6 +298,9 @@ body.showingReview {
     left: 0;
     z-index: 1100;
     outline: none;
+    @media @halfAndHalf {
+        right: 50vw;
+    }
     @media @belowBook {
         right: 0;
         bottom: 50%;
@@ -290,6 +326,14 @@ body.showingReview {
         background-color: white;
         button {
             margin-left: 8px;
+        }
+        @media @smallWindow {
+            justify-content: flex-end;
+            padding: 4px 8px;
+            // It would cover the top of the page, where people draw too.
+            .howTo {
+                display: none;
+            }
         }
     }
 }

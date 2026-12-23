@@ -366,19 +366,42 @@ test("a drawing stays on what it marks when the window changes its size", async 
     expect(middle[0] - middle[2]).toBeGreaterThan(80);
 });
 
-test("an existing comment can be read and answered on a phone that is held sideways", async ({
-    page,
-}) => {
-    await page.setViewportSize({ width: 667, height: 375 });
-    const server = await FakeReviewServer.install(page);
-    server.add(kOtherPage, "Too fast");
-    await openBookInHost(page, kGames, kLogin);
-    const thread = reviewThread(page, "Too fast");
-    await expect(thread.getByText("Too fast")).toBeInViewport({ ratio: 1 });
-    await thread.getByRole("textbox", { name: "Reply" }).fill("Which part?");
-    await thread.getByRole("textbox", { name: "Reply" }).press("Enter");
-    await expect.poll(() => server.posts.length).toBe(1);
-});
+for (const { width, height } of [
+    { width: 533, height: 320 },
+    { width: 667, height: 375 },
+    { width: 360, height: 640 },
+])
+    test(`existing comments can be read and answered on a phone of ${width}x${height}`, async ({
+        page,
+    }) => {
+        await page.setViewportSize({ width, height });
+        const server = await FakeReviewServer.install(page);
+        server.add(kOtherPage, "Too fast");
+        await openBookInHost(page, kGames, kLogin);
+        const thread = reviewThread(page, "Too fast");
+        const canBeRead = () =>
+            expect(thread.getByText("Too fast")).toBeInViewport({ ratio: 1 });
+        await canBeRead();
+        // It opened by itself. Opening it with the button shows the comments first, too.
+        await reviewPanel(page).getByRole("button", { name: "Close" }).click();
+        await openReviewPanel(page);
+        await canBeRead();
+
+        const panel = (await reviewPanel(page).boundingBox())!;
+        const isSideways = width > height;
+        expect(panel.x > 0).toBe(isSideways);
+        expect(panel.y > 0).toBe(!isSideways);
+
+        const reply = thread.getByRole("textbox", { name: "Reply" });
+        await reply.fill("Which part?");
+        await reply.press("Enter");
+        await expect.poll(() => server.posts.length).toBe(1);
+        await newCommentBox(page).fill("Another thing");
+        await reviewPanel(page)
+            .getByRole("button", { name: "Comment", exact: true })
+            .click();
+        await expect.poll(() => server.posts.length).toBe(2);
+    });
 
 test("a comment with a picture can be sent on a small phone", async ({
     page,
@@ -387,7 +410,13 @@ test("a comment with a picture can be sent on a small phone", async ({
     const server = await FakeReviewServer.install(page);
     await openBookInHost(page, kGames, kLogin);
     await openReviewPanel(page);
-    await highlightAcrossPage(page);
+    await drawAcrossPage(page);
+    // The bar with Done leaves all of the page free to draw on.
+    const bar = (await player(page).locator(".highlightBar").boundingBox())!;
+    const book = (await shownPage(page).boundingBox())!;
+    expect(bar.y + bar.height).toBeLessThanOrEqual(book.y + 1);
+    await highlightOverlay(page).getByRole("button", { name: "Done" }).click();
+    await expect(highlightOverlay(page)).toBeHidden();
     await newCommentBox(page).fill("Look here");
     const send = reviewPanel(page).getByRole("button", {
         name: "Comment",

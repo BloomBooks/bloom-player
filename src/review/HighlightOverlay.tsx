@@ -157,7 +157,10 @@ export const HighlightOverlay: React.FunctionComponent<{
                 />
             </svg>
             <div className="highlightBar">
-                <span className="grow" role={failed ? "alert" : undefined}>
+                <span
+                    className={failed ? "grow" : "grow howTo"}
+                    role={failed ? "alert" : undefined}
+                >
                     {failed
                         ? t(
                               "PictureFailed",
