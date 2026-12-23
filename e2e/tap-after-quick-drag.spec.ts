@@ -94,8 +94,8 @@ const kOneTry = {
     allowTriesPerTask: 1,
     goToPageWhenFinished: kDragLettersPageId,
 };
-// Each button of a game, and what makes the page show it: whether a wrong answer has been checked, and the
-// page's settings.
+// Each button of a game, and what makes the page show it: whether a wrong answer has been checked,
+// and the page settings.
 const kButtons: { name: ButtonName; checked: boolean; settings?: object }[] = [
     { name: "check", checked: false },
     { name: "tryAgain", checked: true },
