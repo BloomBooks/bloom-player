@@ -103,7 +103,7 @@ function showHint(page: HTMLElement): HTMLElement | undefined {
         // In front of the pieces, and out of the way of the player's finger.
         zIndex: "2000",
         pointerEvents: "none",
-        animation: "game-drag-hint 4.5s ease-in-out infinite",
+        animation: "game-drag-hint 3.8s ease-in-out infinite",
     });
 
     const style = doc.createElement("style");
@@ -115,19 +115,19 @@ function showHint(page: HTMLElement): HTMLElement | undefined {
     return hint;
 }
 
-// A little way up and to one side, across to the other, down, and back; then a pause.
+// Three movements: a little way to one side and up, across to the other side and down, and back; then a
+// pause.
 function getMovement(sizeOfPiece: number): string {
     const far = Math.round(Math.max(12, Math.min(30, sizeOfPiece * 0.4)));
     const at = (percent: number, x: number, y: number, opacity = 1) =>
         `${percent}% { transform: translate(${x}px, ${y}px); opacity: ${opacity}; }`;
     return `@keyframes game-drag-hint {
         ${at(0, 0, 0, 0)}
-        ${at(10, 0, 0)}
-        ${at(25, far, -far)}
-        ${at(42, -far, -far / 2)}
-        ${at(58, far / 2, far)}
+        ${at(12, 0, 0)}
+        ${at(32, far, -far / 2)}
+        ${at(56, -far, far / 2)}
         ${at(72, 0, 0)}
-        ${at(82, 0, 0, 0)}
+        ${at(84, 0, 0, 0)}
         ${at(100, 0, 0, 0)}
     }`;
 }
