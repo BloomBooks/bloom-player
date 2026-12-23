@@ -7,7 +7,7 @@
 
 import { classSetter } from "./dragActivityRuntime";
 import { stopPlayingGamePage } from "./gamePagePlay";
-import { startDragHint, stopDragHint } from "./dragHint";
+import { stopDragHint } from "./dragHint";
 import { kGameScriptAttribute } from "./gamePageSettings";
 import {
     blockPagePlay,
@@ -75,6 +75,8 @@ export function startGameScript(page: HTMLElement, host: GameScriptHost): void {
         unblockPagePlay: blockPagePlay(page),
     };
     scriptedGame = game;
+    // It starts again with the script's play, once the page has been recorded without it.
+    stopDragHint();
     const loadingTimer = window.setTimeout(() => {
         if (scriptedGame === game) {
             refuseBecauseOfError(
@@ -118,7 +120,6 @@ function playScript(game: ScriptedGame, module: GameScriptModule): void {
     game.unblockPagePlay = undefined;
     game.play = playOrReason;
     playOrReason.start();
-    startDragHint(game.page);
 }
 
 function refuseBecauseOfError(game: ScriptedGame, error: unknown): void {
@@ -141,7 +142,6 @@ function refuse(game: ScriptedGame, reason: ReasonToRefuse): void {
         `The game script of page ${page.id} was not played: ${english}`,
     );
     stopPlay(game);
-    stopDragHint();
     game.unblockPagePlay = game.unblockPagePlay ?? blockPagePlay(page);
     // The page must not keep a player who cannot finish it.
     stopPlayingGamePage(page);

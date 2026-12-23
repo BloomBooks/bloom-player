@@ -2,13 +2,20 @@
 // page's pieces and moves it a little in several directions, which shows that pieces can be dragged. It
 // stays close to the piece, so that it does not seem to say where the piece goes.
 //
-// It shows on the first page with pieces that the reader comes to in a book. It begins when the player has
-// touched nothing for a while, stops at any touch, and never comes back in that book once the player has
-// touched a piece. This is shared with Bloom.
+// It shows on one page of a book, the first with pieces on which the player touches nothing for a while. It
+// stops at any touch, and never comes back in that book once the player has touched a piece. gamePagePlay.ts
+// calls it as play of a page begins and ends. This is shared with Bloom.
 
+import { isResultShowing } from "./resultScreen";
+import { makeSvgIcon } from "./svgIcon";
+
+// Also the name of its movement.
 export const kDragHintClass = "game-drag-hint";
 
 const kWaitMs = 2000;
+
+// A click too, because a button that is pressed with the keyboard gets no pointerdown.
+const kTouches = ["pointerdown", "click"];
 
 const kPieceSelector = "[data-draggable-id]";
 
@@ -20,33 +27,33 @@ const kHandSize = 44;
 // The page of this book that has the hint: its id, or the page itself when it has no id.
 let pageWithHint: string | HTMLElement | undefined;
 let hasPlayerTouchedPiece = false;
-let stopShownHint: (() => void) | undefined;
+let stopCurrentHint: (() => void) | undefined;
 
-// The host calls this when it opens a book, so that each book has the hint on its first page with pieces.
+// Another book has opened, which has a hint of its own.
 export function forgetDragHint() {
     pageWithHint = undefined;
     hasPlayerTouchedPiece = false;
 }
 
-// Play of the page has begun. On a page with a script, it begins when the script does (gameScript.ts):
-// before that nothing can be dragged, and the page is recorded as the author made it.
 export function startDragHint(page: HTMLElement) {
     stopDragHint();
-    if (hasPlayerTouchedPiece || !page.querySelector(kPieceSelector)) return;
+    // Without these events, as in Chrome 54 and iOS 12, no piece can be dragged.
+    if (!("PointerEvent" in window)) return;
     const thisPage = page.id || page;
-    pageWithHint = pageWithHint ?? thisPage;
-    if (pageWithHint !== thisPage) return;
+    if (hasPlayerTouchedPiece || (pageWithHint ?? thisPage) !== thisPage)
+        return;
 
     let hint: HTMLElement | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const hide = () => {
         clearTimeout(timer);
         hint?.remove();
-        hint = undefined;
     };
     const waitAndShow = () => {
         timer = setTimeout(() => {
-            if (!isResultShowing(page)) hint = showHint(page);
+            if (isResultShowing(page)) return;
+            hint = showHint(page);
+            if (hint) pageWithHint = thisPage;
         }, kWaitMs);
     };
     const handleTouch = (e: Event) => {
@@ -59,25 +66,20 @@ export function startDragHint(page: HTMLElement) {
         }
     };
     // Capture, because the pieces and the buttons can keep the event to themselves.
-    page.addEventListener("pointerdown", handleTouch, true);
-    stopShownHint = () => {
+    kTouches.forEach((type) => page.addEventListener(type, handleTouch, true));
+    stopCurrentHint = () => {
         hide();
-        page.removeEventListener("pointerdown", handleTouch, true);
+        kTouches.forEach((type) =>
+            page.removeEventListener(type, handleTouch, true),
+        );
     };
     waitAndShow();
 }
 
-// Play of the page has ended.
 export function stopDragHint() {
-    stopShownHint?.();
-    stopShownHint = undefined;
+    stopCurrentHint?.();
+    stopCurrentHint = undefined;
 }
-
-// Whether the page shows the result of a check, or the answer, when there is nothing to drag.
-const isResultShowing = (page: HTMLElement) =>
-    ["correct", "wrong", "solution"].some((result) =>
-        page.parentElement?.classList.contains(`drag-activity-${result}`),
-    );
 
 // Puts the hand and the copy over the first piece that shows, and returns them in one element.
 function showHint(page: HTMLElement): HTMLElement | undefined {
@@ -103,7 +105,7 @@ function showHint(page: HTMLElement): HTMLElement | undefined {
         // In front of the pieces, and out of the way of the player's finger.
         zIndex: "2000",
         pointerEvents: "none",
-        animation: "game-drag-hint 3.8s ease-in-out infinite",
+        animation: `${kDragHintClass} 3.8s ease-in-out infinite`,
     });
 
     const style = doc.createElement("style");
@@ -121,7 +123,7 @@ function getMovement(sizeOfPiece: number): string {
     const far = Math.round(Math.max(12, Math.min(30, sizeOfPiece * 0.4)));
     const at = (percent: number, x: number, y: number, opacity = 1) =>
         `${percent}% { transform: translate(${x}px, ${y}px); opacity: ${opacity}; }`;
-    return `@keyframes game-drag-hint {
+    return `@keyframes ${kDragHintClass} {
         ${at(0, 0, 0, 0)}
         ${at(12, 0, 0)}
         ${at(32, far, -far / 2)}
@@ -160,11 +162,7 @@ function makeHand(
     widthOfPiece: number,
     heightOfPiece: number,
 ): SVGElement {
-    const svgNamespace = "http://www.w3.org/2000/svg";
-    const hand = doc.createElementNS(svgNamespace, "svg");
-    hand.setAttribute("viewBox", "0 0 24 24");
-    hand.setAttribute("width", `${kHandSize}`);
-    hand.setAttribute("height", `${kHandSize}`);
+    const hand = makeSvgIcon(doc, kHandIcon, kHandSize);
     setStyles(hand, {
         position: "absolute",
         left: `${widthOfPiece / 2 - (11.5 / 24) * kHandSize}px`,
@@ -173,9 +171,6 @@ function makeHand(
         stroke: "#222",
         strokeWidth: "1",
     });
-    const shape = doc.createElementNS(svgNamespace, "path");
-    shape.setAttribute("d", kHandIcon);
-    hand.appendChild(shape);
     return hand;
 }
 

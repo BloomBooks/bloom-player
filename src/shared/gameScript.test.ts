@@ -1,4 +1,4 @@
-import { forgetDragHint, kDragHintClass } from "./dragHint";
+import { kDragHintClass } from "./dragHint";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { playInitialElements, setReportScore } from "./dragActivityRuntime";
 import {
@@ -665,9 +665,12 @@ describe("the page's recordings", () => {
 });
 
 describe("the hint that pieces can be dragged", () => {
+    beforeEach(() => vi.stubGlobal("PointerEvent", Event)); // which jsdom lacks
+    afterEach(() => vi.unstubAllGlobals());
+
     test("waits for a slow script, and is not put back with the page", async () => {
         vi.useFakeTimers();
-        forgetDragHint();
+        forgetGameScores();
         const page = makePage();
         page.insertAdjacentHTML("beforeend", "<div data-draggable-id='a'></div>");
         const piece = page.querySelector<HTMLElement>("[data-draggable-id]")!;
@@ -686,6 +689,26 @@ describe("the hint that pieces can be dragged", () => {
         piece.dispatchEvent(new Event("pointerdown", { bubbles: true }));
         leavePage(page); // which puts the page back as its author made it
         expect(hint()).toBeNull();
+        vi.useRealTimers();
+    });
+
+    test("does not come on a page whose script fails as it begins", async () => {
+        vi.useFakeTimers();
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        forgetGameScores();
+        const page = makePage();
+        page.insertAdjacentHTML("beforeend", "<div data-draggable-id='a'></div>");
+        const piece = page.querySelector<HTMLElement>("[data-draggable-id]")!;
+        Object.defineProperty(piece, "offsetWidth", { value: 60 });
+        const { module } = makeScript();
+        module.startGame = () => {
+            throw new Error("broken");
+        };
+        await showPage(page, () => Promise.resolve(module));
+
+        vi.advanceTimersByTime(5000);
+        expect(refusalOf(page)).not.toBeNull();
+        expect(page.querySelector(`.${kDragHintClass}`)).toBeNull();
         vi.useRealTimers();
     });
 });

@@ -92,7 +92,6 @@ import {
     addScrollbarsToPage,
     kSelectorForPotentialNiceScrollElements,
 } from "./shared/scrolling";
-import { forgetDragHint } from "./shared/dragHint";
 import {
     forgetGameScores,
     isPlayerKeptOnPage,
@@ -983,7 +982,6 @@ export class BloomPlayerCore extends React.Component<IProps, IPlayerState> {
             this.activityManager.collectActivityContextForBook(pages);
             // A score that game pages add to lasts while their book is open.
             forgetGameScores();
-            forgetDragHint();
             this.bookInteraction.clearPagesShown();
             this.music.processAllMusicForBook(pages);
         }
@@ -1455,7 +1453,6 @@ export class BloomPlayerCore extends React.Component<IProps, IPlayerState> {
         // A game's script may have timers running.
         this.activityManager.stopCurrentActivity();
         forgetGameScores();
-        forgetDragHint();
         window.removeEventListener("focus", this.handleWindowFocusEvent);
         window.removeEventListener("blur", this.handleWindowBlurEvent);
         document.removeEventListener(
