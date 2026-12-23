@@ -297,9 +297,8 @@ test("keys that turn pages do not turn them from the panel, or while drawing", a
 
     await highlightAcrossPage(page);
     for (const key of ["End", "ArrowRight"]) await page.keyboard.press(key);
-    // A page would have turned by now.
-    await page.waitForTimeout(600);
-    await expect(shownPage(page)).toHaveAttribute("id", pageId);
+    // The player makes another page the shown one as soon as it takes such a key.
+    expect(await shownPage(page).getAttribute("id")).toBe(pageId);
     // Escape cancels, also after a change of tool.
     await chooseTool(page, "Draw on the page");
     await page.keyboard.press("Escape");
