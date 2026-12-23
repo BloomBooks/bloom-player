@@ -129,6 +129,7 @@ test("a box, an arrow and a pen line go in one picture, and Undo takes the last 
     await dragOnPage(page, [0.4, 0.6], [0.6, 0.6]);
     await chooseTool(page, "Draw on the page");
     await dragOnPage(page, [0.7, 0.5], [0.9, 0.5]);
+    await dragOnPage(page, [0.5, 0.2], [0.5, 0.2]); // a dot
     await dragOnPage(page, [0.7, 0.9], [0.9, 0.9]);
     await drawingOverlay(page).getByRole("button", { name: "Undo" }).click();
     // A tap with the arrow draws nothing, so there is nothing of it to undo or to see.
@@ -147,6 +148,7 @@ test("a box, an arrow and a pen line go in one picture, and Undo takes the last 
         [0.2, 0.8],
         [0.5, 0.6], // the arrow
         [0.8, 0.5], // the line
+        [0.5, 0.2], // the dot
     ];
     const clear: [number, number][] = [
         [0.2, 0.6], // inside the box
@@ -486,6 +488,28 @@ for (const { width, height } of [
         await expect.poll(() => server.posts.length).toBe(1);
     });
 
+test("the panel leaves room for all of the bar's buttons on a small phone", async ({
+    page,
+}) => {
+    await page.setViewportSize({ width: 533, height: 320 });
+    await FakeReviewServer.install(page);
+    // With this one, there are as many as a book with several languages and image descriptions has.
+    await openBookInHost(page, kTwoLanguages, kLogin, [
+        { id: "extra", iconUrl: "data:," },
+    ]);
+    await openReviewPanel(page);
+    const panel = (await reviewPanel(page).boundingBox())!;
+    const buttons = player(page).locator("#control-bar button");
+    await expect(buttons).toHaveCount(6);
+    let end = 0;
+    for (const button of await buttons.all()) {
+        const box = (await button.boundingBox())!;
+        expect(box.x).toBeGreaterThanOrEqual(end - 1);
+        end = box.x + box.width;
+    }
+    expect(end).toBeLessThanOrEqual(panel.x);
+});
+
 test("a comment records the language that the reader chose", async ({
     page,
 }) => {
@@ -503,6 +527,7 @@ test("a comment records the language that the reader chose", async ({
 for (const viewport of [
     { width: 1280, height: 720 },
     { width: 420, height: 800 },
+    { width: 533, height: 320 },
 ])
     test(`unresolved comments open the panel by themselves, clear of the book, at ${viewport.width}x${viewport.height}`, async ({
         page,

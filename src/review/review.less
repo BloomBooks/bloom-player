@@ -27,6 +27,17 @@
 // of the player out from under it.
 body.showingReview {
     margin-right: var(--reviewPanelWidth);
+    // Half of a phone's width has room for all of the buttons in the bar only when they are smaller.
+    @media (min-width: 481px) and (max-width: 680px) {
+        #control-bar {
+            > div {
+                padding: 0 8px;
+            }
+            button {
+                padding: 6px;
+            }
+        }
+    }
     @media @belowBook {
         margin-right: 0;
         #pageNumberControl,

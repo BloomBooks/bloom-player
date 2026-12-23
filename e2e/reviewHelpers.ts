@@ -29,11 +29,12 @@ export async function openBookInHost(
     page: Page,
     bookUrl: string,
     login?: Record<string, string>,
+    extraButtons: { id: string; iconUrl: string }[] = [],
 ): Promise<void> {
     // Not host.html, whose own book sometimes asks who is signed in before this one replaces it.
     await page.goto("/analytics-host.html?player=about:blank");
     await page.evaluate(
-        ({ bookUrl, login }) => {
+        ({ bookUrl, login, extraButtons }) => {
             const iframe = document.getElementById(
                 "player",
             ) as HTMLIFrameElement;
@@ -50,9 +51,11 @@ export async function openBookInHost(
             });
             iframe.src =
                 "/bloomplayer.htm?initiallyShowAppBar=true&allowToggleAppBar=true&useOriginalPageSize=true&centerVertically=false&url=" +
-                encodeURIComponent(bookUrl);
+                encodeURIComponent(bookUrl) +
+                "&extraButtons=" +
+                encodeURIComponent(JSON.stringify(extraButtons));
         },
-        { bookUrl, login },
+        { bookUrl, login, extraButtons },
     );
     await expect(shownPage(page)).toBeVisible();
     // Let the player's 500ms startup window pass (see PlayerPage.waitForPlayerToSettle).
