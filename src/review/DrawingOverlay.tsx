@@ -2,22 +2,43 @@ import React, { useEffect, useRef, useState } from "react";
 import {
     getPageBox,
     IBox,
+    IMark,
+    IPoint,
     kHighlighterColor,
-    kHighlighterOpacity,
-    kHighlighterWidth,
+    kInks,
+    marksPath,
     shapeOf,
-    Stroke,
-    strokesPath,
-    takeHighlightedPicture,
-} from "./highlighter";
+    takePictureWithMarks,
+    Tool,
+} from "./drawing";
 import { useReviewStrings } from "./reviewStrings";
+
+/** The mark after the pointer has moved to this point. */
+function extend({ tool, points }: IMark, point: IPoint): IMark {
+    const isFreehand = tool === "highlighter" || tool === "pen";
+    return {
+        tool,
+        points: [...(isFreehand ? points : [points[0]]), point],
+    };
+}
+
+/** Whether this is a box or an arrow that is too small to be meant. */
+function isStrayTap({ tool, points }: IMark, box: IBox): boolean {
+    if (tool !== "box" && tool !== "arrow") return false;
+    const [start, end = start] = points;
+    return (
+        Math.abs(end.x - start.x) * box.width < 5 &&
+        Math.abs(end.y - start.y) * box.height < 5
+    );
+}
 
 /**
  * Covers the book so that someone can draw on the page. The book gets no clicks meanwhile, so a
  * game stays as it is.
  */
-export const HighlightOverlay: React.FunctionComponent<{
+export const DrawingOverlay: React.FunctionComponent<{
     pageId: string;
+    tool: Tool;
     onDone: (picture: string) => void;
     onCancel: () => void;
     /** Given a function that does what Done does, for when the user sends the comment without
@@ -27,7 +48,7 @@ export const HighlightOverlay: React.FunctionComponent<{
     >;
 }> = (props) => {
     const t = useReviewStrings();
-    const [strokes, setStrokes] = useState<Stroke[]>([]);
+    const [marks, setMarks] = useState<IMark[]>([]);
     const isDrawing = useRef(false);
     const [busy, setBusy] = useState(false);
     const [failed, setFailed] = useState(false);
@@ -37,7 +58,7 @@ export const HighlightOverlay: React.FunctionComponent<{
         // A key that is pressed when nothing here has the focus must not turn the page.
         const keepOnPage = (e: KeyboardEvent) => {
             const isHere = (e.target as Element).closest?.(
-                "#reviewPanel, .highlightOverlay",
+                "#reviewPanel, .drawingOverlay",
             );
             if (!isHere) e.stopPropagation();
         };
@@ -75,17 +96,18 @@ export const HighlightOverlay: React.FunctionComponent<{
 
     const stop = () => {
         isDrawing.current = false;
+        setMarks((old) => old.filter((mark) => !box || !isStrayTap(mark, box)));
     };
     const finish = (): Promise<string | undefined> => {
-        if (strokes.length === 0) {
+        if (marks.length === 0) {
             props.onCancel();
             return Promise.resolve(undefined);
         }
         setBusy(true);
         setFailed(false);
-        return takeHighlightedPicture(
+        return takePictureWithMarks(
             props.pageId,
-            strokes,
+            marks,
             shapeWhenDrawn.current,
         ).then(
             (picture) => {
@@ -111,10 +133,10 @@ export const HighlightOverlay: React.FunctionComponent<{
     return (
         <div
             ref={root}
-            className="highlightOverlay"
+            className="drawingOverlay"
             tabIndex={-1}
             role="dialog"
-            aria-label={t("Highlight", "Highlight on the page")}
+            aria-label={t("Drawing", "Drawing on the page")}
             // A frame around the book, since it does not answer to taps meanwhile.
             style={{ boxShadow: `inset 0 0 0 5px ${kHighlighterColor}` }}
             onKeyDown={(e) => {
@@ -127,36 +149,43 @@ export const HighlightOverlay: React.FunctionComponent<{
                     const box = getPageBox(props.pageId);
                     if (busy || !box || e.button !== 0) return;
                     setBox(box);
-                    if (strokes.length === 0) {
+                    if (marks.length === 0) {
                         shapeWhenDrawn.current = shapeOf(box);
                     }
                     e.currentTarget.setPointerCapture(e.pointerId);
                     isDrawing.current = true;
                     const point = pointOf(e, box);
-                    setStrokes((old) => [...old, [point]]);
+                    setMarks((old) => [
+                        ...old,
+                        { tool: props.tool, points: [point] },
+                    ]);
                 }}
                 onPointerMove={(e) => {
                     if (!isDrawing.current || !box) return;
                     const point = pointOf(e, box);
-                    setStrokes((old) => [
+                    setMarks((old) => [
                         ...old.slice(0, -1),
-                        [...old[old.length - 1], point],
+                        extend(old[old.length - 1], point),
                     ]);
                 }}
                 onPointerUp={stop}
                 onPointerCancel={stop}
             >
-                <path
-                    d={box ? strokesPath(strokes, box) : ""}
-                    fill="none"
-                    stroke={kHighlighterColor}
-                    strokeWidth={kHighlighterWidth}
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    opacity={kHighlighterOpacity}
-                />
+                {box &&
+                    kInks.map((ink) => (
+                        <path
+                            key={ink.width}
+                            d={marksPath(marks, ink.tools, box)}
+                            fill="none"
+                            stroke={ink.color}
+                            strokeWidth={ink.width}
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            opacity={ink.opacity}
+                        />
+                    ))}
             </svg>
-            <div className="highlightBar">
+            <div className="drawingBar">
                 <span
                     className={failed ? "grow" : "grow howTo"}
                     role={failed ? "alert" : undefined}
@@ -172,8 +201,8 @@ export const HighlightOverlay: React.FunctionComponent<{
                           )}
                 </span>
                 <button
-                    disabled={busy || strokes.length === 0}
-                    onClick={() => setStrokes(strokes.slice(0, -1))}
+                    disabled={busy || marks.length === 0}
+                    onClick={() => setMarks(marks.slice(0, -1))}
                 >
                     {t("Undo", "Undo")}
                 </button>
@@ -182,7 +211,7 @@ export const HighlightOverlay: React.FunctionComponent<{
                 </button>
                 <button
                     className="main"
-                    disabled={busy || strokes.length === 0}
+                    disabled={busy || marks.length === 0}
                     // The message in this bar has told the user of any failure.
                     onClick={() => finish().catch(() => undefined)}
                 >

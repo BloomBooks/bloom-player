@@ -152,11 +152,27 @@
         "description": "in the panel where people comment on the pages of a book"
     },
     "Review.Picture": {
-        "message": "The page, with highlighting",
+        "message": "The page, with drawing on it",
         "description": "in the panel where people comment on the pages of a book"
     },
     "Review.Highlight": {
         "message": "Highlight on the page",
+        "description": "tooltip for a button that draws on a page of the book"
+    },
+    "Review.Draw": {
+        "message": "Draw on the page",
+        "description": "tooltip for a button that draws on a page of the book"
+    },
+    "Review.DrawBox": {
+        "message": "Draw a box on the page",
+        "description": "tooltip for a button that draws on a page of the book"
+    },
+    "Review.DrawArrow": {
+        "message": "Draw an arrow on the page",
+        "description": "tooltip for a button that draws on a page of the book"
+    },
+    "Review.Drawing": {
+        "message": "Drawing on the page",
         "description": "in the panel where people comment on the pages of a book"
     },
     "Review.Failed": {

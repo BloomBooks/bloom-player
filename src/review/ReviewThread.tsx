@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import DeleteIcon from "@material-ui/icons/Delete";
 import EditIcon from "@material-ui/icons/Edit";
-import { CommentBox, FailedMessage, IHighlighter } from "./CommentBox";
+import { CommentBox, FailedMessage, IDrawingControl } from "./CommentBox";
 import { draftKeys, IDrafts } from "./reviewDrafts";
 import { IReviewComment, IReviewThread, ReviewApi } from "./reviewApi";
 import { useReviewStrings } from "./reviewStrings";
@@ -14,8 +14,8 @@ export const ReviewThread: React.FunctionComponent<{
     drafts: IDrafts;
     thread: IReviewThread;
     pageLabel: string | undefined;
-    highlighterFor: (draftKey: string, pageId: string) => IHighlighter;
-}> = ({ review, drafts, thread, pageLabel, highlighterFor }) => {
+    drawingFor: (draftKey: string, pageId: string) => IDrawingControl;
+}> = ({ review, drafts, thread, pageLabel, drawingFor }) => {
     const t = useReviewStrings();
     const { api, bookInstanceId, putThread } = review;
     const replyKey = draftKeys.reply(bookInstanceId, thread.id);
@@ -91,7 +91,7 @@ export const ReviewThread: React.FunctionComponent<{
                         label={t("Reply", "Reply")}
                         buttonLabel={t("Reply", "Reply")}
                         hideButtonsUntilUsed={true}
-                        highlighter={highlighterFor(replyKey, thread.pageId)}
+                        drawing={drawingFor(replyKey, thread.pageId)}
                         drafts={drafts}
                         draftKey={replyKey}
                         send={(content) =>
@@ -245,7 +245,7 @@ const Screenshot: React.FunctionComponent<{
     }, [api, threadId, commentId]);
     return url ? (
         <a href={url} target="_blank" rel="noreferrer">
-            <img src={url} alt={t("Picture", "The page, with highlighting")} />
+            <img src={url} alt={t("Picture", "The page, with drawing on it")} />
         </a>
     ) : null;
 };

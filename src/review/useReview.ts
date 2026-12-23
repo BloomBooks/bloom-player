@@ -23,7 +23,6 @@ export interface IShownPage {
 export interface IReview {
     bookInstanceId: string;
     api: ReviewApi;
-    userName: string;
     /** The book before the player changed anything in it; undefined until it is read. */
     publishedBook: Document | undefined;
     /** Waits for publishedBook. Gives undefined if the book cannot be read. */
@@ -208,7 +207,6 @@ export function useReview(
             ? {
                   bookInstanceId: shownPage.bookInstanceId,
                   api,
-                  userName: login.email.split("@")[0],
                   publishedBook,
                   whenBookIsRead,
                   threads,

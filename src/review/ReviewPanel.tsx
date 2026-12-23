@@ -1,8 +1,9 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import ReactDOM from "react-dom";
 import CloseIcon from "@material-ui/icons/Close";
-import { CommentBox, IHighlighter } from "./CommentBox";
-import { HighlightOverlay } from "./HighlightOverlay";
+import { CommentBox, IDrawingControl } from "./CommentBox";
+import { Tool } from "./drawing";
+import { DrawingOverlay } from "./DrawingOverlay";
 import { getCover, getPageHtml } from "./publishedPages";
 import "./review.less";
 import { draftKeys, IDrafts, useDrafts } from "./reviewDrafts";
@@ -77,8 +78,12 @@ const OpenPanel: React.FunctionComponent<{
             filterThreads(threads, undefined, "unresolved").length > 0,
     );
 
-    // The page that someone is drawing on, and the key of the draft that the drawing is for.
-    const [drawing, setDrawing] = useState<{ key: string; pageId: string }>();
+    // The page that someone is drawing on, with what, and the key of the draft that it is for.
+    const [drawing, setDrawing] = useState<{
+        key: string;
+        pageId: string;
+        tool: Tool;
+    }>();
     const finishRef = useRef<() => Promise<string | undefined>>();
     const finishDrawing = () =>
         finishRef.current?.() ?? Promise.resolve(undefined);
@@ -87,11 +92,11 @@ const OpenPanel: React.FunctionComponent<{
         onDrawing(isDrawing);
         return () => onDrawing(false);
     }, [isDrawing, onDrawing]);
-    const highlighterFor = (key: string, pageId: string): IHighlighter => ({
-        isDrawing: drawing?.key === key,
+    const drawingFor = (key: string, pageId: string): IDrawingControl => ({
+        tool: drawing?.key === key ? drawing.tool : undefined,
         // Only on the page that the comment is about, and one drawing at a time.
-        canStart: !isDrawing && pageId === page.pageId,
-        start: () => setDrawing({ key, pageId }),
+        canDraw: drawing ? drawing.key === key : pageId === page.pageId,
+        use: (tool) => setDrawing({ key, pageId, tool }),
         finish: finishDrawing,
     });
 
@@ -179,7 +184,7 @@ const OpenPanel: React.FunctionComponent<{
                             pageLabel={
                                 showAllPages ? pageLabel(thread) : undefined
                             }
-                            highlighterFor={highlighterFor}
+                            drawingFor={drawingFor}
                         />
                     ))}
                     {shownThreads.length === 0 && (
@@ -201,9 +206,8 @@ const OpenPanel: React.FunctionComponent<{
                             page: pageLabel(newCommentPage),
                         })}
                         showLabel={true}
-                        note={review.userName}
                         buttonLabel={t("Comment", "Comment")}
-                        highlighter={highlighterFor(
+                        drawing={drawingFor(
                             newCommentKey,
                             newCommentPage.pageId,
                         )}
@@ -239,8 +243,9 @@ const OpenPanel: React.FunctionComponent<{
                 </div>
             </aside>
             {drawing && (
-                <HighlightOverlay
+                <DrawingOverlay
                     pageId={drawing.pageId}
+                    tool={drawing.tool}
                     onDone={(screenshot) => {
                         drafts.change(drawing.key, {
                             screenshot,

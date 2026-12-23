@@ -24,8 +24,8 @@ export default [
         languageOptions: { ecmaVersion, sourceType: "script" },
         plugins: { compat },
         rules: { "compat/compat": "error" },
-        // Only modern-screenshot uses these, and only for the highlighter, which canHighlight
-        // (src/review/highlighter.ts) keeps from browsers that lack them. Nothing else may use them.
+        // Only modern-screenshot uses these, and only for drawing on a page, which canDraw
+        // (src/review/drawing.ts) keeps from browsers that lack them. Nothing else may use them.
         settings: {
             polyfills: ["Array.flatMap", "DOMMatrix", "AbortController"],
         },

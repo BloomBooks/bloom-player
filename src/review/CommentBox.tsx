@@ -1,18 +1,55 @@
 import React, { useState } from "react";
-import HighlightIcon from "@material-ui/icons/BorderColor";
+import HighlighterIcon from "@material-ui/icons/BorderColor";
+import ArrowIcon from "@material-ui/icons/CallMade";
+import PenIcon from "@material-ui/icons/Create";
+import BoxIcon from "@material-ui/icons/CropSquare";
 import DeleteIcon from "@material-ui/icons/Delete";
-import { canHighlight, kHighlighterColor } from "./highlighter";
+import { canDraw, Tool } from "./drawing";
 import { ICommentContent } from "./reviewApi";
 import { IDraft, IDrafts } from "./reviewDrafts";
 import { useReviewStrings } from "./reviewStrings";
 
 const kMaxCommentLength = 5000; // the server refuses more
 
+const kTools: {
+    tool: Tool;
+    Icon: typeof PenIcon;
+    id: string;
+    label: string;
+}[] = [
+    {
+        tool: "highlighter",
+        Icon: HighlighterIcon,
+        id: "Highlight",
+        label: "Highlight on the page",
+    },
+    {
+        tool: "pen",
+        Icon: PenIcon,
+        id: "Draw",
+        label: "Draw on the page",
+    },
+    {
+        tool: "box",
+        Icon: BoxIcon,
+        id: "DrawBox",
+        label: "Draw a box on the page",
+    },
+    {
+        tool: "arrow",
+        Icon: ArrowIcon,
+        id: "DrawArrow",
+        label: "Draw an arrow on the page",
+    },
+];
+
 /** Draws on the page for one draft. */
-export interface IHighlighter {
-    isDrawing: boolean;
-    canStart: boolean;
-    start: () => void;
+export interface IDrawingControl {
+    /** What the user is drawing with; undefined when not drawing for this draft. */
+    tool: Tool | undefined;
+    canDraw: boolean;
+    /** Starts a drawing, or goes on with it using another tool. */
+    use: (tool: Tool) => void;
     /** Ends the drawing as its Done button does, and gives the picture, or undefined when nothing
      * was drawn. Fails if the picture cannot be made. */
     finish: () => Promise<string | undefined>;
@@ -22,7 +59,6 @@ export interface IHighlighter {
 export const CommentBox: React.FunctionComponent<{
     label: string;
     showLabel?: boolean;
-    note?: string;
     rows: number;
     drafts: IDrafts;
     draftKey: string;
@@ -31,8 +67,8 @@ export const CommentBox: React.FunctionComponent<{
     buttonLabel: string;
     hideButtonsUntilUsed?: boolean;
     takeFocus?: boolean;
-    /** Without this, the box offers no highlighter. */
-    highlighter?: IHighlighter;
+    /** Without this, the box offers no drawing tools. */
+    drawing?: IDrawingControl;
     /** For changing a comment: the box is there for as long as its draft is. */
     isEdit?: boolean;
     send: (content: ICommentContent) => Promise<void>;
@@ -40,7 +76,7 @@ export const CommentBox: React.FunctionComponent<{
 }> = (props) => {
     const t = useReviewStrings();
     const [wasUsed, setWasUsed] = useState(false);
-    const { drafts, draftKey, highlighter, isEdit } = props;
+    const { drafts, draftKey, drawing, isEdit } = props;
     const draft = drafts.get(draftKey);
     const { text, screenshot, sending } = draft ?? { text: "" };
     const changeDraft = (changes: Partial<IDraft>) => {
@@ -61,8 +97,8 @@ export const CommentBox: React.FunctionComponent<{
     const send = () => {
         if (!canSend) return;
         // People press Comment without pressing Done first, and mean the drawing to go with it.
-        const finishDrawing = highlighter?.isDrawing
-            ? highlighter.finish
+        const finishDrawing = drawing?.tool
+            ? drawing.finish
             : () => Promise.resolve(undefined);
         drafts
             .send(draftKey, () =>
@@ -74,7 +110,6 @@ export const CommentBox: React.FunctionComponent<{
                 if (wasSent) props.onSent?.();
             });
     };
-    const highlightLabel = t("Highlight", "Highlight on the page");
     const deletePictureLabel = t("DeletePicture", "Delete picture");
     return (
         <div onFocus={() => setWasUsed(true)}>
@@ -103,7 +138,7 @@ export const CommentBox: React.FunctionComponent<{
                 <div className="draftPicture">
                     <img
                         src={screenshot}
-                        alt={t("Picture", "The page, with highlighting")}
+                        alt={t("Picture", "The page, with drawing on it")}
                     />
                     <button
                         title={deletePictureLabel}
@@ -118,20 +153,22 @@ export const CommentBox: React.FunctionComponent<{
             {sending === "failed" && <FailedMessage />}
             {(!props.hideButtonsUntilUsed || wasUsed || draft) && (
                 <div className="boxButtons">
-                    {highlighter && canHighlight() && (
-                        <button
-                            className="iconButton"
-                            disabled={busy || !highlighter.canStart}
-                            onClick={highlighter.start}
-                            title={highlightLabel}
-                            aria-label={highlightLabel}
-                        >
-                            <HighlightIcon
-                                style={{ color: kHighlighterColor }}
-                            />
-                        </button>
-                    )}
-                    <span className="grow quiet">{props.note}</span>
+                    {drawing &&
+                        canDraw() &&
+                        kTools.map(({ tool, Icon, id, label }) => (
+                            <button
+                                key={tool}
+                                className={`iconButton tool ${tool}`}
+                                disabled={busy || !drawing.canDraw}
+                                aria-pressed={drawing.tool === tool}
+                                onClick={() => drawing.use(tool)}
+                                title={t(id, label)}
+                                aria-label={t(id, label)}
+                            >
+                                <Icon />
+                            </button>
+                        ))}
+                    <span className="grow" />
                     {isEdit && (
                         <button
                             disabled={busy}

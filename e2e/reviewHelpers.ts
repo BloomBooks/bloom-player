@@ -24,7 +24,8 @@ export async function openBookInHost(
     bookUrl: string,
     login?: Record<string, string>,
 ): Promise<void> {
-    await page.goto("/host.html");
+    // Not host.html, whose own book sometimes asks who is signed in before this one replaces it.
+    await page.goto("/analytics-host.html?player=about:blank");
     await page.evaluate(
         ({ bookUrl, login }) => {
             const old = document.getElementById("player") as HTMLIFrameElement;
@@ -261,29 +262,75 @@ export async function highlightAcrossPage(page: Page): Promise<void> {
 }
 
 export async function finishDrawing(page: Page): Promise<void> {
-    await highlightOverlay(page).getByRole("button", { name: "Done" }).click();
-    await expect(highlightOverlay(page)).toBeHidden();
+    await drawingOverlay(page).getByRole("button", { name: "Done" }).click();
+    await expect(drawingOverlay(page)).toBeHidden();
 }
 
-export function highlightOverlay(page: Page): Locator {
-    return player(page).getByRole("dialog", { name: "Highlight on the page" });
+export function drawingOverlay(page: Page): Locator {
+    return player(page).getByRole("dialog", { name: "Drawing on the page" });
 }
 
 /** As highlightAcrossPage, but without pressing Done. */
 export async function drawAcrossPage(page: Page): Promise<void> {
-    await reviewPanel(page)
-        .getByRole("button", { name: "Highlight on the page" })
-        .last()
-        .click();
-    const shown = (await page
-        .frameLocator("iframe")
-        .locator(".swiper-slide-active .bloom-page")
-        .boundingBox())!;
-    const y = shown.y + shown.height / 2;
-    await page.mouse.move(shown.x + shown.width * 0.2, y);
+    await chooseTool(page, "Highlight on the page");
+    await dragOnPage(page, [0.2, 0.5], [0.8, 0.5]);
+}
+
+/** Press this drawing tool's button for the new comment. */
+export async function chooseTool(page: Page, name: string): Promise<void> {
+    await reviewPanel(page).getByRole("button", { name }).last().click();
+}
+
+/** Drag between two places on the shown page, given as fractions of its width and height. */
+export async function dragOnPage(
+    page: Page,
+    from: [number, number],
+    to: [number, number],
+): Promise<void> {
+    const shown = (await shownPage(page).boundingBox())!;
+    const at = ([x, y]: [number, number]) =>
+        [shown.x + shown.width * x, shown.y + shown.height * y] as const;
+    await page.mouse.move(...at(from));
     await page.mouse.down();
-    await page.mouse.move(shown.x + shown.width * 0.8, y, { steps: 10 });
+    await page.mouse.move(...at(to), { steps: 10 });
     await page.mouse.up();
+}
+
+/**
+ * Whether there is red ink at each of these places in a picture given as a data URL. A place is
+ * fractions of the picture's width and height, and ink a few pixels away counts.
+ */
+export async function findRedInk(
+    page: Page,
+    dataUrl: string,
+    places: [number, number][],
+): Promise<boolean[]> {
+    return page.evaluate(
+        async ({ dataUrl, places }) => {
+            const image = new Image();
+            image.src = dataUrl;
+            await image.decode();
+            const canvas = document.createElement("canvas");
+            canvas.width = image.width;
+            canvas.height = image.height;
+            const context = canvas.getContext("2d")!;
+            context.drawImage(image, 0, 0);
+            return places.map(([x, y]) => {
+                const { data } = context.getImageData(
+                    Math.round(x * image.width) - 4,
+                    Math.round(y * image.height) - 4,
+                    9,
+                    9,
+                );
+                for (let i = 0; i < data.length; i += 4) {
+                    if (data[i] > 180 && data[i + 1] < 60 && data[i + 2] < 60)
+                        return true;
+                }
+                return false;
+            });
+        },
+        { dataUrl, places },
+    );
 }
 
 /** The page that the player shows, as the browser draws it, as a data URL. */

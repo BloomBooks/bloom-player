@@ -2,11 +2,14 @@ import { expect, test } from "@playwright/test";
 import {
     choosePanelFilter,
     commentButton,
+    chooseTool,
+    dragOnPage,
     drawAcrossPage,
+    findRedInk,
     finishDrawing,
     FakeReviewServer,
     highlightAcrossPage,
-    highlightOverlay,
+    drawingOverlay,
     lookAtPicture,
     newCommentBox,
     openBookInHost,
@@ -114,6 +117,50 @@ test("someone comments, highlights, replies, edits, resolves and deletes", async
     expect(server.threads).toEqual([]);
 });
 
+test("a box, an arrow and a pen line go in one picture, and Undo takes the last one away", async ({
+    page,
+}) => {
+    const server = await FakeReviewServer.install(page);
+    await openBookInHost(page, kGames, kLogin);
+    await openReviewPanel(page);
+    await chooseTool(page, "Draw a box on the page");
+    await dragOnPage(page, [0.1, 0.4], [0.3, 0.8]);
+    await chooseTool(page, "Draw an arrow on the page");
+    await dragOnPage(page, [0.4, 0.6], [0.6, 0.6]);
+    await chooseTool(page, "Draw on the page");
+    await dragOnPage(page, [0.7, 0.5], [0.9, 0.5]);
+    await dragOnPage(page, [0.7, 0.9], [0.9, 0.9]);
+    await drawingOverlay(page).getByRole("button", { name: "Undo" }).click();
+    // A tap with the arrow draws nothing, so there is nothing of it to undo or to see.
+    await chooseTool(page, "Draw an arrow on the page");
+    await dragOnPage(page, [0.8, 0.3], [0.8, 0.3]);
+    await finishDrawing(page);
+    await newCommentBox(page).fill("Look here");
+    await newCommentBox(page).press("Enter");
+    await expect.poll(() => server.posts.length).toBe(1);
+
+    const picture = server.posts[0].body.screenshot;
+    const inked: [number, number][] = [
+        [0.1, 0.6], // the box's sides
+        [0.3, 0.6],
+        [0.2, 0.4],
+        [0.2, 0.8],
+        [0.5, 0.6], // the arrow
+        [0.8, 0.5], // the line
+    ];
+    const clear: [number, number][] = [
+        [0.2, 0.6], // inside the box
+        [0.8, 0.9], // the line that was undone
+        [0.8, 0.3], // the tap
+    ];
+    expect(await findRedInk(page, picture, inked)).toEqual(
+        inked.map(() => true),
+    );
+    expect(await findRedInk(page, picture, clear)).toEqual(
+        clear.map(() => false),
+    );
+});
+
 test("a drawing goes with its comment when the user does not press Done", async ({
     page,
 }) => {
@@ -126,7 +173,7 @@ test("a drawing goes with its comment when the user does not press Done", async 
     await expect(
         reviewThread(page, "Look here").getByRole("img"),
     ).toBeVisible();
-    await expect(highlightOverlay(page)).toBeHidden();
+    await expect(drawingOverlay(page)).toBeHidden();
     expect(server.posts[0].body.screenshot).toMatch(/^data:image\/jpeg/);
     await expect(newCommentBox(page)).toHaveValue("");
 });
@@ -141,7 +188,7 @@ test("what is typed while drawing is kept, and closing the panel keeps the drawi
     await newCommentBox(page).fill("Look here");
     await reviewPanel(page).getByRole("button", { name: "Close" }).click();
     await expect(reviewPanel(page)).toBeHidden();
-    await expect(highlightOverlay(page)).toBeHidden();
+    await expect(drawingOverlay(page)).toBeHidden();
     await openReviewPanel(page);
     await expect(newCommentBox(page)).toHaveValue("Look here");
     await expect(reviewPanel(page).getByRole("img")).toBeVisible();
@@ -167,7 +214,7 @@ test("a comment is not sent without its drawing when the picture cannot be made"
     });
     await newCommentBox(page).fill("Look here");
     await newCommentBox(page).press("Enter");
-    await expect(highlightOverlay(page).getByRole("alert")).toContainText(
+    await expect(drawingOverlay(page).getByRole("alert")).toContainText(
         "The picture could not be made",
     );
     await expect(newCommentBox(page)).toHaveValue("Look here");
@@ -194,9 +241,7 @@ test("keys that turn pages do not turn them from the panel, or while drawing", a
     // A page would have turned by now.
     await page.waitForTimeout(600);
     await expect(shownPage(page)).toHaveAttribute("id", pageId);
-    await highlightOverlay(page)
-        .getByRole("button", { name: "Cancel" })
-        .click();
+    await drawingOverlay(page).getByRole("button", { name: "Cancel" }).click();
     await turnToNextPage(page);
 });
 
@@ -294,8 +339,10 @@ test("someone can draw only on the page that the comment is about, and for one c
     });
     await expect(highlighters).toHaveCount(2);
     await drawAcrossPage(page);
-    for (const n of [0, 1]) await expect(highlighters.nth(n)).toBeDisabled();
-    await highlightOverlay(page).getByRole("button", { name: "Done" }).click();
+    // The reply's tools wait, and the new comment's can be changed for one another.
+    await expect(highlighters.first()).toBeDisabled();
+    await expect(highlighters.last()).toBeEnabled();
+    await drawingOverlay(page).getByRole("button", { name: "Done" }).click();
     await expect(highlighters.last()).toBeEnabled();
 
     // Something else turns the page while the user draws, so there is no right picture to take.
@@ -312,11 +359,9 @@ test("someone can draw only on the page that the comment is about, and for one c
         ),
     );
     await page.waitForTimeout(600);
-    await highlightOverlay(page).getByRole("button", { name: "Done" }).click();
-    await expect(highlightOverlay(page).getByRole("alert")).toBeVisible();
-    await highlightOverlay(page)
-        .getByRole("button", { name: "Cancel" })
-        .click();
+    await drawingOverlay(page).getByRole("button", { name: "Done" }).click();
+    await expect(drawingOverlay(page).getByRole("alert")).toBeVisible();
+    await drawingOverlay(page).getByRole("button", { name: "Cancel" }).click();
     await player(page).locator(".swiper-button-prev").click();
     await expect(highlighters.last()).toBeEnabled();
 
@@ -418,9 +463,7 @@ for (const { width, height } of [
         await openReviewPanel(page);
         await drawAcrossPage(page);
         // The bar with Done leaves all of the page free to draw on.
-        const bar = (await player(page)
-            .locator(".highlightBar")
-            .boundingBox())!;
+        const bar = (await player(page).locator(".drawingBar").boundingBox())!;
         const book = (await shownPage(page).boundingBox())!;
         expect(bar.y + bar.height).toBeLessThanOrEqual(book.y + 1);
         await finishDrawing(page);
