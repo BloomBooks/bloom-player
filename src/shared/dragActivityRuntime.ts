@@ -434,6 +434,7 @@ export function prepareDraggables(page: HTMLElement): {
         elt.style.touchAction = "none";
         // Adding the same listener again does nothing.
         elt.addEventListener("pointerdown", startDrag, { capture: true });
+        elt.addEventListener("touchmove", preventFlick, { passive: false });
     });
     // A target that names the pieces it accepts, or that holds several pieces, may be the target
     // of none of them.
@@ -828,6 +829,7 @@ export function undoPrepareActivity(page: HTMLElement) {
 
     page.querySelectorAll<HTMLElement>("[data-draggable-id]").forEach((elt) => {
         elt.removeEventListener("pointerdown", startDrag, { capture: true });
+        elt.removeEventListener("touchmove", preventFlick);
         elt.style.removeProperty("touch-action");
         // bloom-ui-dragging is there if this is a copy taken in the middle of a drag.
         // restorePositions only takes bloom-draggedToTarget off draggables it recorded.
@@ -1288,6 +1290,17 @@ const startDrag = (e: PointerEvent) => {
     dragTargetId = target.getAttribute("data-draggable-id") ?? "";
     placementOfDragTargetIn = new Map();
     snappedPlacement = undefined;
+};
+
+// Keeps the end of a drag from being a flick. When a finger lifts while it is still moving, Chrome
+// starts the scrolling that a flick gives, even on a piece, whose touch-action is none and which
+// scrolls nothing. For about half a second Chrome then takes the next tap as the one that stops
+// the scrolling, and the page gets no click: Check looks dead right after a quick drag. A touch
+// whose moves are prevented starts no flick.
+// This prevents touchmove, not touchstart, because a tap on a piece must still give a click, which
+// plays the sound of a piece that has data-sound.
+const preventFlick = (e: TouchEvent) => {
+    if (e.cancelable) e.preventDefault();
 };
 
 const elementDrag = (e: PointerEvent) => {
