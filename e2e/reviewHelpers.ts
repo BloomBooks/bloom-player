@@ -355,13 +355,13 @@ export async function takePictureOfShownPage(page: Page): Promise<string> {
 }
 
 /**
- * The color in the middle of a picture given as a data URL, and where its blue and dark things
+ * The colors in the middle and of the background of a picture given as a data URL, and where its blue and dark things
  * are: the edges of the box around them, as fractions of the picture's width and height.
  */
 export async function lookAtPicture(
     page: Page,
     dataUrl: string,
-): Promise<{ middle: number[]; contentBox: number[] }> {
+): Promise<{ middle: number[]; background: number[]; contentBox: number[] }> {
     const picture = await openPicture(page, dataUrl);
     return picture.evaluate((context) => {
         const image = context.canvas;
@@ -384,7 +384,15 @@ export async function lookAtPicture(
             1,
             1,
         ).data;
+        // Near the top left corner, where the pages of the test books have nothing.
+        const background = context.getImageData(
+            Math.round(image.width * 0.04),
+            Math.round(image.height * 0.04),
+            1,
+            1,
+        ).data;
         return {
+            background: Array.from(background).slice(0, 3),
             middle: Array.from(middle).slice(0, 3),
             contentBox: [left, top, right, bottom],
         };

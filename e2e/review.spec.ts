@@ -72,6 +72,10 @@ test("someone comments, highlights, replies, edits, resolves and deletes", async
     // drawn, across the middle.
     const picture = await lookAtPicture(page, sent.screenshot);
     const original = await lookAtPicture(page, pageAsShown);
+    // The color of the page itself.
+    original.background.forEach((value, i) =>
+        expect(Math.abs(picture.background[i] - value)).toBeLessThan(6),
+    );
     expect(original.contentBox[2]).toBeGreaterThan(original.contentBox[0]);
     original.contentBox.forEach((edge, i) =>
         expect(Math.abs(picture.contentBox[i] - edge)).toBeLessThan(0.02),
@@ -160,6 +164,22 @@ test("a box, an arrow and a pen line go in one picture, and Undo takes the last 
     );
     expect(await findRedInk(page, picture, clear)).toEqual(
         clear.map(() => false),
+    );
+});
+
+test("the picture of a colored cover has its color", async ({ page }) => {
+    const server = await FakeReviewServer.install(page);
+    await openBookInHost(page, kGames, kLogin);
+    const cover = await lookAtPicture(page, await takePictureOfShownPage(page));
+    expect(Math.min(...cover.background)).toBeLessThan(200);
+    await openReviewPanel(page);
+    await highlightAcrossPage(page);
+    await newCommentBox(page).fill("Too green");
+    await newCommentBox(page).press("Enter");
+    await expect.poll(() => server.posts.length).toBe(1);
+    const sent = await lookAtPicture(page, server.posts[0].body.screenshot);
+    cover.background.forEach((value, i) =>
+        expect(Math.abs(sent.background[i] - value)).toBeLessThan(6),
     );
 });
 

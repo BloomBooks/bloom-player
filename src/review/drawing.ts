@@ -110,7 +110,6 @@ export async function takePictureWithMarks(
         width: page.offsetWidth,
         height: page.offsetHeight,
         scale: (shown.width / page.offsetWidth) * sharpness,
-        backgroundColor: "white",
     });
 
     const context = picture.getContext("2d")!;
@@ -131,6 +130,12 @@ export async function takePictureWithMarks(
         context.lineWidth = width * scale;
         context.stroke(new Path2D(marksPath(marks, tool, box, scale)));
     });
+    // A JPEG shows as black what nothing was drawn on. The library's own option for this would replace
+    // the color of the page.
+    context.globalAlpha = 1;
+    context.globalCompositeOperation = "destination-over";
+    context.fillStyle = "white";
+    context.fillRect(0, 0, picture.width, picture.height);
     return picture.toDataURL("image/jpeg", kJpegQuality);
 }
 
