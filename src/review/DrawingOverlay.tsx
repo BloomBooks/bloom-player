@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
     getPageBox,
     IBox,
@@ -53,9 +53,10 @@ export const DrawingOverlay: React.FunctionComponent<{
     const [busy, setBusy] = useState(false);
     const [failed, setFailed] = useState(false);
     const root = useRef<HTMLDivElement>(null);
-    // For the Escape key, also after the user has pressed another tool's button.
-    useEffect(() => root.current?.focus(), [props.tool]);
-    useEffect(() => {
+    // For the Escape key, also after the user has pressed another tool's button. These are layout
+    // effects so that they are done when the click on a tool is, before the next key.
+    useLayoutEffect(() => root.current?.focus(), [props.tool]);
+    useLayoutEffect(() => {
         // A key that is pressed when nothing here has the focus must not turn the page.
         const keepOnPage = (e: KeyboardEvent) => {
             const isHere = (e.target as Element).closest?.(
