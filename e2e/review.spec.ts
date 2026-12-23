@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { startBookServer } from "./bookServer";
 import {
     choosePanelFilter,
     commentButton,
@@ -25,6 +26,8 @@ import {
 
 const kGames = "/testBooks/Bloom 6.6 Games/Bloom 6.6 Games.htm";
 const kTwoLanguages = "/testBooks/drag and drop games/index.htm";
+const kPictureOnCover =
+    "/testBooks/image-description-talking-book/image-description-talking-book.htm";
 const kLogin = {
     sessionToken: "a-token",
     email: "reviewer@example.com",
@@ -181,6 +184,40 @@ test("the picture of a colored cover has its color", async ({ page }) => {
     cover.background.forEach((value, i) =>
         expect(Math.abs(sent.background[i] - value)).toBeLessThan(6),
     );
+});
+
+test("the picture of a page has the page's images when the book is on another site", async ({
+    page,
+}) => {
+    const books = await startBookServer();
+    try {
+        await openBookInHost(page, books.url + kPictureOnCover, {
+            ...kLogin,
+            apiUrl: books.url,
+        });
+        const shown = await lookAtPicture(
+            page,
+            await takePictureOfShownPage(page),
+        );
+        const difference = (a: number[], b: number[]) =>
+            Math.max(...a.map((value, i) => Math.abs(value - b[i])));
+        // The middle of this cover is in its image.
+        expect(difference(shown.middle, shown.background)).toBeGreaterThan(40);
+        await openReviewPanel(page);
+        await chooseTool(page, "Draw on the page");
+        await dragOnPage(page, [0.1, 0.95], [0.2, 0.95]);
+        await finishDrawing(page);
+        const picture = reviewPanel(page).getByRole("img", {
+            name: "The page, with drawing on it",
+        });
+        const made = await lookAtPicture(
+            page,
+            (await picture.getAttribute("src"))!,
+        );
+        expect(difference(made.middle, shown.middle)).toBeLessThan(20);
+    } finally {
+        books.stop();
+    }
 });
 
 test("a drawing goes with its comment when the user does not press Done", async ({

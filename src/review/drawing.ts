@@ -110,6 +110,10 @@ export async function takePictureWithMarks(
         width: page.offsetWidth,
         height: page.offsetHeight,
         scale: (shown.width / page.offsetWidth) * sharpness,
+        // Not from the browser's cache. Amazon S3, which has the books of Bloom Library, lets scripts
+        // read a file only when the request names its origin. The page's own requests for its images
+        // do not, so the library would be refused what the cache has, and leave the images out.
+        fetch: { requestInit: { cache: "reload" } },
     });
 
     const context = picture.getContext("2d")!;
