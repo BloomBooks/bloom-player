@@ -1,4 +1,5 @@
 import { expect, Locator, Page, test } from "@playwright/test";
+import { kDragImagesPageId, kGameBook as kDragBook } from "./gameBook";
 import { boxOf, openGamePage } from "./games/games";
 import { PlayerPage } from "./playerPage";
 
@@ -8,6 +9,9 @@ import { PlayerPage } from "./playerPage";
 
 const kGameBook = "/testBooks/multiple-choice-games/multiple-choice-games.htm";
 const kTextChoicesPageId = "7c2e9b1d-0001-4d2a-8b7f-000000000001";
+const kScriptedBook =
+    "/testBooks/Bloom games-2027 Games/Bloom games-2027 Games.htm";
+const kScriptedPageId = "7c2e9b1d-0009-4d2a-8b7f-000000000009";
 const kVideoBook = "/testBooks/sign-language-with-talking-book";
 const kVideoPageIndex = "6";
 
@@ -82,7 +86,7 @@ for (const input of ["mouse", "touch"] as const) {
             page,
         }) => {
             const choice = (await openChoicesPage(page, 34)).nth(2);
-            await showArrows(page);
+            if (input === "touch") await showArrows(page);
             const player = new PlayerPage(page);
             const strip = await boxOf(player.prevButton());
             const box = await boxOf(choice);
@@ -112,7 +116,7 @@ for (const input of ["mouse", "touch"] as const) {
 
         test("an answer under the arrow itself is chosen", async ({ page }) => {
             const choice = (await openChoicesPage(page, 0)).nth(1);
-            await showArrows(page);
+            if (input === "touch") await showArrows(page);
             const player = new PlayerPage(page);
             const arrow = await middleOf(arrowOf(player.prevButton()));
             await page.addStyleTag({
@@ -142,7 +146,7 @@ for (const input of ["mouse", "touch"] as const) {
             page,
         }) => {
             await openChoicesPage(page, 60);
-            await showArrows(page);
+            if (input === "touch") await showArrows(page);
             const player = new PlayerPage(page);
             await expectPressToTurnPage(page, async () =>
                 pressAt(page, await middleOf(arrowOf(player.nextButton()))),
@@ -229,6 +233,52 @@ test.describe("with a mouse", () => {
             await page.mouse.move(strip.x + strip.width / 2, y, { steps: 4 });
             await page.mouse.up();
         });
+    });
+
+    test("a piece let go beside the arrow does not turn the page, though the last press there did", async ({
+        page,
+    }) => {
+        const player = new PlayerPage(page);
+        await player.gotoBook(kDragBook, { "start-page": "2" });
+        const strip = await boxOf(player.nextButton());
+        const besideArrow = {
+            x: strip.x + strip.width / 2,
+            y: strip.y + strip.height - 20,
+        };
+        await expectPressToTurnPage(page, () =>
+            page.mouse.click(besideArrow.x, besideArrow.y),
+        );
+        await expect(player.activePage()).toHaveAttribute(
+            "id",
+            kDragImagesPageId,
+        );
+        await page.waitForTimeout(600); // the page slides in
+        const piece = await middleOf(
+            player.activePage().locator("[data-draggable-id]").first(),
+        );
+
+        await expectPressToStayOnPage(page, async () => {
+            await page.mouse.move(piece.x, piece.y);
+            await page.mouse.down();
+            await page.mouse.move(besideArrow.x, besideArrow.y, { steps: 8 });
+            await page.mouse.up();
+        });
+    });
+
+    test("beside the arrow, a scripted game that shows its result still turns the page", async ({
+        page,
+    }) => {
+        const game = await openGamePage(page, kScriptedBook, kScriptedPageId);
+        await game.dragOnto(
+            game.pictures("bean").first(),
+            game.pictures("bowl"),
+        );
+        await game.check();
+        await game.expectState("wrong");
+        const strip = await boxOf(new PlayerPage(page).nextButton());
+        await expectPressToTurnPage(page, () =>
+            page.mouse.click(strip.x + strip.width / 2, strip.y + 20),
+        );
     });
 
     test("a page with nothing to press turns from the whole height of the button", async ({

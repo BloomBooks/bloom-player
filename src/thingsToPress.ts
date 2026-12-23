@@ -2,13 +2,12 @@
 // than the arrow that shows, so that turning the page takes no aim. These functions say what on a page
 // a reader can press, so that the rest of the button can give way to it.
 
-const kSmallThings = [
+// What a click presses.
+const kClickableThings = [
     ".game-choice",
     ".game-button",
-    "[data-draggable-id]",
     "[data-sound]",
-    // The words of an Order Words game, and the choices of older kinds of question pages.
-    ".drag-item-order-sentence",
+    // The choices of older kinds of question pages.
     ".checkbox-and-textbox-choice",
     ".player-button",
     "[href]",
@@ -17,18 +16,23 @@ const kSmallThings = [
     "input",
     "textarea",
     "select",
-];
+].join(",");
 
-// These can fill most of a page: a video, and what a game's script works with, which may be the
-// whole scene.
-const kLargeThings = [
+const kThings = [
+    kClickableThings,
+    // What the reader drags: pieces, the words of an Order Words game, and the scrollbars that
+    // scrolling.ts adds.
+    "[data-draggable-id]",
+    ".drag-item-order-sentence",
+    ".nicescroll-rails",
+    // A game plays its recorded text when the reader presses it.
+    "[data-activity] .audio-sentence",
     ".bloom-videoContainer",
     "video",
     "audio",
+    // What a game's script works with.
     "[data-game-role]",
-];
-
-const kThings = [...kSmallThings, ...kLargeThings].join(",");
+].join(",");
 
 // Whether the reader can press anything on the page. A page that holds an iframe activity has nothing
 // that we can see.
@@ -59,8 +63,9 @@ export function isThingToPressNear(
     );
 }
 
-// What an arrow that shows must leave to the page, if it lies there under this point. A large thing
-// has plenty of room beside the arrow, so there the arrow turns the page.
+// What the visible arrow leaves the click to, if it lies there under this point. Over the rest the
+// arrow turns the page: a video is far larger than the arrow, and a piece is dragged, which a click on
+// the arrow cannot start.
 export function getThingUnderArrow(
     page: Element,
     x: number,
@@ -68,7 +73,7 @@ export function getThingUnderArrow(
 ): HTMLElement | null {
     const top = getTopElementOfPage(page, x, y);
     if (!top || top.closest(".bloom-videoContainer")) return null;
-    return top.closest<HTMLElement>(kSmallThings.join(","));
+    return top.closest<HTMLElement>(kClickableThings);
 }
 
 // The element of the page that shows at this point, whatever of the player's own lies over it.

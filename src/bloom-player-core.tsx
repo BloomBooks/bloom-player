@@ -279,6 +279,8 @@ export interface IPlayerState {
     // True while the shown page keeps the player on it (shownPageKeepsPlayer), so that the
     // page-turn buttons show as disabled.
     playerIsKeptOnPage?: boolean;
+    // Whether the shown page has anything that the reader can press (thingsToPress.ts).
+    pageHasThingsToPress?: boolean;
 }
 
 interface IPlayerPageOptions {
@@ -402,8 +404,7 @@ export class BloomPlayerCore extends React.Component<IProps, IPlayerState> {
     private currentPageIndex: number;
     private currentPageHasVideo: boolean;
     private currentPageHidesNavigationButtons: boolean = false;
-    private currentPageHasThingsToPress: boolean = false;
-    // The page-turn button that the latest press on a page began on; see getPageTurnButtonAt.
+    // The page-turn button that the present press began on; see getPageTurnButtonAt.
     private pageTurnButtonPressed: HTMLElement | null = null;
 
     private indexOflastNumberedPage: number;
@@ -416,6 +417,9 @@ export class BloomPlayerCore extends React.Component<IProps, IPlayerState> {
 
     // Prevent unwanted behavior on things from getting to swiper where they might be interpreted as a drag.
     private handlePointerDownCapture = (event: PointerEvent) => {
+        // A press that some handler prevents gets no mousedown, only a click, so whatever button an
+        // earlier press began on must be forgotten here.
+        this.pageTurnButtonPressed = null;
         if (
             // anything with a link
             (event.target as HTMLElement).closest("[href], [data-href]") ||
@@ -718,7 +722,8 @@ export class BloomPlayerCore extends React.Component<IProps, IPlayerState> {
                     .then((loadedBook) => {
                         const { bookHtmlElement } = loadedBook;
                         this.metaDataObject = loadedBook.metaDataObject;
-                        this.distributionSource = loadedBook.distributionSource;
+                        this.distributionSource =
+                            loadedBook.distributionSource;
 
                         const requiredVersionMessage =
                             this.getRequiredVersionMessage(
@@ -1441,9 +1446,11 @@ export class BloomPlayerCore extends React.Component<IProps, IPlayerState> {
             this.handlePointerDownCapture,
             { capture: true },
         );
-        document.removeEventListener("dragstart", this.handleDragStartCapture, {
-            capture: true,
-        });
+        document.removeEventListener(
+            "dragstart",
+            this.handleDragStartCapture,
+            { capture: true },
+        );
         this.unsubscribeAllEvents();
         this.pendingTimeouts.forEach((id) => window.clearTimeout(id));
         this.pendingTimeouts.clear();
@@ -1806,7 +1813,7 @@ export class BloomPlayerCore extends React.Component<IProps, IPlayerState> {
         } else if (showNavigationButtonsEvenOnTouchDevices) {
             bloomPlayerClass += " showNavigationButtonsEvenOnTouchDevices";
         }
-        if (this.currentPageHasThingsToPress) {
+        if (this.state.pageHasThingsToPress) {
             bloomPlayerClass += " pageHasThingsToPress";
         }
 
@@ -1824,6 +1831,10 @@ export class BloomPlayerCore extends React.Component<IProps, IPlayerState> {
                         : "")
                 }
                 ref={(bloomplayer) => (this.rootDiv = bloomplayer)}
+                onMouseDownCapture={(e) =>
+                    (this.pageTurnButtonPressed = this.getPageTurnButtonAt(e))
+                }
+                onClickCapture={(e) => this.handleClickCapture(e)}
             >
                 <Swiper
                     // key is necessary to guarantee we get a new swiper when this.shouldAutoPlay changes.
@@ -1848,10 +1859,6 @@ export class BloomPlayerCore extends React.Component<IProps, IPlayerState> {
                             <div
                                 key={index}
                                 className={"page-preview-slide"}
-                                onMouseDown={(e) =>
-                                    (this.pageTurnButtonPressed =
-                                        this.getPageTurnButtonAt(e))
-                                }
                                 onClick={(e) => this.handlePageClick(e)} // Changed this line
                             >
                                 {/* This is a huge performance enhancement on large books (from several minutes to a few seconds):
@@ -2175,7 +2182,10 @@ export class BloomPlayerCore extends React.Component<IProps, IPlayerState> {
         const options = this.getPlayerOptionsForPage(bloomPage);
         this.currentPageHidesNavigationButtons =
             options && options.hideNavigation ? true : false;
-        this.currentPageHasThingsToPress = hasThingsToPress(bloomPage);
+        const pageHasThingsToPress = hasThingsToPress(bloomPage);
+        if (!!this.state.pageHasThingsToPress !== pageHasThingsToPress) {
+            this.setState({ pageHasThingsToPress });
+        }
         if (this.props.hidingNavigationButtonsCallback) {
             this.props.hidingNavigationButtonsCallback(
                 this.currentPageHidesNavigationButtons,
@@ -2317,7 +2327,9 @@ export class BloomPlayerCore extends React.Component<IProps, IPlayerState> {
 
         if (!this.bookInteraction.reportedAudioOnCurrentPage) {
             this.bookInteraction.reportedAudioOnCurrentPage = true;
-            this.bookInteraction.audioPageShown(this.currentPageIndex);
+            this.bookInteraction.audioPageShown(
+                this.currentPageIndex,
+            );
         }
         this.sendUpdateOfBookProgressReportToExternalContext();
     }
@@ -2502,7 +2514,10 @@ export class BloomPlayerCore extends React.Component<IProps, IPlayerState> {
     // and one that is not near anything the reader can press still turns the page. Returns the button that
     // the mouse is over in that case, or null.
     private getPageTurnButtonAt(e: React.MouseEvent): HTMLElement | null {
-        if (!this.currentPageHasThingsToPress) return null;
+        const page = (e.target as Element).closest(
+            ".swiper-slide-active .bloom-page",
+        );
+        if (!this.state.pageHasThingsToPress || !page) return null;
         const buttons = Array.from(
             this.rootDiv?.querySelectorAll<HTMLElement>(
                 ".swiper-button-prev, .swiper-button-next",
@@ -2519,10 +2534,23 @@ export class BloomPlayerCore extends React.Component<IProps, IPlayerState> {
                 getComputedStyle(b).visibility !== "hidden"
             );
         });
-        const page = e.currentTarget.querySelector(".bloom-page");
-        return button && page && !isThingToPressNear(page, e.clientX, e.clientY)
+        return button && !isThingToPressNear(page, e.clientX, e.clientY)
             ? button
             : null;
+    }
+
+    // Turns the page for a click on the empty part of a page-turn button. This sees the click before the
+    // page does, because a scripted game that is not being played stops every click at its page.
+    private handleClickCapture(e: React.MouseEvent): void {
+        const pressed = this.pageTurnButtonPressed;
+        this.pageTurnButtonPressed = null;
+        if (!pressed || pressed !== this.getPageTurnButtonAt(e)) return;
+        e.stopPropagation();
+        if (pressed.classList.contains("swiper-button-next")) {
+            this.slideNext();
+        } else {
+            this.slidePrevious();
+        }
     }
 
     // The arrow turns the page, except where it covers an answer, a link or the like, which then gets
@@ -2545,15 +2573,6 @@ export class BloomPlayerCore extends React.Component<IProps, IPlayerState> {
     }
 
     private handlePageClick(e: React.MouseEvent): void {
-        const pageTurnButton = this.getPageTurnButtonAt(e);
-        if (pageTurnButton && pageTurnButton === this.pageTurnButtonPressed) {
-            if (pageTurnButton.classList.contains("swiper-button-next")) {
-                this.slideNext();
-            } else {
-                this.slidePrevious();
-            }
-            return;
-        }
         if (
             // Check for special circumstance that should prevent normal click handling. That is,
             // we're not processing a phony click from touching a nav button
