@@ -20,6 +20,8 @@ import {
     IExtraButton,
     IVideoSettings,
 } from "./controlBar";
+import { getReviewPanelSize, ReviewPanel } from "./review/ReviewPanel";
+import { useReview } from "./review/useReview";
 import { ThemeProvider } from "@material-ui/styles";
 import theme from "./bloomPlayerTheme";
 import React, { useState, useEffect, useRef, LegacyRef } from "react";
@@ -173,16 +175,74 @@ function getWindowSize() {
         following = player.nextSibling;
         parent.removeChild(player);
     }
-    const width = document.documentElement.clientWidth;
-    const height = document.documentElement.clientHeight;
+    // The comments panel is beside the book, or in a narrow window below it.
+    const panel = getReviewPanelSize();
+    const fullWidth = document.documentElement.clientWidth;
+    const fullHeight = document.documentElement.clientHeight;
+    const width = fullWidth - panel.width;
+    const height = fullHeight - panel.height;
     if (browserHasWidthBug) {
         // currently player is always the last child so we could just appendChild,
         // but I wanted to be sure this will go on working if we later add something
         // after it.
         parent!.insertBefore(player!, following!);
     }
-    return { width, height };
+    // Not of the space that the panel leaves: opening it must not turn a book that can rotate.
+    const isLandscape = fullWidth > fullHeight;
+    return { width, height, isLandscape };
 }
+
+// MUI-type styles seem to be the only currently practical way to style the parts of a complex control.
+// MUI 5 is supposed to have an Emotion-type alternative.
+const PageChooserBar = withStyles({
+    root: {
+        color: bloomRed,
+        height: 2,
+        padding: "15px 0",
+    },
+    active: {},
+    valueLabel: {
+        // material styles make the thumb, which is the parent of the valueLabel (the circle above it),
+        // a little smaller when disabled. To keep the center of the label aligned with the center of
+        // the thumb, the calculation of its left position needs to include half the width
+        // of the thumb itself.
+        left: "calc(50% - 16px)",
+        top: -31,
+        "& *": {
+            background: bloomRed,
+            color: "white",
+            // color: "#000"
+        },
+    },
+    track: {
+        height: 4,
+        opacity: 0.5,
+    },
+    rail: {
+        height: 2,
+        opacity: 0.5,
+        backgroundColor: bloomRed,
+    },
+    mark: {
+        // we don't want the mark to show up on the track, it's just there for the label
+        // that shows the total number of pages. (That could change if we use marks for bookmarks.)
+        backgroundColor: "transparent",
+    },
+    markActive: {
+        // Yet another default applies when it's selected, so override it again.
+        backgroundColor: "transparent",
+    },
+    markLabel: {
+        top: 20,
+        fontSize: "0.6rem",
+        color: bloomRed,
+    },
+    markLabelActive: {
+        top: 20,
+        fontSize: "0.6rem",
+        color: bloomRed,
+    },
+})(DragBar);
 
 export const BloomPlayerControls: React.FunctionComponent<BloomPlayerProps> = (
     props,
@@ -448,10 +508,13 @@ export const BloomPlayerControls: React.FunctionComponent<BloomPlayerProps> = (
             // save for future use
             setMaxPageDimension(localMaxPageDimension);
         }
-        const { width: winWidth, height: winHeight } = getWindowSize();
+        const {
+            width: winWidth,
+            height: winHeight,
+            isLandscape: desiredWindowLandscape,
+        } = getWindowSize();
         oldWindowWidth = winWidth;
         oldWindowHeight = winHeight;
-        const desiredWindowLandscape = winWidth > winHeight;
         if (desiredWindowLandscape !== windowLandscape) {
             setWindowLandscape(desiredWindowLandscape); // will result in another call from useEffect
             return;
@@ -565,7 +628,7 @@ export const BloomPlayerControls: React.FunctionComponent<BloomPlayerProps> = (
             // available to download for testing, and 86 dev still had the bug.)
             const versionMatch = new RegExp(" Chrome/([0-9]+).");
             const matchArray = versionMatch.exec(navigator.userAgent);
-            const version = parseInt(matchArray![1]);
+            const version = matchArray ? parseInt(matchArray[1]) : undefined;
             if (version && version < 90) {
                 scaleFactor *= 0.9;
                 leftMargin = Math.max(
@@ -776,6 +839,9 @@ export const BloomPlayerControls: React.FunctionComponent<BloomPlayerProps> = (
         }
     };
 
+    const [isDrawingOnPage, setIsDrawingOnPage] = useState(false);
+    const review = useReview(currentCoreUrl || props.url, activeLanguageCode);
+
     const playString = LocalizationManager.getTranslation(
         "Audio.Play",
         preferredUiLanguages,
@@ -811,64 +877,15 @@ export const BloomPlayerControls: React.FunctionComponent<BloomPlayerProps> = (
         setNowReadingImageDescription(inImageDescription);
     };
 
-    // MUI-type styles seem to be the only currently practical way to style the parts of a complex control.
-    // MUI 5 is supposed to have an Emotion-type alternative.
-    const PageChooserBar = withStyles({
-        root: {
-            color: bloomRed,
-            height: 2,
-            padding: "15px 0",
-        },
-        active: {},
-        valueLabel: {
-            // material styles make the thumb, which is the parent of the valueLabel (the circle above it),
-            // a little smaller when disabled. To keep the center of the label aligned with the center of
-            // the thumb, the calculation of its left position needs to include half the width
-            // of the thumb itself.
-            left: "calc(50% - 16px)",
-            top: -31,
-            "& *": {
-                background: bloomRed,
-                color: "white",
-                // color: "#000"
-            },
-        },
-        track: {
-            height: 4,
-            opacity: 0.5,
-        },
-        rail: {
-            height: 2,
-            opacity: 0.5,
-            backgroundColor: bloomRed,
-        },
-        mark: {
-            // we don't want the mark to show up on the track, it's just there for the label
-            // that shows the total number of pages. (That could change if we use marks for bookmarks.)
-            backgroundColor: "transparent",
-        },
-        markActive: {
-            // Yet another default applies when it's selected, so override it again.
-            backgroundColor: "transparent",
-        },
-        markLabel: {
-            top: 20,
-            fontSize: "0.6rem",
-            color: bloomRed,
-        },
-        markLabelActive: {
-            top: 20,
-            fontSize: "0.6rem",
-            color: bloomRed,
-        },
-    })(DragBar);
-
     const rtlTheme = createTheme({
         direction: "rtl",
     });
 
     const pageChooserBar = (
         <PageChooserBar
+            // The bar takes its value only when it is made, so make a new one for each page. Any other
+            // render must keep the bar, since the reader may be dragging its knob.
+            key={pageNumberControlPos}
             valueLabelDisplay="on"
             min={1}
             max={pageNumbers.length}
@@ -973,6 +990,7 @@ export const BloomPlayerControls: React.FunctionComponent<BloomPlayerProps> = (
                 onLanguageChanged={handleLanguageChanged}
                 canShowFullScreen={!props.hideFullScreenButton}
                 extraButtons={props.extraButtons}
+                commentButton={review.commentButton}
                 bookHasImageDescriptions={bookHasImageDescriptions}
                 readImageDescriptions={shouldReadImageDescriptions}
                 onReadImageDescriptionToggled={() =>
@@ -991,7 +1009,7 @@ export const BloomPlayerControls: React.FunctionComponent<BloomPlayerProps> = (
                 ref={coreRef as LegacyRef<BloomPlayerCore>}
                 url={props.url}
                 landscape={windowLandscape}
-                paused={paused}
+                paused={paused || isDrawingOnPage}
                 preferredUiLanguages={preferredUiLanguages}
                 pageStylesAreNowInstalled={() => {
                     setPageStylesInstalled(true);
@@ -1040,6 +1058,7 @@ export const BloomPlayerControls: React.FunctionComponent<BloomPlayerProps> = (
                         setBrowserForcedPaused(false);
                     }
                 }}
+                pageShown={review.pageShown}
                 reportPageProperties={(pageProps) => {
                     setHasAudio(pageProps.hasAudio);
                     setHasMusic(pageProps.hasMusic);
@@ -1083,6 +1102,11 @@ export const BloomPlayerControls: React.FunctionComponent<BloomPlayerProps> = (
                 shouldReportSoundLog={props.shouldReportSoundLog}
                 startPageIndex={props.startPage}
                 autoplayCount={props.autoplayCount}
+            />
+            <ReviewPanel
+                review={review.panel}
+                onDrawing={setIsDrawingOnPage}
+                preferredLanguages={preferredUiLanguages}
             />
             {showAppBar && !props.videoPreviewMode && (
                 <div id="pageNumberControl" className="MuiToolbar-gutters">
