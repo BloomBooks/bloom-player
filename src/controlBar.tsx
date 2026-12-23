@@ -22,6 +22,7 @@ import ArrowBack from "@material-ui/icons/ArrowBack";
 import MoreHoriz from "@material-ui/icons/MoreHoriz";
 import PlayCircleOutline from "@material-ui/icons/PlayCircleOutline";
 import PauseCircleOutline from "@material-ui/icons/PauseCircleOutline";
+import CommentOutlined from "@material-ui/icons/CommentOutlined";
 import Language from "@material-ui/icons/Language";
 import Fullscreen from "@material-ui/icons/Fullscreen";
 import FullscreenExit from "@material-ui/icons/FullscreenExit";
@@ -47,6 +48,12 @@ export interface IExtraButton {
     // enhance as needed: location:"farRight|nearRight|farLeft"; // default: farRight
 }
 
+export interface ICommentButton {
+    pressed: boolean; // the comments are showing
+    count: number; // shown on the button when it is more than 0
+    onClick: () => void;
+}
+
 export enum BackButtonState {
     showArrow,
     showEllipsis,
@@ -69,6 +76,7 @@ interface IControlBarProps {
     activeLanguageCode: string;
     onLanguageChanged: (language: string) => void;
     extraButtons?: IExtraButton[];
+    commentButton?: ICommentButton; // only for someone who may comment on the book
     bookHasImageDescriptions: boolean;
     readImageDescriptions: boolean;
     onReadImageDescriptionToggled: () => void;
@@ -219,6 +227,12 @@ export const ControlBar: React.FunctionComponent<IControlBarProps> = (
         </ThemeProvider>
     );
 
+    const commentsLabel = LocalizationManager.getTranslation(
+        "Review.Comments",
+        props.preferredLanguages,
+        "Comments",
+    );
+
     const extraButtons = props.extraButtons
         ? props.extraButtons.map((eb) => (
               <IconButton
@@ -313,6 +327,30 @@ export const ControlBar: React.FunctionComponent<IControlBarProps> = (
                         }}
                     >
                         {readImageDescriptionsOrNot}
+                    </IconButton>
+                )}
+                {props.commentButton && (
+                    <IconButton
+                        className={
+                            "commentButton" +
+                            (props.commentButton.pressed ? " pressed" : "")
+                        }
+                        color="secondary"
+                        title={commentsLabel}
+                        aria-label={
+                            props.commentButton.count > 0
+                                ? `${commentsLabel} (${props.commentButton.count})`
+                                : commentsLabel
+                        }
+                        aria-pressed={props.commentButton.pressed}
+                        onClick={props.commentButton.onClick}
+                    >
+                        <CommentOutlined />
+                        {props.commentButton.count > 0 && (
+                            <span className="commentCount">
+                                {props.commentButton.count}
+                            </span>
+                        )}
                     </IconButton>
                 )}
                 {props.bookLanguages.length > 1 && (
