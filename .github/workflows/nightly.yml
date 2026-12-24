@@ -1,8 +1,9 @@
 # Nightly build and full test run of bloom-player's master.
 #
 # A health check, not a release: it builds the player and runs the vitest unit tests, the
-# Playwright end-to-end tests (pnpm test:e2e) and the game tests (pnpm test:e2e:games), and
-# publishes nothing. The game tests are kept out of the release workflow's run, so this is the
+# Playwright end-to-end tests (pnpm test:e2e), the game tests (pnpm test:e2e:games), each in
+# Chromium and, for the tests that the WebKit projects pick, in WebKit, and the old Chrome smoke
+# test (pnpm test:old-chromium), and publishes nothing. The game tests are kept out of the release workflow's run, so this is the
 # only place they run on GitHub.
 #
 # Started each night by the Greenhouse Supervisor bot, after BloomDesktop's nightly
@@ -80,7 +81,9 @@ jobs:
             - name: Install Playwright browsers
               id: browsers
               if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-              run: pnpm exec playwright install --with-deps chromium
+              # WebKit for the tests tagged @webkit and the drag games, which also run in WebKit
+              # (the "webkit" projects of playwright.config.ts and playwright.games.config.ts).
+              run: pnpm exec playwright install --with-deps chromium webkit
 
             # CI (set by GitHub) makes playwright.config.ts retry a failed test twice. The JSON
             # report is what shows a test that passed only on a retry ("flaky"); JUnit records it
@@ -105,6 +108,16 @@ jobs:
                   PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/games
                   PLAYWRIGHT_HTML_OPEN: never
               run: pnpm test:e2e:games --reporter=list,junit,json,html --output test-results/games
+
+            # Pages through every test book in a real Chrome 54, the oldest that the player supports
+            # (scripts/old-chromium-smoke.mjs, "Browser support" in AGENTS.md). That Chrome has no
+            # --headless on Linux, so the script runs it under xvfb-run. Its output, which names
+            # each book that failed, is kept in nightly-results/old-chromium.log.
+            - name: Run old Chrome smoke test
+              id: old_chromium
+              if: ${{ !cancelled() && steps.browsers.outcome == 'success' }}
+              shell: bash
+              run: pnpm test:old-chromium 2>&1 | tee nightly-results/old-chromium.log
 
             - name: Upload test results
               if: ${{ always() }}
@@ -139,6 +152,7 @@ jobs:
                   UNIT_TESTS: ${{ steps.unit_tests.outcome }}
                   E2E_TESTS: ${{ steps.e2e_tests.outcome }}
                   GAME_TESTS: ${{ steps.game_tests.outcome }}
+                  OLD_CHROMIUM: ${{ steps.old_chromium.outcome }}
                   RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
                   BRANCH: ${{ github.ref_name }}
                   GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

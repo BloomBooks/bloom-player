@@ -14,7 +14,7 @@ function correctAnswer(player: PlayerPage) {
         .locator('button.player-button[data-activityrole="correct-answer"]');
 }
 
-test("clicking the correct quiz answer marks it correct", async ({ page }) => {
+test("clicking the correct quiz answer marks it correct", { tag: "@webkit" }, async ({ page }) => {
     const player = new PlayerPage(page);
     await player.gotoBook(kActivitiesBook, { "start-page": "1" });
     await player.shouldShowAPage();
@@ -25,7 +25,7 @@ test("clicking the correct quiz answer marks it correct", async ({ page }) => {
     await expect(correctButton).toHaveClass(/chosen-correct/);
 });
 
-test("clicking a wrong quiz answer marks it wrong", async ({ page }) => {
+test("clicking a wrong quiz answer marks it wrong", { tag: "@webkit" }, async ({ page }) => {
     const player = new PlayerPage(page);
     await player.gotoBook(kActivitiesBook, { "start-page": "1" });
     await player.shouldShowAPage();
@@ -71,7 +71,7 @@ test("a checkbox quiz shown again plays an answer's sound once per click", async
 
 // The quiz stops touches that start on an answer from reaching Swiper, so that
 // tapping an answer can't turn the page; a swipe anywhere else must still turn it.
-test.describe("on a touch screen", () => {
+test.describe("on a touch screen", { tag: "@webkit" }, () => {
     test.use({ hasTouch: true });
 
     test("a checkbox quiz shown again turns the page on a swipe, except one that starts on an answer", async ({

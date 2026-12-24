@@ -14,7 +14,7 @@ import {
 // then show on the video play it again, from where it stopped or from the start
 // (Video.handleVideoClick, handlePlayClick, handleReplayClick).
 
-test("a click on a playing video pauses it; Play goes on from where it stopped, and Replay plays it from the start", async ({
+test("a click on a playing video pauses it; Play goes on from where it stopped, and Replay plays it from the start", { tag: "@webkit" }, async ({
     page,
 }) => {
     // A quarter of its speed gives the 1.8-second video time to be clicked while it plays.

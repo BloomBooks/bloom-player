@@ -90,7 +90,7 @@ async function openLongTalkingPage(page: Page): Promise<PlayerPage> {
     return player;
 }
 
-test("[Test Case ID 721] dragging a long page's scrollbar scrolls its text and does not slide the page", async ({
+test("[Test Case ID 721] dragging a long page's scrollbar scrolls its text and does not slide the page", { tag: "@webkit" }, async ({
     page,
 }) => {
     const player = await openLongTalkingPage(page);

@@ -215,7 +215,7 @@ const nativeHosts = {
     },
 };
 
-test.describe("messages to a native host", () => {
+test.describe("messages to a native host", { tag: "@webkit" }, () => {
     for (const [host, install] of Object.entries(nativeHosts)) {
         test(`inside an ${host} app, the player's messages go to the app and are not posted`, async ({
             page,

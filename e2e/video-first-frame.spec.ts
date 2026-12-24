@@ -112,9 +112,14 @@ const kVideoPages = [
 ];
 
 for (const videoPage of kVideoPages) {
-    test(`TC-705: turning to the "${videoPage.name}" page shows the video's first frame, paused, before it plays`, async ({
+    test(`TC-705: turning to the "${videoPage.name}" page shows the video's first frame, paused, before it plays`, { tag: "@webkit" }, async ({
         page,
+        browserName,
     }) => {
+        test.skip(
+            browserName === "webkit",
+            "In Playwright's WebKit on Windows, a video that has not played reports the currentTime of the video that played last (seen on a plain page without the player), so the times that this test reads mean nothing there",
+        );
         await recordVideoEvents(page);
         const player = new PlayerPage(page);
         await player.gotoBook(kBookUrl, {

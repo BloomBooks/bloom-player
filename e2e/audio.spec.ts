@@ -18,7 +18,7 @@ import { PlayerPage } from "./playerPage";
 const kTalkingBookUrl = "/testBooks/sign-language-with-talking-book";
 const kTalkingPageText = "And finally, a talking page with no video.";
 
-test("narration is blocked before interaction, then plays after the big play button", async ({
+test("narration is blocked before interaction, then plays after the big play button", { tag: "@webkit" }, async ({
     page,
 }) => {
     await page.addInitScript(() => {

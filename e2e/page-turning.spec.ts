@@ -26,7 +26,7 @@ async function centerX(locator: Locator): Promise<number> {
     return box.x + box.width / 2;
 }
 
-test.describe("on a touch screen", () => {
+test.describe("on a touch screen", { tag: "@webkit" }, () => {
     test.use({ hasTouch: true });
 
     test("a swipe to the left turns to the next page, and one to the right turns back", async ({

@@ -61,6 +61,7 @@ const allPassed = {
     UNIT_TESTS: "success",
     E2E_TESTS: "success",
     GAME_TESTS: "success",
+    OLD_CHROMIUM: "success",
 };
 
 describe("countJUnit", () => {
@@ -127,9 +128,28 @@ describe("composeReport", () => {
                 "* ✅ Unit tests (vitest) - 4 passed, 1 skipped (40s)",
                 "* ✅ End-to-end tests - 4 passed (2m 10s)",
                 "* ✅ Game tests - 4 passed",
+                "* ✅ Old Chrome smoke test - passed",
                 "",
                 `[The run](${runUrl})`,
             ].join("\n"),
+        );
+    });
+
+    it("reports a night whose old Chrome smoke test failed as failed, with the step's time", () => {
+        const message = composeReport({
+            outcomes: { ...allPassed, OLD_CHROMIUM: "failure" },
+            results: {
+                "vitest-junit.xml": vitestJUnit,
+                "e2e-junit.xml": passingPlaywrightJUnit,
+                "games-junit.xml": passingPlaywrightJUnit,
+            },
+            timings: { "Run old Chrome smoke test": 65 },
+            branch: "master",
+            runUrl,
+        });
+        expect(message).toContain("* ❌ Old Chrome smoke test - failure (1m 5s)");
+        expect(message.split("\n")[0]).toBe(
+            "❌ **bloom-player nightly run failed** on master",
         );
     });
 

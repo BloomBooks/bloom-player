@@ -1,4 +1,4 @@
-import { expect, Page, test } from "@playwright/test";
+import { devices, expect, Page, test } from "@playwright/test";
 import { PlayerPage } from "./playerPage";
 
 // How the player fits the page to the window (COVERAGE.md group 11).
@@ -127,7 +127,7 @@ function distanceFromMultiple(x: number, k: number): number {
     return Math.abs(x - Math.round(x / k) * k);
 }
 
-test("the page fills the window between the app bar and the page slider without scrolling, and is scaled again when the window is resized", async ({
+test("the page fills the window between the app bar and the page slider without scrolling, and is scaled again when the window is resized", { tag: "@webkit" }, async ({
     page,
 }) => {
     // A wide window: the page's height is what limits it.
@@ -285,5 +285,65 @@ function expectSamePlaces(
         expect(box.y).toBeCloseTo(expected[i].y, 3);
         expect(box.width).toBeCloseTo(expected[i].width, 3);
         expect(box.height).toBeCloseTo(expected[i].height, 3);
+    });
+}
+
+// COVERAGE.md row 16.3 (BL-9296, BL-7448). iOS can report a huge width for a
+// document that holds the player's transformed slides, so on an iPhone, iPad or
+// iPod getWindowSize (bloom-player-controls.tsx) takes the player out of the
+// document while it reads the window's size, and puts it back. It decides that
+// from navigator.platform, which Playwright's WebKit on Windows reports as
+// "Win32" even with an iPhone's user agent, so each test gives the page the
+// device's platform. These tests check that, on that path, the page still
+// fills the phone's or tablet's window and the player is back in the
+// document; Playwright's WebKit does not have the width bug itself.
+const kAppleDevices = [
+    { device: "iPhone 13", platform: "iPhone" },
+    { device: "iPad (gen 7)", platform: "iPad" },
+] as const;
+
+for (const { device, platform } of kAppleDevices) {
+    test.describe(`on an ${platform}`, { tag: "@webkit" }, () => {
+        // A test group may not choose the browser, so this leaves out the
+        // device's defaultBrowserType: the project chooses it.
+        const { defaultBrowserType: _browser, ...screen } = devices[device];
+        test.use(screen);
+
+        test.beforeEach(async ({ page }) => {
+            await page.addInitScript((devicePlatform) => {
+                Object.defineProperty(Navigator.prototype, "platform", {
+                    get: () => devicePlatform,
+                });
+            }, platform);
+        });
+
+        // bloomplayer.htm has no viewport meta tag, so a phone's browser lays
+        // the page out in its default wide window (980 pixels in WebKit), and
+        // "the window" here is that one: window.innerWidth, not the screen's.
+        test(`the page fits the window of an ${platform}, held upright and turned on its side`, async ({
+            page,
+        }) => {
+            const player = new PlayerPage(page);
+            await player.gotoBook(kA5Book);
+            expect(await page.evaluate(() => navigator.platform)).toBe(
+                platform,
+            );
+            const upright = await readSettledLayout(page);
+            expectPageToFitTheFreeSpace(upright);
+            await expect(page.locator(".bloomPlayer")).toHaveCount(1);
+
+            // Turned on its side: the page is scaled again, to fit the window
+            // that it now has.
+            await page.setViewportSize({
+                width: screen.viewport.height,
+                height: screen.viewport.width,
+            });
+            await expect
+                .poll(async () => (await readLayout(page)).page.width)
+                .not.toBeCloseTo(upright.page.width, 0);
+            const sideways = await readSettledLayout(page);
+            expectPageToFitTheFreeSpace(sideways);
+            await expect(page.locator(".bloomPlayer")).toHaveCount(1);
+        });
     });
 }

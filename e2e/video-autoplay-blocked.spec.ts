@@ -30,7 +30,7 @@ const kPolicies = [
 ];
 
 for (const policy of kPolicies) {
-    test(`when the browser blocks ${policy.name}, the videos play in order after the reader taps`, async ({
+    test(`when the browser blocks ${policy.name}, the videos play in order after the reader taps`, { tag: "@webkit" }, async ({
         page,
     }) => {
         await giveJustVideoPageASecondVideo(page);
