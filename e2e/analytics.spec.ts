@@ -36,7 +36,9 @@ async function gotoHostedPlayer(
             encodeURIComponent(playerUrl(bookUrl, params)),
     );
     const frame = page.frameLocator("#player");
-    await expect(frame.locator(".swiper-slide-active .bloom-page")).toBeVisible();
+    await expect(
+        frame.locator(".swiper-slide-active .bloom-page"),
+    ).toBeVisible();
     // Wait out the player's 500ms post-load stabilization window (see
     // PlayerPage.waitForPlayerToSettle); its last act shows the start page,
     // which produces the first book-progress update.
@@ -178,6 +180,51 @@ test.describe("analytics to a host (independent=false)", () => {
         expect(report.params.host).toBe("bloomreader");
     });
 
+    test("keeps the reading time from before the reader left the window, and leaves out the time away", async ({
+        page,
+    }) => {
+        test.setTimeout(45_000);
+        const frame = await gotoHostedPlayer(page, kTarget1Book, {
+            independent: "false",
+            host: "bloomlibrary",
+        });
+        // The player's own window. (The host page's url names bloomplayer.htm
+        // too, so a frame lookup by url can find the host instead.)
+        const player = (await (
+            await page.locator("#player").elementHandle()
+        )?.contentFrame())!;
+
+        // The reader reads for about four seconds (the 0.8 s that
+        // gotoHostedPlayer waits, and three more), leaves the window for
+        // ten, and comes back. The player hears only the window's own blur
+        // and focus events (handleWindowBlur and handleWindowFocus in
+        // bloom-player-core.tsx), which a test page cannot raise by moving
+        // focus between windows, so the test dispatches them.
+        await page.waitForTimeout(3000);
+        await player.evaluate(() => window.dispatchEvent(new Event("blur")));
+        await page.waitForTimeout(10_000);
+        await player.evaluate(() => window.dispatchEvent(new Event("focus")));
+
+        // Turning the page sends a new progress report, whose readDuration
+        // (in whole seconds) counts the time before the reader left, and not
+        // the ten seconds away.
+        const reportsBefore = (await messagesFromPlayer(page)).filter(
+            (m) => m.messageType === "updateBookProgressReport",
+        ).length;
+        await frame.locator(".swiper-button-next").click();
+        await expect
+            .poll(
+                async () =>
+                    (await messagesFromPlayer(page)).filter(
+                        (m) => m.messageType === "updateBookProgressReport",
+                    ).length,
+            )
+            .toBeGreaterThan(reportsBefore);
+        const report = await latestProgressReportToHost(page);
+        expect(report.params.readDuration).toBeGreaterThanOrEqual(3);
+        expect(report.params.readDuration).toBeLessThan(8);
+    });
+
     test("reports a comprehension score once every quiz page has been answered", async ({
         page,
     }) => {
@@ -261,7 +308,9 @@ test.describe("analytics sent internally to segment.io (independent)", () => {
         await page.route("**/analytics*.min.js", (route) => route.abort());
     });
 
-    function trackedEvents(page: Page): Promise<{ event: string; params: any }[]> {
+    function trackedEvents(
+        page: Page,
+    ): Promise<{ event: string; params: any }[]> {
         return page.evaluate(() =>
             ((window as any).analytics as any[])
                 .filter((entry) => Array.isArray(entry) && entry[0] === "track")

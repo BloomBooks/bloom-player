@@ -132,10 +132,10 @@ No test book is right-to-left yet; 2.8 and 5.10 need one.
 | # | Behavior | Test now | State | Cost | Source |
 |---|---|---|---|---|---|
 | 7.1 | A motion book in a landscape window plays each page's narration and turns the page by itself (`autoplay` default `motion`). | `motion.spec.ts` › …in a landscape window, a motion book's picture moves… then the page turns (TC 552) | tested | high | `bloom-player-core.tsx` (`playAudioAndAnimation`, `handlePageNarrationComplete`) |
-| 7.2 | `autoplay=yes` turns pages after the narration of any book; `autoplay=no` never does. | none | none | medium | `bloom-player-core.tsx` |
-| 7.3 | A page without narration stays for `defaultDuration` seconds before autoplay turns it. | unit `shared/pauseAfterNarration.test.ts` › a page without narration completes after its usual delay… | partly | low | `shared/narration.ts` |
+| 7.2 | `autoplay=yes` turns pages after the narration of any book; `autoplay=no` never does. | `autoplay.spec.ts` › autoplay=yes turns the page of a book that is not a motion book once its narration ends; › autoplay=no leaves a motion book in a landscape window on its page after the narration ends | tested | medium | `bloom-player-core.tsx` |
+| 7.3 | A page without narration stays for `defaultDuration` seconds before autoplay turns it. | `autoplay.spec.ts` › with defaultDuration=1 (and =3), autoplay shows each page without narration for that long before it turns it; unit `shared/pauseAfterNarration.test.ts` › a page without narration completes after its usual delay… | tested | low | `shared/narration.ts` |
 | 7.4 | `pauseAfterNarration` waits that long after the last sentence before autoplay turns the page; Pause holds it. | unit `shared/pauseAfterNarration.test.ts` (all) | tested | low | `shared/narration.ts` |
-| 7.5 | `autoplay-count` with `start-page` plays that many pages and stops. | none | none | low | `bloom-player-core.tsx` |
+| 7.5 | `autoplay-count` with `start-page` plays that many pages and stops. | `autoplay.spec.ts` › autoplay-count with start-page plays that many pages, stops on the last of them, and tells the host | tested | low | `bloom-player-core.tsx` |
 | 7.6 | At the end of autoplay the player sends `playbackComplete` to the host. | `language-narration.spec.ts` (asserts the message after each play) | tested | medium | `externalContext.ts` |
 | 7.7 | Control messages from the host (`pause`, `resume`, `play`, `reset`) pause, resume only what the host paused, play, and go back to the start page. | `host-messages.spec.ts` › pause stops the book, and resume plays it again; › resume leaves a book paused that the reader paused, and play plays it; › reset goes back to the start page (start-page=none, =2) | tested | medium | `bloom-player-controls.tsx` (`setExternalControlCallback`) |
 | 7.8 | The control actions `navigate-to-next-page` and `navigate-to-previous-page` turn the page. | `host-messages.spec.ts` › navigate-to-next-page and navigate-to-previous-page turn the page | tested | low | `bloom-player-controls.tsx` (`handleControlMessage`) |
@@ -237,7 +237,7 @@ These run nightly from `e2e/games/bloom-6.6-games.spec.ts` on `Bloom 6.6 Games`.
 | 15.4 | A comprehension score is reported once every quiz page is answered, and not before (BL-7885, BL-7932). | `analytics.spec.ts` › reports a comprehension score once every quiz page has been answered | tested | medium | `page-api.ts`, `bloomPlayerAnalytics.tsx` |
 | 15.5 | Reports carry the book's distribution source from its `.distribution` file (BL-8898). | unit `analytics.test.tsx` › includes distributionSource… | tested | low | `bloom-player-core.tsx`, `bookInfo.ts` |
 | 15.6 | Audio and video durations are counted, ignoring near-zero video durations, and audio on front or back matter adds time without a report (BL-7334). | unit `analytics.test.tsx` › media durations… (4 tests) | tested | low | `bloomPlayerAnalytics.tsx`, `bookInteraction.ts` |
-| 15.7 | Reading time is kept when the reader leaves the window and comes back. | none | none | low | `bloom-player-core.tsx` (`handleWindowBlur`, `handleWindowFocus`) |
+| 15.7 | Reading time is kept when the reader leaves the window and comes back. | `analytics.spec.ts` › keeps the reading time from before the reader left the window, and leaves out the time away (dispatches the window's blur and focus events) | tested | low | `bloom-player-core.tsx` (`handleWindowBlur`, `handleWindowFocus`) |
 
 ## 16. Browsers
 
