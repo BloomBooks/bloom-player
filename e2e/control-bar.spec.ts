@@ -173,7 +173,7 @@ test.describe("allowToggleAppBar", () => {
     });
 });
 
-test.describe("the full-screen button", () => {
+test.describe("the full-screen button", { tag: "@webkit" }, () => {
     const enterButton = (page: Page) =>
         controlBar(page).getByRole("button", {
             name: "Full Screen",

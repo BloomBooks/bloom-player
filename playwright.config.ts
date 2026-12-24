@@ -39,5 +39,17 @@ export default defineConfig({
         reuseExistingServer: !process.env.CI,
         timeout: 15_000,
     },
-    projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+    projects: [
+        { name: "chromium", use: { ...devices["Desktop Chrome"] } },
+        // Reading App Builder's iOS apps run the player in WKWebView, and Bloom
+        // Library's readers use Safari, so the behaviors that depend most on the
+        // browser engine run in WebKit as well: the tests tagged "@webkit" (see
+        // "Running in WebKit" in e2e/COVERAGE.md). A test that needs a phone's
+        // or tablet's screen sets its own device.
+        {
+            name: "webkit",
+            use: { ...devices["Desktop Safari"] },
+            grep: /@webkit/,
+        },
+    ],
 });

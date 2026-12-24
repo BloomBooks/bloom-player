@@ -72,7 +72,8 @@ jobs:
               run: pnpm test
 
             - name: Install Playwright browsers
-              run: pnpm exec playwright install --with-deps chromium
+              # test:e2e runs the tests tagged @webkit in WebKit as well (playwright.config.ts).
+              run: pnpm exec playwright install --with-deps chromium webkit
 
             # Uses the dist/ produced by the Build package step above.
             - name: Run e2e tests

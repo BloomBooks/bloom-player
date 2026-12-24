@@ -1,4 +1,14 @@
-import { expect, Locator, Page } from "@playwright/test";
+import { expect, Locator, Page, test } from "@playwright/test";
+
+// Playwright's touchscreen can only tap, and the Chrome DevTools Protocol that
+// sends a moving finger is Chromium's alone; WebKit's Touch constructor is not
+// exposed to pages either. So a test that drags a finger skips itself in WebKit.
+export function skipFingerDragInWebKit(page: Page): void {
+    test.skip(
+        page.context().browser()?.browserType().name() === "webkit",
+        "Playwright cannot move a finger on a touch screen in WebKit: its touchscreen only taps, and the DevTools Protocol touch events are Chromium's",
+    );
+}
 
 // Page object for driving bloom-player the way a user does, against the real
 // built dist/bloomplayer.htm. Successor to src/stories/BloomPlayerTester.ts,
@@ -28,7 +38,17 @@ export class PlayerPage {
         params: Record<string, string> = {},
     ): Promise<void> {
         const query = new URLSearchParams({ url: bookUrl, ...params });
-        await this.page.goto(`/bloomplayer.htm?${query.toString()}`);
+        // In Playwright's WebKit on Windows, the load event of some books
+        // (Bloom 6.6 Games, test-widget-message-activity) never fires: the
+        // document stays "interactive" with no request pending, after WebKit
+        // cancels the requests for the host fonts that the e2e server does not
+        // have. The player shows the book all the same, so in WebKit the test
+        // waits for the page itself rather than for the load event.
+        const isWebKit =
+            this.page.context().browser()?.browserType().name() === "webkit";
+        await this.page.goto(`/bloomplayer.htm?${query.toString()}`, {
+            waitUntil: isWebKit ? "domcontentloaded" : "load",
+        });
         await this.shouldShowAPage();
     }
 
@@ -139,6 +159,7 @@ export class PlayerPage {
         element: Locator,
         direction: "left" | "right",
     ): Promise<void> {
+        skipFingerDragInWebKit(this.page);
         const box = await element.boundingBox();
         if (!box) throw new Error("swipeFrom: the element is not showing");
         const stepX = direction === "left" ? -40 : 40;

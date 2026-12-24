@@ -1,9 +1,11 @@
 # Nightly build and full test run of bloom-player's master.
 #
 # A health check, not a release: it builds the player and runs the vitest unit tests, the
-# Playwright end-to-end tests (pnpm test:e2e) and the game tests (pnpm test:e2e:games), and
-# publishes nothing. The game tests are kept out of the release workflow's run, so this is the
-# only place they run on GitHub.
+# Playwright end-to-end tests (pnpm test:e2e) and the game tests (pnpm test:e2e:games), each in
+# Chromium and, for the tests that the WebKit projects pick, in WebKit, and, in a job of its own
+# on Windows, the old Chrome smoke test (pnpm test:old-chromium). It publishes nothing. The game
+# tests and the smoke test are kept out of the release workflow's run, so this is the only place
+# they run on GitHub.
 #
 # Started each night by the Greenhouse Supervisor bot, after BloomDesktop's nightly
 # (`gh workflow run nightly.yml --repo BloomBooks/bloom-player --ref master -f post_report=true`).
@@ -34,7 +36,64 @@ concurrency:
     cancel-in-progress: false
 
 jobs:
+    # Pages through every test book in a real Chrome 54, the oldest that the player supports
+    # (scripts/old-chromium-smoke.mjs, "Browser support" in AGENTS.md). It runs on Windows because
+    # the Linux build of Chrome 54 needs libgconf-2.so.4, which ubuntu-latest does not have: there
+    # it could not start, and every book timed out. Its output, which names each book that failed,
+    # is uploaded as the old-chromium-log artifact, and the nightly job's report gives its result.
+    old_chromium:
+        runs-on: windows-latest
+        timeout-minutes: 30
+
+        permissions:
+            contents: read
+
+        steps:
+            - name: Checkout code
+              uses: actions/checkout@v4
+
+            - name: Set up pnpm
+              uses: pnpm/action-setup@v4
+              with:
+                  # Keep in sync with packageManager in package.json (as release.yml does)
+                  version: 11.1.2
+                  run_install: false
+
+            - name: Set up Node.js
+              uses: actions/setup-node@v4
+              with:
+                  node-version: 24
+                  cache: pnpm
+                  cache-dependency-path: pnpm-lock.yaml
+
+            - name: Install dependencies
+              run: pnpm install --frozen-lockfile
+
+            - name: Build the player
+              run: pnpm run build:standalone
+
+            # The script also runs a book in current Chromium, to tell an error of the book's own
+            # from one that only Chrome 54 throws.
+            - name: Install Playwright's Chromium
+              run: pnpm exec playwright install chromium
+
+            - name: Run old Chrome smoke test
+              shell: bash
+              run: pnpm test:old-chromium 2>&1 | tee old-chromium.log
+
+            - name: Upload the smoke test's output
+              if: ${{ always() }}
+              uses: actions/upload-artifact@v4
+              with:
+                  name: old-chromium-log
+                  path: old-chromium.log
+                  if-no-files-found: ignore
+                  retention-days: 14
+
     nightly:
+        # Waits for the old Chrome smoke test only so that its report can give that job's result.
+        needs: old_chromium
+        if: ${{ !cancelled() }}
         runs-on: ubuntu-latest
         timeout-minutes: 60
 
@@ -80,7 +139,9 @@ jobs:
             - name: Install Playwright browsers
               id: browsers
               if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-              run: pnpm exec playwright install --with-deps chromium
+              # WebKit for the tests tagged @webkit and the drag games, which also run in WebKit
+              # (the "webkit" projects of playwright.config.ts and playwright.games.config.ts).
+              run: pnpm exec playwright install --with-deps chromium webkit
 
             # CI (set by GitHub) makes playwright.config.ts retry a failed test twice. The JSON
             # report is what shows a test that passed only on a retry ("flaky"); JUnit records it
@@ -139,6 +200,7 @@ jobs:
                   UNIT_TESTS: ${{ steps.unit_tests.outcome }}
                   E2E_TESTS: ${{ steps.e2e_tests.outcome }}
                   GAME_TESTS: ${{ steps.game_tests.outcome }}
+                  OLD_CHROMIUM: ${{ needs.old_chromium.result }}
                   RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
                   BRANCH: ${{ github.ref_name }}
                   GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

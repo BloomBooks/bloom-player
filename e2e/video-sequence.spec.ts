@@ -20,7 +20,7 @@ import {
 const kFirst = kJustVideoFile;
 const kSecond = kTextOverVideoFile;
 
-test("the videos of a page play one after the other", async ({ page }) => {
+test("the videos of a page play one after the other", { tag: "@webkit" }, async ({ page }) => {
     await giveJustVideoPageASecondVideo(page);
     await recordMediaEvents(page);
     const player = new PlayerPage(page);
@@ -90,7 +90,7 @@ async function failPlaysOf(page: Page, file: string, failures: number) {
 const playsWithSound = (page: Page) =>
     page.evaluate(() => (window as any).__playsWithSound as number);
 
-test("a video whose play is interrupted once is tried again, and plays without an error", async ({
+test("a video whose play is interrupted once is tried again, and plays without an error", { tag: "@webkit" }, async ({
     page,
 }) => {
     await giveJustVideoPageASecondVideo(page);
@@ -109,7 +109,7 @@ test("a video whose play is interrupted once is tried again, and plays without a
     ).toHaveCount(0);
 });
 
-test("a video whose play keeps failing shows an error after three tries, and the next video plays", async ({
+test("a video whose play keeps failing shows an error after three tries, and the next video plays", { tag: "@webkit" }, async ({
     page,
 }) => {
     await giveJustVideoPageASecondVideo(page);

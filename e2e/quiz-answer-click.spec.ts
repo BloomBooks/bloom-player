@@ -1,5 +1,5 @@
 import { expect, Locator, Page, test } from "@playwright/test";
-import { PlayerPage } from "./playerPage";
+import { PlayerPage, skipFingerDragInWebKit } from "./playerPage";
 
 // [Test Case ID 747] Comprehension Buttons Navigate Page: a reader who
 // clicks or taps an answer of a comprehension quiz (SimpleCheckboxQuiz) and
@@ -128,6 +128,7 @@ async function moveFingerOnAnswer(
     direction: "left" | "right",
     distance: number,
 ): Promise<void> {
+    skipFingerDragInWebKit(page);
     const { startX, y } = await wobblePath(answer, direction);
     const step = ((direction === "left" ? -1 : 1) * distance) / 3;
     const cdp = await page.context().newCDPSession(page);
@@ -159,7 +160,7 @@ async function tapWhileMovingFinger(
 }
 
 for (const input of ["mouse", "touch"] as const) {
-    test.describe(`with a ${input}`, () => {
+    test.describe(`with a ${input}`, { tag: "@webkit" }, () => {
         test.use({ hasTouch: input === "touch" });
 
         test(`[Test Case ID 747] choosing a quiz answer while moving the ${input} plays its sound and does not turn the page`, async ({
@@ -222,7 +223,7 @@ for (const input of ["mouse", "touch"] as const) {
 // so it chooses nothing; and since it starts on an answer, it must not turn the
 // page either, although Swiper turns the page on any short, quick slide.
 // (activities.spec.ts checks a long swipe that starts on an answer.)
-test.describe("on a touch screen", () => {
+test.describe("on a touch screen", { tag: "@webkit" }, () => {
     test.use({ hasTouch: true });
 
     test("[Test Case ID 747] a short quick slide of a finger on a quiz answer does not turn the page", async ({

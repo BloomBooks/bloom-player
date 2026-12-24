@@ -40,6 +40,14 @@ const suites = [
         junit: "games-junit.xml",
         json: "games-results.json",
     },
+    // A suite with no `junit` writes no results file; its outcome is all that it reports. The old
+    // Chrome smoke test runs in a job of its own on Windows, so OLD_CHROMIUM holds that job's
+    // result, and the nightly job's step timings have no time for it.
+    {
+        label: "Old Chrome smoke test",
+        step: "Run old Chrome smoke test",
+        outcomeVariable: "OLD_CHROMIUM",
+    },
 ];
 
 const glyphs = {
@@ -131,6 +139,16 @@ function formatSuite(label, outcome, counts, seconds) {
     return `${glyph} ${label} - ${parts.join(", ")}${time}`;
 }
 
+/** The line of a suite that writes no results file: its step's outcome, and its time when it ran. */
+function formatStep(label, outcome, seconds) {
+    if (!outcome || outcome === "skipped" || outcome === "cancelled") {
+        return formatOutcome(label, outcome);
+    }
+    const time = seconds == null ? "" : ` (${formatDuration(seconds)})`;
+    const said = outcome === "success" ? "passed" : outcome;
+    return `${glyphs[outcome] ?? "❓"} ${label} - ${said}${time}`;
+}
+
 /** The whole message. `outcomes` maps each suite's outcomeVariable, BUILD and BROWSERS (the step
  * that installs Playwright's browsers) to its step's outcome; `results` maps each suite's file names to their text (absent when missing); `timings`
  * maps step names to seconds, with `total` the whole job's time. */
@@ -158,12 +176,14 @@ export function composeReport({
     for (const suite of suites) {
         const outcome = outcomes[suite.outcomeVariable];
         lines.push(
-            formatSuite(
-                suite.label,
-                outcome,
-                countJUnit(results[suite.junit]),
-                timings[suite.step],
-            ),
+            suite.junit
+                ? formatSuite(
+                      suite.label,
+                      outcome,
+                      countJUnit(results[suite.junit]),
+                      timings[suite.step],
+                  )
+                : formatStep(suite.label, outcome, timings[suite.step]),
         );
         if (suite.json && results[suite.json]) {
             try {

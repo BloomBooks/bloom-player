@@ -14,9 +14,14 @@ import {
 // then show on the video play it again, from where it stopped or from the start
 // (Video.handleVideoClick, handlePlayClick, handleReplayClick).
 
-test("a click on a playing video pauses it; Play goes on from where it stopped, and Replay plays it from the start", async ({
+test("a click on a playing video pauses it; Play goes on from where it stopped, and Replay plays it from the start", { tag: "@webkit" }, async ({
     page,
+    browserName,
 }) => {
+    test.skip(
+        browserName === "webkit" && process.platform === "linux",
+        "On the nightly's Linux runner, Playwright's WebKit went on advancing a paused video's currentTime (from 0.39 to 0.52 in half a second, at a quarter of its speed, on all three tries); in WebKit on Windows the video stays where it stopped",
+    );
     // A quarter of its speed gives the 1.8-second video time to be clicked while it plays.
     await recordMediaEvents(page, { videoRate: 0.25 });
     const player = new PlayerPage(page);

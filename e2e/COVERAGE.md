@@ -223,7 +223,7 @@ These run nightly from `e2e/games/bloom-6.6-games.spec.ts` on `Bloom 6.6 Games`.
 | # | Behavior | Test now | State | Cost | Source |
 |---|---|---|---|---|---|
 | 14.1 | The player works inside an iframe and reports the book's properties (`reportBookProperties`) to the host. | `iframe-host.spec.ts` › works inside a host iframe and posts messages to the host; unit `bloom-player-core.test.tsx` › reports book properties…, › reports canRotate… | tested | high | `externalContext.ts`, `bloom-player-core.tsx` |
-| 14.2 | Inside Bloom Reader or an Android app (a `ParentProxy` object) and inside an iOS app (`webkit.messageHandlers`), messages go to the native host instead of `postMessage`. | `host-messages.spec.ts` › inside an android app, the player's messages go to the app and are not posted; › inside an ios app, …; › inside an iOS app with no receiveMessage handler, the player posts its messages (BL-10216). Both stubbed in Chromium; WebKit itself is not run (see below) | tested | high | `externalContext.ts` (`sendMessageToHost`) |
+| 14.2 | Inside Bloom Reader or an Android app (a `ParentProxy` object) and inside an iOS app (`webkit.messageHandlers`), messages go to the native host instead of `postMessage`. | `host-messages.spec.ts` › inside an android app, the player's messages go to the app and are not posted; › inside an ios app, …; › inside an iOS app with no receiveMessage handler, the player posts its messages (BL-10216). Both stubbed, in Chromium and in WebKit (see "Running in WebKit") | tested | high | `externalContext.ts` (`sendMessageToHost`) |
 | 14.3 | A message from the host page (posted, or handed in by a native host) reaches the player whether it arrives as an object or as JSON text. | Posted JSON text: every test in `host-messages.spec.ts` › control messages from the host. Handed in by a native host: › a native host's window.BloomPlayer.receiveMessage reaches the player, marked to fail, because the built bundle no longer defines `window.BloomPlayer`, which Bloom Reader calls ([BL-17635](https://issues.bloomlibrary.org/youtrack/issue/BL-17635)). A message posted as an object, not JSON text, is ignored (`receiveMessage` only parses JSON); no host sends one, so nothing tests it | partly | medium | `externalContext.ts` (`receiveMessage`) |
 | 14.4 | Errors that the player catches are sent to the host as `logError`. † Diagnostic only. | none | none | low | `externalContext.ts` |
 
@@ -244,33 +244,60 @@ These run nightly from `e2e/games/bloom-6.6-games.spec.ts` on `Bloom 6.6 Games`.
 | # | Behavior | Test now | State | Cost | Source |
 |---|---|---|---|---|---|
 | 16.1 | The built bundle parses in Chrome 54 and uses no browser API missing from Chrome 54 or iOS 12.2. | `bundle-browser-support.spec.ts` (both tests) | tested | high | `vite.config.ts`, `package.json` `browserslist` |
-| 16.2 | Every test book shows a page and turns pages in a real Chrome 54. | `pnpm test:old-chromium` (`scripts/old-chromium-smoke.mjs`), in preflight, not CI | partly | high | all |
-| 16.3 | On an iPhone or iPad the page has the right width (BL-9296, BL-7448). | none | none | medium | `bloom-player-controls.tsx` (`getWindowSize`) |
+| 16.2 | Every test book shows a page and turns pages in a real Chrome 54. | `pnpm test:old-chromium` (`scripts/old-chromium-smoke.mjs`), in preflight and in the nightly workflow (its job "old_chromium", on Windows, since the Linux build of Chrome 54 cannot start on ubuntu-latest for want of `libgconf-2.so.4`; its output is the old-chromium-log artifact, and the nightly report has a line for it) | tested | high | all |
+| 16.3 | On an iPhone or iPad the page has the right width (BL-9296, BL-7448). | `page-fitting.spec.ts` › on an iPhone › the page fits the window of an iPhone, held upright and turned on its side; › on an iPad › the same (devices "iPhone 13" and "iPad (gen 7)", in Chromium and WebKit). Playwright's WebKit reports `navigator.platform` as "Win32" or "Linux", so each test sets the device's platform, which sends `getWindowSize` down its iOS path (taking the player out of the document while it measures); the tests check that the page then fits the window, held upright and on its side, and that the player is back in the document. Playwright's WebKit does not have iOS's width bug itself, so whether that path still works around it on a real iPhone needs a device | partly | medium | `bloom-player-controls.tsx` (`getWindowSize`) |
 
-## Worth running in WebKit as well
+## Running in WebKit
 
-Every e2e test runs in Chromium only. Reading App Builder's iOS apps run the player in
-WKWebView, and Bloom Library's readers use Safari, so these behaviors would be worth a second
-Playwright project with `devices["iPhone 13"]` or `devices["Desktop Safari"]` (WebKit).
-Playwright's WebKit is close to Safari but is not WKWebView; it still catches most of what
-differs.
+Reading App Builder's iOS apps run the player in WKWebView, and Bloom Library's readers use
+Safari. So the behaviors that depend most on the browser engine run in WebKit as well as in
+Chromium: `playwright.config.ts` has a "webkit" project (`devices["Desktop Safari"]`) that runs
+the tests tagged `@webkit`, and `playwright.games.config.ts` has one that runs the drag games.
+`pnpm test:e2e` and `pnpm test:e2e:games` run both browsers; `--project=chromium` runs one.
+The nightly and release workflows install WebKit. Playwright's WebKit is close to Safari but is
+not WKWebView, and it runs on Windows or Linux, not on Apple's systems.
 
-- **Sound that the browser blocks** (6.2, 9.5): Safari's autoplay rules differ from Chrome's,
-  and this is where BL-16146 came from.
-- **Video first frame and playback** (9.1 to 9.3): `playsinline`, muted priming and the
-  transparent poster behave differently in WebKit; WebKit plays H.264, which Playwright's
-  Chromium cannot.
-- **Fitting the page to the window** (11.1, 16.3): the iOS width workaround in
-  `getWindowSize` runs only there.
-- **Swipes, taps and scroll bars on a touch screen** (2.3, 2.9, 2.10, 12.1): touch events and
-  scrolling are where iOS bugs were found before (BL-7465, BL-7510).
-- **Drag games** (13.1, 13.2): pointer events and transforms on canvas elements.
-- **Messages to a native iOS host** (14.2): `webkit.messageHandlers` exists only in WebKit;
-  a test can stub it there.
-- **Full screen** (4.7): WebKit's full-screen API differs, and iPhones have none.
+What runs in WebKit:
 
-Motion (CSS animation), languages, links and analytics depend little on the engine and need
-not run twice.
+- **Sound that the browser blocks** (6.2, 9.5): `audio.spec.ts` › narration is blocked before
+  interaction…, and both tests of `video-autoplay-blocked.spec.ts`.
+- **Video playback** (9.2, 9.3): `video-controls.spec.ts` and the three tests of
+  `video-sequence.spec.ts`. `video-controls.spec.ts` skips itself in WebKit on Linux, so it runs
+  in WebKit on a Windows machine but not in the nightly: on the nightly's Linux runner, WebKit went on
+  advancing a paused video's `currentTime` (from 0.39 to 0.52 in half a second, on all three tries).
+- **Fitting the page to the window** (11.1, 16.3): `page-fitting.spec.ts` › the page fills the
+  window…, and the iPhone and iPad tests (which set their own device).
+- **Scroll bars, and quizzes** (2.9, 2.10, 12.1): `scroll-without-swipe.spec.ts`, the mouse test
+  of `quiz-answer-click.spec.ts`, and `activities.spec.ts` › clicking the correct quiz answer…,
+  › clicking a wrong quiz answer…. The touch tests of the tapping kind run too.
+- **Drag games** (13.1, 13.2): `games/bloom-6.6-games.spec.ts` and `games/older-games.spec.ts`.
+- **Messages to a native host** (14.2): the tests of `host-messages.spec.ts` › messages to a
+  native host, with `webkit.messageHandlers` stubbed as in Chromium.
+- **Full screen** (4.7): `control-bar.spec.ts` › the full-screen button (both tests).
+
+What does not, and why:
+
+- **Swipes and moving fingers on a touch screen** (2.3, and the touch tests of 2.10): they are
+  tagged, but skip themselves in WebKit (`skipFingerDragInWebKit` in `playerPage.ts`).
+  Playwright's touchscreen can only tap, the DevTools Protocol touch events that the tests send
+  are Chromium's, and WebKit does not let a page construct a `Touch`.
+- **Video first frame** (9.1): `video-first-frame.spec.ts` skips itself in WebKit. In
+  Playwright's WebKit on Windows, a video that has not played yet reports the `currentTime` of
+  the video that played last (seen on a plain page without the player), so the times that the
+  test reads mean nothing there.
+- **Opus narration** (6.x, `audio.spec.ts` › narration marked as Opus…): Playwright's WebKit on
+  Windows plays no Opus (`canPlayType` answers ""), so it is not tagged.
+- **Videos in games** (9.6, 13.7): `games/feedback-video.spec.ts` and
+  `games/draggable-video.spec.ts` run in Chromium only. In a trial in WebKit on Windows, all four
+  of their tests failed (a draggable video was not paused when its page showed, and a feedback
+  video had no "play" event); that has not been looked into.
+
+In Playwright's WebKit on Windows the load event of some books (Bloom 6.6 Games,
+test-widget-message-activity) never fires, so `PlayerPage.openBook` waits only for
+"domcontentloaded" in WebKit and then for the page itself.
+
+Motion (CSS animation), languages, links and analytics depend little on the engine and do not
+run twice.
 
 ## Where this list came from
 
