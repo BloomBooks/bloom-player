@@ -21,6 +21,8 @@
 //   undoPrepareMultipleChoice removes it, and it must never be saved.
 
 // The data-activity of a Multiple Choice page.
+import { isResultShowing } from "./resultScreen";
+
 export const kMultipleChoiceActivity = "multiple-choice";
 export const kSelectedChoiceClass = "game-choice-selected";
 const kChoiceClass = "game-choice";
@@ -198,14 +200,7 @@ function isOnPlaybackButton(e: Event): boolean {
 // over.
 function selectOrDeselect(choice: HTMLElement): void {
     const page = getPageOf(choice);
-    const pageParent = page.parentElement;
-    if (
-        pageParent?.classList.contains("drag-activity-correct") ||
-        pageParent?.classList.contains("drag-activity-wrong") ||
-        pageParent?.classList.contains("drag-activity-solution")
-    ) {
-        return;
-    }
+    if (isResultShowing(page)) return;
     tapChoice(page, choice);
     reportSelectionChange(page);
 }

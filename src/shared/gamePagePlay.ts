@@ -20,6 +20,8 @@ import {
     readGamePageSettings,
 } from "./gamePageSettings";
 import { Direction, getDirectionOfPage } from "./gamePageDirection";
+import { forgetDragHint, startDragHint, stopDragHint } from "./dragHint";
+import { makeSvgIcon } from "./svgIcon";
 import {
     makeRoomForGameScore,
     removeGameScore,
@@ -144,8 +146,10 @@ export function getPointsOfScore(scoreName: string): number {
 }
 
 // Forgets every score, and which pages of each are being played, as the host does when another
-// book opens or the player goes away: a score lasts while its book is open.
+// book opens or the player goes away: a score lasts while its book is open. So does what the book's
+// drag hint remembers.
 export function forgetGameScores() {
+    forgetDragHint();
     pagesOfScore.clear();
     playingPagesOfScore.clear();
 }
@@ -239,6 +243,7 @@ export function startPlayingGamePage(
         kGamePageHidesShowAnswerClass,
         !settings.offerShowAnswer,
     );
+    startDragHint(page);
     reportGamePageChange(page);
 }
 
@@ -249,7 +254,10 @@ export function stopPlayingGamePage(page: HTMLElement) {
     const wasPlaying = playingPages.has(page);
     forgetPlayingPageOfScore(page);
     playingPages.delete(page);
-    if (wasPlaying) reportGamePageChange(page);
+    if (wasPlaying) {
+        stopDragHint();
+        reportGamePageChange(page);
+    }
 }
 
 function forgetPlayingPageOfScore(page: HTMLElement) {
@@ -463,11 +471,7 @@ function makeIcon(
     place: "before" | "after",
     direction: Direction,
 ): SVGElement {
-    const svgNamespace = "http://www.w3.org/2000/svg";
-    const icon = page.ownerDocument.createElementNS(svgNamespace, "svg");
-    icon.setAttribute("viewBox", "0 0 24 24");
-    icon.setAttribute("width", "20");
-    icon.setAttribute("height", "20");
+    const icon = makeSvgIcon(page.ownerDocument, path, 20);
     // The words already say it to a screen reader.
     icon.setAttribute("aria-hidden", "true");
     icon.style.fill = "currentColor";
@@ -478,9 +482,6 @@ function makeIcon(
     if (place === "after" && direction === "rtl") {
         icon.style.transform = "scaleX(-1)";
     }
-    const shape = page.ownerDocument.createElementNS(svgNamespace, "path");
-    shape.setAttribute("d", path);
-    icon.appendChild(shape);
     return icon;
 }
 

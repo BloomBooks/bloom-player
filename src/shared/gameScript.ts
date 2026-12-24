@@ -7,6 +7,7 @@
 
 import { classSetter } from "./dragActivityRuntime";
 import { stopPlayingGamePage } from "./gamePagePlay";
+import { stopDragHint } from "./dragHint";
 import { kGameScriptAttribute } from "./gamePageSettings";
 import {
     blockPagePlay,
@@ -74,6 +75,8 @@ export function startGameScript(page: HTMLElement, host: GameScriptHost): void {
         unblockPagePlay: blockPagePlay(page),
     };
     scriptedGame = game;
+    // It starts again with the script's play, once the page has been recorded without it.
+    stopDragHint();
     const loadingTimer = window.setTimeout(() => {
         if (scriptedGame === game) {
             refuseBecauseOfError(
