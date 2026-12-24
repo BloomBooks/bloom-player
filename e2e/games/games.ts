@@ -26,13 +26,13 @@ export class GamePage {
     }
 
     /**
-     * A picture of the shape `name`, for use inside another locator's filter. The player turns
+     * A picture, for use inside another locator's filter: the shape `name` (circle.svg for
+     * "circle"), or the file `name` when it has an extension ("image1.png"). The player turns
      * each picture's file name into a full url.
      */
     private picture(name: string): Locator {
-        return this.page.locator(
-            `img[src$="/${name}.svg"], img[src="${name}.svg"]`,
-        );
+        const file = name.includes(".") ? name : `${name}.svg`;
+        return this.page.locator(`img[src$="/${file}"], img[src="${file}"]`);
     }
 
     /** The page itself, while the player shows it. */
@@ -43,14 +43,20 @@ export class GamePage {
     // ---------- drag games ----------
 
     /**
-     * A draggable item, found by what the reader sees or hears: the name of its picture's file
-     * without the extension ("circle" for circle.svg), its text, or the name of its sound's file.
+     * A draggable item, found by what the reader sees or hears: its picture, named as `picture`
+     * takes it ("circle" for circle.svg, or "image1.png"), its text, the name of its sound's
+     * file, or the name of its video's file.
      */
     public item(name: string): Locator {
         const draggables = this.element().locator("[data-draggable-id]");
         return draggables
             .filter({ has: this.picture(name) })
             .or(draggables.and(this.page.locator(`[data-sound="${name}.mp3"]`)))
+            .or(
+                draggables.filter({
+                    has: this.page.locator(`video source[src$="/${name}.mp4"]`),
+                }),
+            )
             .or(draggables.filter({ hasText: wholeText(name) }));
     }
 
@@ -95,12 +101,40 @@ export class GamePage {
         await this.expectItemOn(name, target);
     }
 
-    /** Check that the target of an item shows the item's picture, as a shadow does. */
-    public async expectTargetShowsPicture(name: string): Promise<void> {
+    /**
+     * Check that the target of an item shows its picture as a shadow: the picture is there,
+     * fully opaque, and drawn black (the book's CSS gives the picture's wrapper
+     * `grayscale(100%) brightness(0%)`).
+     */
+    public async expectTargetShowsShadow(name: string): Promise<void> {
+        const wrapper = (await this.targetOf(name)).locator(
+            ".bloom-targetWrapper",
+        );
         await expect(
-            (await this.targetOf(name)).filter({ has: this.picture(name) }),
-            `the target of the ${name} should show its picture`,
+            wrapper.filter({ has: this.picture(name) }),
+            `the target of the ${name} should hold its picture`,
         ).toBeVisible();
+        await expect(wrapper).toHaveCSS("filter", /brightness\(0\)/);
+        await expect(wrapper).toHaveCSS("opacity", "1");
+    }
+
+    /**
+     * Check that the target of an item shows as an outlined box, and gives away nothing of the
+     * item: it holds none of the item's content.
+     */
+    public async expectTargetShowsEmptyBox(name: string): Promise<void> {
+        const target = await this.targetOf(name);
+        await expect(target).toBeVisible();
+        await expect(
+            target,
+            `the target of "${name}" should have a visible outline`,
+        ).toHaveCSS("border-top-style", /^(dashed|solid|dotted)$/);
+        await expect(target).not.toHaveCSS("border-top-width", "0px");
+        await expect(target).not.toHaveCSS(
+            "border-top-color",
+            /rgba\(0, 0, 0, 0\)|transparent/,
+        );
+        await expect(target.locator("*")).toHaveCount(0);
     }
 
     /** Check that the item sits in the middle of the target, as the game puts it when it snaps. */

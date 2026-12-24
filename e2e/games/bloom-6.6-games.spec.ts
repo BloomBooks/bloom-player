@@ -175,9 +175,43 @@ test.describe("Drag Images to Shadows", () => {
     test("each target shows the shadow of its picture", async ({ page }) => {
         const gamePage = await openGame(page, kPageIds.dragImagesToShadows);
         for (const shape of ["circle", "square", "triangle"])
-            await gamePage.expectTargetShowsPicture(shape);
+            await gamePage.expectTargetShowsShadow(shape);
     });
 });
+
+// The games whose targets show as outlined boxes while the reader plays (BL-14709, BL-14710: the
+// boxes were missing in Bloom Player). Drag Images to Shadows hides its boxes
+// (data-show-targets-during-play="false") and shows shadows instead.
+for (const game of [
+    {
+        name: "Match Word with Image",
+        pageId: kPageIds.matchWordWithImage,
+        items: ["circle"],
+    },
+    {
+        name: "Drag Images to Words",
+        pageId: kPageIds.dragImagesToWords,
+        items: ["circle", "square", "triangle"],
+    },
+    {
+        name: "Drag Sound to Word",
+        pageId: kPageIds.dragSoundToWord,
+        items: ["triangle"],
+    },
+    {
+        name: "Drag Sounds to Words",
+        pageId: kPageIds.dragSoundsToWords,
+        items: ["circle", "square", "triangle", "star"],
+    },
+]) {
+    test.describe(game.name, () => {
+        test("each target shows as an empty box", async ({ page }) => {
+            const gamePage = await openGame(page, game.pageId);
+            for (const item of game.items)
+                await gamePage.expectTargetShowsEmptyBox(item);
+        });
+    });
+}
 
 for (const game of [
     { name: "Drag Sound to Word", pageId: kPageIds.dragSoundToWord },

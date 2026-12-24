@@ -110,3 +110,62 @@ test("[Test Case ID 539] a widget page that asks for no navigation hides the pla
     await expect(player.nextButton()).toBeHidden();
     await expect(player.prevButton()).toBeHidden();
 });
+
+// test-widget-message-activity's two pages (page numbers 1 and 2) run a book-folder activity
+// (bl-9871-test-activity.js) and carry data-player-options="{'hideNavigation':true}". The
+// activity draws its own Forward and Back buttons, which ask the player to turn the page by
+// message (ActivityContext.navigateToNextPage and navigateToPreviousPage).
+test("an activity page that asks for no navigation hides the page-turn buttons, and its own buttons turn the page by message", async ({
+    page,
+}) => {
+    const pageErrors = collectPageErrors(page);
+    const player = new PlayerPage(page);
+    await player.gotoBook("/testBooks/test-widget-message-activity/index.htm");
+    await expect(
+        player.nextButton(),
+        "test setup: the cover should show the page-turn buttons",
+    ).toBeVisible();
+
+    await player.goToNextPage();
+    await expect(player.activePage()).toHaveAttribute("data-page-number", "1");
+    await expect(player.nextButton()).toBeHidden();
+    await expect(player.prevButton()).toBeHidden();
+
+    await player.activePage().getByRole("button", { name: "Forward" }).click();
+    await expect(player.activePage()).toHaveAttribute("data-page-number", "2");
+    await expect(player.nextButton()).toBeHidden();
+
+    await player.activePage().getByRole("button", { name: "Back" }).click();
+    await expect(player.activePage()).toHaveAttribute("data-page-number", "1");
+
+    await player.activePage().getByRole("button", { name: "Back" }).click();
+    await expect(player.activePage()).toHaveClass(/\boutsideFrontCover\b/);
+    await expect(
+        player.nextButton(),
+        "the page-turn buttons should show again on a page that does not hide them",
+    ).toBeVisible();
+    expect(pageErrors).toEqual([]);
+});
+
+// The ActivePresenter widget of test-widget-iframe-messages (page index 2) "owns" the page
+// navigation: the "Back out of AP" button on its first slide posts
+// {"messageType":"control","controlAction":"navigate-to-previous-page"} to the player from inside
+// its iframe (activities/ORCoast/rlprez.js).
+test("[Test Case ID 539] a widget turns the player's page by a message from its iframe", async ({
+    page,
+}) => {
+    const player = new PlayerPage(page);
+    await player.gotoBook("/testBooks/test-widget-iframe-messages/index.htm", {
+        "start-page": "2",
+    });
+    await expect(player.activePage()).toHaveClass(/\bcustom-widget-page\b/);
+    const widget = player.activePage().frameLocator("iframe");
+
+    await widget.getByText("Back out of AP").click();
+
+    await expect(player.activePage()).not.toHaveClass(/\bcustom-widget-page\b/);
+    await expect(
+        player.nextButton(),
+        "the page before the widget should show the page-turn buttons",
+    ).toBeVisible();
+});
