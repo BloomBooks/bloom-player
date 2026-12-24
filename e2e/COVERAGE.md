@@ -179,12 +179,12 @@ No test book has background music yet; this group needs one.
 
 | # | Behavior | Test now | State | Cost | Source |
 |---|---|---|---|---|---|
-| 11.1 | The page is scaled to fill the window above the control bar, without scrolling, and is scaled again when the window is resized (BL-7454, BL-7705). | none | none | high | `bloom-player-controls.tsx` (`scalePageToWindow`) |
+| 11.1 | The page is scaled to fill the window above the control bar, without scrolling, and is scaled again when the window is resized (BL-7454, BL-7705). | `page-fitting.spec.ts` › the page fills the window between the app bar and the page slider without scrolling, and is scaled again when the window is resized (three window sizes, limited by height and by width) | tested | high | `bloom-player-controls.tsx` (`scalePageToWindow`) |
 | 11.2 | A book that may rotate (`data-bfcanrotate`) shows its landscape page size in a landscape window and its portrait size in a portrait window (BL-7536). | `motion.spec.ts` (asserts the `Device16x9Landscape` and `Device16x9Portrait` classes); unit `pageSizing.test.ts` › gives a rotatable book the device class… | tested | medium | `pageSizing.ts` |
 | 11.3 | A book that may not rotate keeps its page size in either window; `useOriginalPageSize` keeps it in any case. | unit `pageSizing.test.ts` › ignores the requested orientation…, › keeps the original page size… | tested | medium | `pageSizing.ts` |
 | 11.4 | The page is centred vertically unless `centerVertically=false`. † A declared layout choice. | none | none | low | `bloom-player-controls.tsx` |
-| 11.5 | `roundPageWidthToNearestK` and `roundMarginToNearestK` round the page's width and margins, for Reading App Builder (BL-11497). | unit `utilities/math.test.ts` › roundToNearestK (the rounding only) | partly | low | `bloom-player-controls.tsx`, `utilities/mathUtils.ts` |
-| 11.6 | Canvas elements (comic bubbles, games) keep their places when the page is scaled (BL-15140, BL-7929). | none | none | medium | `bloom-player-core.tsx`, `bloom-player-content.less` |
+| 11.5 | `roundPageWidthToNearestK` and `roundMarginToNearestK` round the page's width and margins, for Reading App Builder (BL-11497). | `page-fitting.spec.ts` › roundPageWidthToNearestK and roundMarginToNearestK › without them…, › roundPageWidthToNearestK makes the page's width a multiple of K…, › roundMarginToNearestK puts the page's left edge on a multiple of K; unit `utilities/math.test.ts` › roundToNearestK | tested | low | `bloom-player-controls.tsx`, `utilities/mathUtils.ts` |
+| 11.6 | Canvas elements (comic bubbles, games) keep their places when the page is scaled (BL-15140, BL-7929). | `page-fitting.spec.ts` › canvas elements keep their places on the page when it is scaled › in an A5 book… (a canvas element is added to an A5 book as it is served, since no test book is an A5 book with canvas elements), › in a game… | tested | medium | `bloom-player-core.tsx`, `bloom-player-content.less` |
 
 ## 12. Quizzes and activities
 
