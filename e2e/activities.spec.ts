@@ -1,4 +1,4 @@
-import { expect, Locator, Page, test } from "@playwright/test";
+import { expect, Locator, test } from "@playwright/test";
 import { PlayerPage } from "./playerPage";
 
 // Interactive activity pages, using the checked-in Bloom5.4-activities book.
@@ -86,11 +86,11 @@ test.describe("on a touch screen", () => {
         // the quiz page is an answer, so the swipe away starts on the question.
         const firstChoice = await openQuizShownThreeTimes(
             player,
-            () => swipeFrom(page, question, "left"),
-            () => swipeFrom(page, player.activePage(), "right"),
+            () => player.swipeFrom(question, "left"),
+            () => player.swipeFrom(player.activePage(), "right"),
         );
 
-        await swipeFrom(page, firstChoice, "left");
+        await player.swipeFrom(firstChoice, "left");
         // Give a page turn time to happen before checking that none did.
         await page.waitForTimeout(1000);
         await expect(
@@ -98,7 +98,7 @@ test.describe("on a touch screen", () => {
             "A swipe that starts on an answer should leave the quiz showing",
         ).toBeVisible();
 
-        await swipeFrom(page, question, "left");
+        await player.swipeFrom(question, "left");
         await expect(
             firstChoice,
             "A swipe that starts on the question should turn the page",
@@ -109,7 +109,7 @@ test.describe("on a touch screen", () => {
         );
         await expect(pageAfterQuiz).toHaveCount(1);
         await player.waitForPlayerToSettle();
-        await swipeFrom(page, player.activePage(), "left");
+        await player.swipeFrom(player.activePage(), "left");
         await expect(
             pageAfterQuiz,
             "A swipe on the page after the quiz should turn the page",
@@ -146,41 +146,6 @@ async function openQuizShownThreeTimes(
     }
     await player.waitForPlayerToSettle();
     return firstChoice;
-}
-
-/**
- * Flicks one finger 240 pixels to the left or right, starting at the middle of
- * the element. Playwright's touchscreen can only tap, so this sends the touch
- * events through the Chrome DevTools Protocol. The flick must take less than
- * Swiper's longSwipesMs (300ms): Swiper turns the page on a short swipe of any
- * length, but cancels a longer one that covers less than half the page.
- */
-async function swipeFrom(
-    page: Page,
-    element: Locator,
-    direction: "left" | "right",
-): Promise<void> {
-    const box = await element.boundingBox();
-    if (!box) throw new Error("swipeFrom: the element is not showing");
-    const stepX = direction === "left" ? -40 : 40;
-    const x = box.x + box.width / 2;
-    const y = box.y + box.height / 2;
-    const cdp = await page.context().newCDPSession(page);
-    await cdp.send("Input.dispatchTouchEvent", {
-        type: "touchStart",
-        touchPoints: [{ x, y }],
-    });
-    for (let step = 1; step <= 6; step++) {
-        await cdp.send("Input.dispatchTouchEvent", {
-            type: "touchMove",
-            touchPoints: [{ x: x + step * stepX, y }],
-        });
-    }
-    await cdp.send("Input.dispatchTouchEvent", {
-        type: "touchEnd",
-        touchPoints: [],
-    });
-    await cdp.detach();
 }
 
 // Whatever page shows when the player's 500ms startup window ends must get its

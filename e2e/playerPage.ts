@@ -109,10 +109,7 @@ export class PlayerPage {
 
     public async clickLinkInPage(text: string): Promise<void> {
         await this.waitForPlayerToSettle();
-        await this.activePage()
-            .locator("a", { hasText: text })
-            .first()
-            .click();
+        await this.activePage().locator("a", { hasText: text }).first().click();
     }
 
     public backButton(): Locator {
@@ -130,5 +127,57 @@ export class PlayerPage {
 
     public playPauseButton(): Locator {
         return this.page.getByRole("button", { name: "PlayPause" });
+    }
+
+    // Flicks one finger 240 pixels to the left or right, starting at the
+    // middle of the element. Playwright's touchscreen can only tap, so this
+    // sends the touch events through the Chrome DevTools Protocol; the test
+    // must run with hasTouch. The flick must take less than Swiper's
+    // longSwipesMs (300ms): Swiper turns the page on a short swipe of any
+    // length, but cancels a longer one that covers less than half the page.
+    public async swipeFrom(
+        element: Locator,
+        direction: "left" | "right",
+    ): Promise<void> {
+        const box = await element.boundingBox();
+        if (!box) throw new Error("swipeFrom: the element is not showing");
+        const stepX = direction === "left" ? -40 : 40;
+        const x = box.x + box.width / 2;
+        const y = box.y + box.height / 2;
+        const cdp = await this.page.context().newCDPSession(this.page);
+        await cdp.send("Input.dispatchTouchEvent", {
+            type: "touchStart",
+            touchPoints: [{ x, y }],
+        });
+        for (let step = 1; step <= 6; step++) {
+            await cdp.send("Input.dispatchTouchEvent", {
+                type: "touchMove",
+                touchPoints: [{ x: x + step * stepX, y }],
+            });
+        }
+        await cdp.send("Input.dispatchTouchEvent", {
+            type: "touchEnd",
+            touchPoints: [],
+        });
+        await cdp.detach();
+    }
+
+    // The page chooser bar under the page (bloom-player-controls.tsx), and its
+    // knob, whose aria-valuenow is the position of the page in the book. In a
+    // right-to-left book the bar is inside a nested MUI ThemeProvider, which
+    // gives its classes a numeric suffix ("MuiSlider-root-12").
+    public pageSlider(): Locator {
+        return this.page.locator(
+            '#pageNumberControl [class*="MuiSlider-root"]',
+        );
+    }
+
+    public pageSliderKnob(): Locator {
+        return this.page.locator("#pageNumberControl [role=slider]");
+    }
+
+    // The label that the bar shows above its knob.
+    public pageSliderLabel(): Locator {
+        return this.page.locator("#pageNumberControl .MuiSlider-valueLabel");
     }
 }
