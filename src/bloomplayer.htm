@@ -6,6 +6,9 @@
 
 <head>
     <meta charset="UTF-8" />
+    <!-- Without this, a phone's WebView lays the page out about 980 pixels wide and shrinks it to fit,
+     so the player measures a swipe as much longer than the reader's finger moved. -->
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
     <!-- At build time, we replace this with the actual css file -->
     <link rel="stylesheet" href="bloomPlayer-HASH.css">
 </head>

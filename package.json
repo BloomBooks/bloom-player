@@ -6,8 +6,10 @@
     "version": "0.0.0",
     "packageManager": "pnpm@11.1.2",
     "private": false,
-    "// sideeffects might need to be ['*.css'] to avoid 'shaking' our CSS, if we ever get tree shaking working": "",
-    "sideEffects": false,
+    "// sideEffects lists our modules that do their work just by being imported, so the bundler keeps them": "",
+    "sideEffects": [
+        "./src/scoped-styles-polyfill.js"
+    ],
     "repository": {
         "type": "git",
         "url": "git+https://github.com/BloomBooks/bloom-player.git"
