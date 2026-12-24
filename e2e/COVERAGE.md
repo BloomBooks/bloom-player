@@ -1,0 +1,280 @@
+# Bloom Player behaviors and the tests that check them
+
+This is the list of what a reader, or a page that hosts the player, can see Bloom Player do, and
+of the test that checks each behavior now. It defines what "a complete set of end-to-end tests"
+means for bloom-player: the suite is complete when every row that is worth a test has one.
+
+A pull request that adds or changes a test updates the row of each behavior that the test
+checks.
+
+## How to read a row
+
+- **Behavior**: one plain sentence, as a reader or a host would see it.
+- **Test now**: the test that checks the behavior, as `file` › test name. An e2e test is in
+  `e2e/`; a unit test (vitest, jsdom) is in `src/`. "none" means that nothing checks it. Each
+  entry was chosen after reading what the test asserts, not only its name.
+- **State**:
+  - **tested**: a test in a real browser checks what the reader sees, or a unit test checks
+    the whole behavior well enough that an e2e test would add little.
+  - **partly**: a test checks part of the behavior, or only the logic behind it in jsdom where
+    the browser matters (swiper, media, layout, timing).
+  - **none**: nothing checks it.
+- **Cost**: what a mistake would cost readers.
+  - **high**: many readers could not read or hear the book.
+  - **medium**: one kind of book, host or setting is broken, or the book reads badly.
+  - **low**: a cosmetic fault, or a rarely used setting.
+- **Source**: the files behind the behavior, under `src/`.
+- **Doubt**: a mark (†) on a behavior whose test I doubt is worth having; the reason follows
+  the row's sentence.
+
+The groups are small enough that one worker could test a group in one pull request. Most of
+the books named below are in `public/testBooks`; a group that needs a book that is not there
+says so.
+
+The e2e tests run only in Chromium (the one `chromium` project of `playwright.config.ts`).
+`e2e/games/` runs nightly with `playwright.games.config.ts`, not with `pnpm test:e2e`.
+`pnpm test:old-chromium` (`scripts/old-chromium-smoke.mjs`) opens every test book in Chrome
+54 during preflight; it is not in CI.
+
+## 1. Loading a book
+
+| # | Behavior | Test now | State | Cost | Source |
+|---|---|---|---|---|---|
+| 1.1 | A book opens on its cover from a `url` that names its folder. | `smoke.spec.ts` › loads a book and shows its cover; unit `bloom-player-core.test.tsx` › loads a book from a folder url and renders nearby pages | tested | high | `bookLoader.ts`, `bloom-player-core.tsx` |
+| 1.2 | A book opens from a `url` that names its `.htm` file, or whose folder has a `%2f`-encoded slash. | unit `bloom-player-core.test.tsx` › loads a book given the full url of its .htm file, › …%2f-encoded slash; unit `bookLoader.test.ts` › computeBookUrlParts; e2e books in `widgets.spec.ts` and `motion.spec.ts` open by their `.htm` | tested | high | `bookLoader.ts` |
+| 1.3 | A spinner shows until the book arrives. | unit `bloom-player-core.test.tsx` › shows a loading spinner before the book arrives | tested | low | `bloom-player-core.tsx` |
+| 1.4 | A book that cannot be fetched shows the load-failed icon and message, not a blank page. | unit `bloom-player-core.test.tsx` › shows the load-failed UI when the book cannot be fetched | partly | medium | `bloom-player-core.tsx` (`HandleLoadingError`) |
+| 1.5 | A book that needs a newer player says which feature needs it, and names the host app (Bloom Reader, BloomPUB Viewer) from the `host` parameter. | unit `bloom-player-core.test.tsx` › shows the required-version message for a book needing a newer player (one wording only) | partly | medium | `bloom-player-core.tsx` (`getRequiredVersionMessage`) |
+| 1.6 | Opening a book raises no script error in the page. | `smoke.spec.ts` › loads a book and shows its cover; `widgets.spec.ts`; `activities.spec.ts` › an activity script… (each collects `pageerror`) | tested | high | all |
+| 1.7 | Pictures, fonts and sounds whose file names hold spaces, `%`, `#` or parentheses load (BL-7779, BL-8652, BL-12989, BL-8207). | unit `shared/dragActivityRuntime.test.ts` › sound file names are URL-encoded… (game sounds only); e2e books with spaces in their folder names (`Testing Away Again`, `Bloom 6.6 Games`) | partly | medium | `bookLoader.ts` (`fixRelativeUrls`), `utilities/domHelper.ts`, `music.ts` |
+| 1.8 | The book's own stylesheets (book, appearance, custom collection styles, bold and italic) style its pages, and do not restyle the player's controls (BL-7553, BL-9504). | unit `scoped-styles-polyfill.test.ts` (selector rewriting only) | partly | medium | `stylesheets.ts`, `scoped-styles-polyfill.js`, `scoped-styles-selectors.js` |
+| 1.9 | A book shows its front and back matter pages (cover, title page, credits, back covers) in order (BL-12703). | `navigation.spec.ts` › turns pages by content, from the crab page to the back covers; `page-slider.spec.ts` (covers, title page, credits) | tested | high | `bloom-player-core.tsx` (`finishUp`) |
+
+## 2. Turning pages
+
+| # | Behavior | Test now | State | Cost | Source |
+|---|---|---|---|---|---|
+| 2.1 | Next and Previous turn the page; Previous is disabled on the cover and Next on the last page. | `navigation.spec.ts` › turns pages forward and back with the navigation buttons, › turns pages by content… | tested | high | `bloom-player-core.tsx` |
+| 2.2 | Two quick Nexts, or a Next during the half second after a book opens, land on a page that shows its content (BL-17188). | `navigation.spec.ts` › two Nexts during the startup window land on a page with its content | tested | high | `bloom-player-core.tsx` (`finishUp`, startup window) |
+| 2.3 | A swipe on a touch screen turns the page. | `activities.spec.ts` › on a touch screen › a checkbox quiz shown again turns the page on a swipe… (on a quiz page only) | partly | high | `bloom-player-core.tsx` (swiper) |
+| 2.4 | On a touch screen the player hides the Next and Previous buttons. | none (a comment in `activities.spec.ts` relies on it) | none | low | `bloom-player-core.tsx`, `bloom-player-ui.less` |
+| 2.5 | The arrow keys turn pages, and Home and End go to the first and last page (BL-8980). | none | none | medium | `bloom-player-core.tsx` (`handleDocumentLevelKeyDown`), swiper keyboard |
+| 2.6 | Dragging the page slider's knob, or clicking the slider, goes to that page, and the slider follows pages turned another way. | `page-slider.spec.ts` (all three tests, TC 195) | tested | medium | `bloom-player-controls.tsx` |
+| 2.7 | The page slider's labels are the page numbers printed on the pages, not counts that include front matter. | none (`page-slider.spec.ts` reads `aria-valuenow`, the index) | none | low | `bloom-player-controls.tsx`, `bloom-player-core.tsx` (`reportBookProps`) |
+| 2.8 | A right-to-left book turns pages from right to left: Next is on the left, and a swipe goes the other way. | unit `bloom-player-core.test.tsx` › puts swiper in RTL mode and reports isRtl for an RTL book (jsdom, no geometry) | partly | high | `bloom-player-core.tsx` (swiper `rtl`) |
+| 2.9 | A long page shows a scroll bar inside the page; dragging it scrolls the text and does not turn the page (BL-14112, BL-14202). | `scroll-without-swipe.spec.ts` › dragging a long page's scrollbar… (TC 721); unit `shared/scrolling.test.ts` › gives no scroll bar to a box whose text fits | tested | medium | `shared/scrolling.ts` |
+| 2.10 | Clicking an answer while the mouse or finger moves a little does not turn the page (TC 747). | `quiz-answer-click.spec.ts` (all tests) | tested | medium | `bloom-player-core.tsx` (`handlePointerMoveEvent`), `activities/domActivities/SimpleCheckboxQuiz.ts` |
+
+No test book is right-to-left yet; 2.8 and 5.10 need one.
+
+## 3. Links and history
+
+| # | Behavior | Test now | State | Cost | Source |
+|---|---|---|---|---|---|
+| 3.1 | A link to a page of the same book, or to a page of another book (`/book/<id>#<page>`), goes there; the back button returns through each jump; `#back` acts as the back button; the back button is disabled when nothing is left. | `multibook.spec.ts` › navigates between books and back through history; unit `navigation.test.ts` | tested | medium | `navigation.ts`, `bloom-player-core.tsx` (`navigate`) |
+| 3.2 | The url may open a book at a page by its id (`#<pageId>`). | `multibook.spec.ts` (opens by hash); unit `bloom-player-core.test.tsx` › starts at the page identified by a #pageId hash | tested | medium | `bloom-player-core.tsx` |
+| 3.3 | A link to an `http(s)` address opens in a new window or tab. | unit `navigation.test.ts` › handles external links | partly | medium | `navigation.ts` |
+| 3.4 | A link on a picture's overlay (a comic bubble or other canvas element) works, also on an activity page (BL-15707). | none | none | medium | `bloom-player-core.tsx` (`handlePageClick`) |
+| 3.5 | With `showBackButton`, the back button shows even with no history, and with no in-player history it sends `backButtonClicked` to the host. | `url-params.spec.ts` › showBackButton displays an enabled back button that defers to the host; `iframe-host.spec.ts` › works inside a host iframe and posts messages to the host | tested | medium | `bloom-player-controls.tsx`, `controlBar.tsx`, `externalContext.ts` |
+| 3.6 | `backButtonIcon` chooses an arrow ("Go Back") or an ellipsis ("More Menu"). | `iframe-host.spec.ts` › embedded back button with backButtonIcon=… shows… | tested | low | `controlBar.tsx` |
+
+## 4. The control bar and URL settings
+
+| # | Behavior | Test now | State | Cost | Source |
+|---|---|---|---|---|---|
+| 4.1 | `start-page` opens the book at that page (also with non-ASCII digits). | `url-params.spec.ts` › start-page opens the book at the requested page; unit `utilities/math.test.ts` › normalizeDigits | tested | medium | `bloom-player-controls.tsx` |
+| 4.2 | `hideNavButtons` disables the Next and Previous buttons. | `url-params.spec.ts` › hideNavButtons hides the page-turning buttons | tested | low | `bloom-player-core.tsx` |
+| 4.3 | The Play/Pause button pauses whatever plays on the page (narration, video, music, motion) and resumes it where it stopped (BL-7211, BL-7306, BL-7507, BL-9967, BL-10006). | none | none | high | `controlBar.tsx`, `bloom-player-core.tsx` (`handlePausePlay`, `pauseAllMultimedia`) |
+| 4.4 | The space bar pauses and resumes. | none | none | low | `bloom-player-controls.tsx` (keydown) |
+| 4.5 | `paused=true` opens the book paused. | none (`language-narration.spec.ts` uses it, and sends Play at once) | none | low | `bloom-player-controls.tsx` |
+| 4.6 | With `allowToggleAppBar`, a click on the page hides or shows the control bar, the page rescales to fit, and the player sends `hideNavBar` or `showNavBar` to the host; `initiallyShowAppBar=false` starts without it. A click on a quiz answer does not toggle it (BL-7533). | none | none | medium | `bloom-player-controls.tsx` (`onContentClick`), `externalContext.ts` |
+| 4.7 | The full-screen button enters and leaves full screen; `hideFullScreenButton` removes it (BL-8834). | none | none | low | `controlBar.tsx` |
+| 4.8 | Each button that `extraButtons` asks for shows with its icon and title, and a click sends its id to the host. | none | none | low | `bloom-player-controls.tsx` (`getExtraButtons`), `controlBar.tsx` |
+| 4.9 | `videoPreviewMode` shows the page without the control bar's buttons, for Bloom's Publish > Audio or Video. | none (`language-narration.spec.ts` uses it, and checks narration only) | none | medium | `bloom-player-controls.tsx`, `controlBar.tsx` |
+| 4.10 | The player's version shows in its diagnostic information (BL-14342). † A version string is declared, not worked out. | none | none | low | `diagnostic-info-control.tsx` |
+| 4.11 | The control bar's labels are in the reader's UI language, not the book's (BL-9796). | unit `l10n/localizationManager.test.ts` (page text, not the bar) | partly | low | `l10n/`, `controlBar.tsx` |
+
+## 5. Languages
+
+| # | Behavior | Test now | State | Cost | Source |
+|---|---|---|---|---|---|
+| 5.1 | The language menu lists the book's languages and switching shows the chosen language's text. | `language-menu.spec.ts` › lists the book's languages and switches the active one; unit `bloom-player-core.test.tsx` › shows only the active language's text after a language change | tested | high | `languageMenu.tsx`, `langVisibility.ts`, `langData.ts` |
+| 5.2 | Blocks that Bloom marks for the first, second or national language keep their own rules when the reader changes language. | unit `langVisibility.test.ts` (all) | tested | medium | `langVisibility.ts` |
+| 5.3 | A book in one language shows no language button. † Declared by one condition. | none | none | low | `controlBar.tsx` |
+| 5.4 | `lang` opens the book in that language, and `videoSettings` can choose it too (BL-8289). | none | none | medium | `bloom-player-controls.tsx` |
+| 5.5 | After a change of language, the cover no longer shows the book's first-language name and topic (BL-11133, BL-9384). | none | none | low | `langVisibility.ts` |
+| 5.6 | Narration plays the chosen language's recordings after a change (BL-7301, BL-17227). | `language-narration.spec.ts` › a video preview plays the narration of the language chosen last (in video-preview mode only) | partly | high | `shared/narration.ts`, `bloom-player-core.tsx` |
+| 5.7 | Comic bubbles switch to the layout saved for the chosen language. | none | none | medium | `langVisibility.ts` (bubble alternates) |
+| 5.8 | A Simple Choice activity shows its choices in the chosen language (BL-13632). | none | none | medium | `activities/domActivities/SimpleDomChoice.ts`, `langVisibility.ts` |
+| 5.9 | The menu names each language by its own name (autonym), also for codes such as `zh-CN` (BL-8268). | unit `bookInfo.test.ts` (part) | partly | low | `autonyms.ts`, `langData.ts` |
+| 5.10 | A right-to-left language's text shows right to left. † Mostly the book's own CSS. | none | none | medium | book CSS, `bloom-player-core.tsx` |
+
+## 6. Talking books (narration)
+
+| # | Behavior | Test now | State | Cost | Source |
+|---|---|---|---|---|---|
+| 6.1 | A talking book reads each sentence aloud in turn and highlights the sentence being read. | `audio.spec.ts` › narration is blocked before interaction… (one highlight, one audio playing); `language-narration.spec.ts` (file order) | partly | high | `shared/narration.ts` |
+| 6.2 | When the browser blocks sound, a big Play button covers the page; a tap starts the narration (BL-16146). | `audio.spec.ts` › narration is blocked before interaction, then plays after the big play button; unit `bloom-player-core.test.tsx` › reports forced pause… | tested | high | `bloom-player-controls.tsx`, `bloom-player-core.tsx` |
+| 6.3 | Narration recorded as Opus plays from the `.opus` files. | `audio.spec.ts` › narration marked as Opus requests the .opus file and plays to the end | tested | medium | `shared/narration.ts` |
+| 6.4 | Sentences play in the order that their tab indexes give. | unit `narration.test.ts` › sortAudioElements… (4 tests) | tested | medium | `shared/narration.ts` |
+| 6.5 | A box recorded as a whole highlights each sentence (or word) at its recorded time. | none | none | high | `shared/narration.ts` (`onSubElementHighlightTimeEnded`) |
+| 6.6 | A cover title split into phrases keeps its spaces while each phrase plays (TC 185). | `title-segment-spacing.spec.ts` (all) | tested | low | `shared/narration.ts` (`fixHighlighting`) |
+| 6.7 | The first second of a talking book's audio is not cut off when the book opens (BL-15220). | none | none | medium | `bloom-player-core.tsx`, `shared/narration.ts` |
+| 6.8 | The sentence being read scrolls into view in a long text box (BL-11679). | none | none | medium | `shared/narration.ts` (`scrollElementIntoView`) |
+| 6.9 | Turning the page stops the narration, video and music of the page left (BL-13905, BL-14341). | unit `narration.test.ts` › hidingPage stops shared sequential video playback (video only) | partly | high | `bloom-player-core.tsx`, `shared/narration.ts` (`hidingPage`) |
+| 6.10 | With image descriptions on, the player reads a picture's description and then the page's text; the eye button turns that off and on (TC 576). | `image-description-toggle.spec.ts` (both tests) | tested | medium | `shared/narration.ts` (`setIncludeImageDescriptions`), `imageDescriptionIcon.tsx`, `controlBar.tsx` |
+| 6.11 | Each picture whose description is playing is outlined in yellow, front cover included (TC 575, BL-15675). | `image-description-highlight.spec.ts` (TC 575) | tested | medium | `shared/narration.ts`, `bloom-player-content.less` |
+| 6.12 | The image-description button shows only in a book with recorded descriptions. | none | none | low | `bloom-player-core.tsx` (`doesBookHaveImageDescriptions`) |
+| 6.13 | Narration of a page already read, played again, keeps its highlighting as recorded. | unit `shared/narration.test.ts` › undoing what playing a sentence does… | tested | low | `shared/narration.ts` |
+
+## 7. Playing a book through by itself (autoplay)
+
+| # | Behavior | Test now | State | Cost | Source |
+|---|---|---|---|---|---|
+| 7.1 | A motion book in a landscape window plays each page's narration and turns the page by itself (`autoplay` default `motion`). | `motion.spec.ts` › …in a landscape window, a motion book's picture moves… then the page turns (TC 552) | tested | high | `bloom-player-core.tsx` (`playAudioAndAnimation`, `handlePageNarrationComplete`) |
+| 7.2 | `autoplay=yes` turns pages after the narration of any book; `autoplay=no` never does. | none | none | medium | `bloom-player-core.tsx` |
+| 7.3 | A page without narration stays for `defaultDuration` seconds before autoplay turns it. | unit `shared/pauseAfterNarration.test.ts` › a page without narration completes after its usual delay… | partly | low | `shared/narration.ts` |
+| 7.4 | `pauseAfterNarration` waits that long after the last sentence before autoplay turns the page; Pause holds it. | unit `shared/pauseAfterNarration.test.ts` (all) | tested | low | `shared/narration.ts` |
+| 7.5 | `autoplay-count` with `start-page` plays that many pages and stops. | none | none | low | `bloom-player-core.tsx` |
+| 7.6 | At the end of autoplay the player sends `playbackComplete` to the host. | `language-narration.spec.ts` (asserts the message after each play) | tested | medium | `externalContext.ts` |
+| 7.7 | Control messages from the host (`pause`, `resume`, `play`, `reset`) pause, resume only what the host paused, play, and go back to the start page. | `language-narration.spec.ts` (uses `play`, `pause`, `reset`; asserts narration, not the controls) | partly | medium | `bloom-player-controls.tsx` (`setExternalControlCallback`) |
+| 7.8 | The control actions `navigate-to-next-page` and `navigate-to-previous-page` turn the page. | none | none | low | `bloom-player-controls.tsx` (`handleControlMessage`) |
+| 7.9 | With `reportSoundLog`, the player sends Bloom the log of every sound it played. † Only Bloom's video publishing uses it, and Bloom's own tests could check it. | none | none | low | `videoRecordingSupport.ts` |
+
+## 8. Motion
+
+| # | Behavior | Test now | State | Cost | Source |
+|---|---|---|---|---|---|
+| 8.1 | In a landscape window a motion page's picture pans and zooms from its start to its end while the narration plays. | `motion.spec.ts` (TC 552, landscape) | tested | medium | `shared/animation.ts` |
+| 8.2 | In a portrait window the picture stays still and the page does not turn by itself. | `motion.spec.ts` (TC 552, portrait) | tested | medium | `shared/animation.ts`, `bloom-player-core.tsx` |
+| 8.3 | Pause freezes the motion, and Play resumes it (BL-7507). | none | none | medium | `shared/animation.ts` (`PauseAnimation`, `resumeAnimation`) |
+| 8.4 | A motion book's cover shows correctly and moves on by itself (BL-7828, BL-14275). | none | none | medium | `shared/animation.ts`, `bloom-player-core.tsx` |
+| 8.5 | Motion follows the narration's timing when a page has narration of several lengths (BL-9361). | none | none | low | `shared/animation.ts` |
+
+## 9. Video and sign language
+
+| # | Behavior | Test now | State | Cost | Source |
+|---|---|---|---|---|---|
+| 9.1 | Turning to a video page shows the video's first frame, paused, then it plays (TC 705). | `video-first-frame.spec.ts` (both video pages); unit `narration.test.ts` › showVideoFirstFrameWhenReady… (4 tests) | tested | high | `video.ts`, `shared/narration.ts` |
+| 9.2 | A click on a video pauses it; the Play and Replay buttons on the video play it again from where it stopped or from the start. | none | none | medium | `video.ts` (`handleVideoClick`, `handleReplayClick`) |
+| 9.3 | Several videos on a page play one after another, and a video that fails briefly is retried before an error shows. | unit `narration.test.ts` › playAllVideo… (5 tests) | partly | medium | `shared/narration.ts`, `video.ts` |
+| 9.4 | On a sign-language page the video and the narration both play, in order, before autoplay moves on. | none (`audio.spec.ts` uses the sign-language book for narration only) | none | medium | `video.ts`, `shared/narration.ts`, `bloom-player-core.tsx` (`handlePageVideoComplete`) |
+| 9.5 | An autoplay-blocked video plays after the reader taps (BL-16146). | unit `video.test.ts` › resumes autoplay-blocked sequence…, › autoplay-unblock priming… | partly | high | `video.ts` |
+| 9.6 | A video in a game's feedback (shown when the answer is right or wrong) plays only when it is shown (BL-15833). | unit `video.test.ts` › Video.pageHasVideo (4 tests, detection only) | partly | medium | `video.ts` |
+
+Note: Playwright's Chromium lacks H.264 and AAC. A video test can check the player's handling
+of play, pause and blocking; checking that the frames decode needs `channel: "chrome"`.
+
+## 10. Background music
+
+| # | Behavior | Test now | State | Cost | Source |
+|---|---|---|---|---|---|
+| 10.1 | Music starts on the page that sets it, goes on across the following pages, and stops at a page set to no music, whichever way the reader reaches the page (BL-7493, BL-7529, BL-7703). | none | none | medium | `music.ts` (`processAllMusicForBook`, `HandlePageVisible`) |
+| 10.2 | Pause stops the music, and Play resumes it (BL-9967, BL-10006). | none | none | medium | `music.ts`, `bloom-player-core.tsx` |
+| 10.3 | Music plays alongside narration without cutting off the end of a page's last recording (BL-17319). | none | none | medium | `music.ts`, `shared/narration.ts` |
+
+No test book has background music yet; this group needs one.
+
+## 11. Page size, rotation and fitting the window
+
+| # | Behavior | Test now | State | Cost | Source |
+|---|---|---|---|---|---|
+| 11.1 | The page is scaled to fill the window above the control bar, without scrolling, and is scaled again when the window is resized (BL-7454, BL-7705). | none | none | high | `bloom-player-controls.tsx` (`scalePageToWindow`) |
+| 11.2 | A book that may rotate (`data-bfcanrotate`) shows its landscape page size in a landscape window and its portrait size in a portrait window (BL-7536). | `motion.spec.ts` (asserts the `Device16x9Landscape` and `Device16x9Portrait` classes); unit `pageSizing.test.ts` › gives a rotatable book the device class… | tested | medium | `pageSizing.ts` |
+| 11.3 | A book that may not rotate keeps its page size in either window; `useOriginalPageSize` keeps it in any case. | unit `pageSizing.test.ts` › ignores the requested orientation…, › keeps the original page size… | tested | medium | `pageSizing.ts` |
+| 11.4 | The page is centred vertically unless `centerVertically=false`. † A declared layout choice. | none | none | low | `bloom-player-controls.tsx` |
+| 11.5 | `roundPageWidthToNearestK` and `roundMarginToNearestK` round the page's width and margins, for Reading App Builder (BL-11497). | unit `utilities/math.test.ts` › roundToNearestK (the rounding only) | partly | low | `bloom-player-controls.tsx`, `utilities/mathUtils.ts` |
+| 11.6 | Canvas elements (comic bubbles, games) keep their places when the page is scaled (BL-15140, BL-7929). | none | none | medium | `bloom-player-core.tsx`, `bloom-player-content.less` |
+
+## 12. Quizzes and activities
+
+| # | Behavior | Test now | State | Cost | Source |
+|---|---|---|---|---|---|
+| 12.1 | A comprehension quiz marks a right answer right and a wrong one wrong, with their sounds. | `activities.spec.ts` › clicking the correct quiz answer…, › clicking a wrong quiz answer…; `quiz-answer-click.spec.ts` (TC 747); `e2e/games` › Comprehension Quiz | tested | high | `activities/domActivities/SimpleCheckboxQuiz.ts` |
+| 12.2 | A quiz shown a second time plays an answer's sound once per click (BL-17217, BL-17299). | `activities.spec.ts` › a checkbox quiz shown again plays an answer's sound once per click; unit `SimpleCheckboxQuiz.test.ts` | tested | medium | `activities/domActivities/SimpleCheckboxQuiz.ts`, `activities/ActivityContext.ts` |
+| 12.3 | A quiz on the page shown when the startup window ends answers clicks (BL-17177). | `activities.spec.ts` › a quiz turned to during the player's startup window…, › a start-page quiz turned away from… | tested | medium | `activities/activityManager.ts`, `bloom-player-core.tsx` |
+| 12.4 | An old book's `questions.json` becomes quiz pages. | unit `bloom-player-core.test.tsx` › generates quiz pages from a legacy questions.json; unit `old-questions.test.ts` | partly | medium | `activities/legacyQuizHandling/` |
+| 12.5 | A quiz page, revisited, shows the answers that the reader chose, from data the host stored (`storePageData`, `restorePageData`). | none | none | medium | `page-api.ts`, `transientPageData.ts`, `externalContext.ts` |
+| 12.6 | An activity script from the book's folder loads and runs, also when it loads after the book is built. | `activities.spec.ts` › an activity script from the book's folder loads and runs, › an activity script that loads after the book is built still works | tested | medium | `activities/activityManager.ts`, `activities/loadDynamically.js` |
+| 12.7 | A widget page shows its widget from the book's folder, running, and answers clicks without turning the page (TC 539). | `widgets.spec.ts` (first two tests) | tested | medium | `activities/iframeActivity.ts` |
+| 12.8 | An activity or widget page that asks for no navigation hides the Next and Previous buttons, and a widget can turn the page by message. | `widgets.spec.ts` › a widget page that asks for no navigation hides… | partly | medium | `activities/activityManager.ts`, `bloom-player-core.tsx` |
+| 12.9 | `skipActivities` leaves activity pages out of the book. | unit `bloom-player-core.test.tsx` › omits activity pages when skipActivities is set | tested | low | `bloom-player-core.tsx` |
+| 12.10 | A Simple Choice activity (choose the word or the picture) marks choices right and wrong. | `e2e/games` › Choose Word from Image, › Choose Image from Word (nightly) | tested | medium | `activities/domActivities/SimpleDomChoice.ts` |
+
+## 13. Bloom 6.6 games (drag activities)
+
+These run nightly from `e2e/games/bloom-6.6-games.spec.ts` on `Bloom 6.6 Games`.
+
+| # | Behavior | Test now | State | Cost | Source |
+|---|---|---|---|---|---|
+| 13.1 | In each drag game (Drag Images to Targets, to Shadows, to Words, Match Word with Image, Drag Sound(s) to Word(s), Custom), the right answer is marked right, a wrong one wrong, Try Again starts over, and Show Answer puts each item on its target. | `e2e/games` › each game's three tests | tested | high | `shared/dragActivityRuntime.ts`, `activities/dragActivities/DragToDestination.ts` |
+| 13.2 | An item let go away from every target goes back; an item dropped on a full target sends the other back. | `e2e/games` › Drag Images to Targets (two tests) | tested | medium | `shared/dragActivityRuntime.ts` |
+| 13.3 | Each shadow target shows its picture's shadow, and targets show their boxes (BL-14709, BL-14710). | `e2e/games` › Drag Images to Shadows › each target shows the shadow of its picture (shadows only) | partly | medium | `shared/dragActivityRuntime.ts` |
+| 13.4 | Clicking a sound item plays its sound. | `e2e/games` › Drag Sound(s) to Word(s) › clicking a sound item plays its sound | tested | medium | `shared/dragActivityRuntime.ts` |
+| 13.5 | Order Words marks words in order right, out of order wrong, and Show Answer orders them. | `e2e/games` › Order Words (three tests) | tested | medium | `shared/dragActivityRuntime.ts` |
+| 13.6 | After a right or wrong answer, its sound plays and then the follow-up media, unless the reader left that state. | unit `shared/dragActivityRuntime.test.ts` › …media sequencing (3 tests) | tested | low | `shared/dragActivityRuntime.ts` |
+| 13.7 | A draggable video plays when dragged or tapped, not as soon as the page shows (BL-14661, BL-15833). | none | none | medium | `shared/dragActivityRuntime.ts`, `video.ts` |
+| 13.8 | Games made in Bloom 5.4 to 6.5 (the older drag-and-drop format) still play (`drag and drop games`, `Bloom5.4-activities`). | none (those books are used only for the language menu and the comprehension quiz) | none | medium | `shared/dragActivityRuntime.ts` |
+| 13.9 | A game's header shows above the game as in Bloom (BL-14753). † Mostly the book's CSS; a look, not logic. | none | none | low | book CSS |
+
+## 14. The host page
+
+| # | Behavior | Test now | State | Cost | Source |
+|---|---|---|---|---|---|
+| 14.1 | The player works inside an iframe and reports the book's properties (`reportBookProperties`) to the host. | `iframe-host.spec.ts` › works inside a host iframe and posts messages to the host; unit `bloom-player-core.test.tsx` › reports book properties…, › reports canRotate… | tested | high | `externalContext.ts`, `bloom-player-core.tsx` |
+| 14.2 | Inside Bloom Reader or an Android app (a `ParentProxy` object) and inside an iOS app (`webkit.messageHandlers`), messages go to the native host instead of `postMessage`. | unit `analyticsChannels.test.ts` › independent=false: sends a sendAnalytics message… (ParentProxy, analytics only) | partly | high | `externalContext.ts` (`sendMessageToHost`) |
+| 14.3 | A message from the host page (posted, or handed in by a native host) reaches the player whether it arrives as an object or as JSON text. | `language-narration.spec.ts` (JSON text only) | partly | medium | `externalContext.ts` (`receiveMessage`) |
+| 14.4 | Errors that the player catches are sent to the host as `logError`. † Diagnostic only. | none | none | low | `externalContext.ts` |
+
+## 15. Analytics
+
+| # | Behavior | Test now | State | Cost | Source |
+|---|---|---|---|---|---|
+| 15.1 | Opening a book reports "BookOrShelf opened" once, with the book's properties, to the host (`independent=false`) or to Segment (`independent`, the default). | `analytics.spec.ts` › reports BookOrShelf opened…, › queues BookOrShelf opened…; unit `analytics.test.tsx`, `analyticsChannels.test.ts` | tested | medium | `bloomPlayerAnalytics.tsx`, `externalContext.ts` |
+| 15.2 | "Pages Read" counts audio, video and other pages as they are shown, and is sent once when the last numbered page is read (BL-15851), or flushed when the page unloads part-way (BL-8804). | `analytics.spec.ts` › updates the Pages Read progress report…, › tracks Pages Read the moment…, › flushes a partial-read Pages Read report…; unit `bookInteraction.test.ts`, `analytics.test.tsx` | tested | medium | `bookInteraction.ts`, `bloomPlayerAnalytics.tsx` |
+| 15.3 | `readDuration` goes only to the `bloomlibrary` host. | `analytics.spec.ts` › strips readDuration…; unit `analyticsChannels.test.ts` | tested | low | `externalContext.ts` |
+| 15.4 | A comprehension score is reported once every quiz page is answered, and not before (BL-7885, BL-7932). | `analytics.spec.ts` › reports a comprehension score once every quiz page has been answered | tested | medium | `page-api.ts`, `bloomPlayerAnalytics.tsx` |
+| 15.5 | Reports carry the book's distribution source from its `.distribution` file (BL-8898). | unit `analytics.test.tsx` › includes distributionSource… | tested | low | `bloom-player-core.tsx`, `bookInfo.ts` |
+| 15.6 | Audio and video durations are counted, ignoring near-zero video durations, and audio on front or back matter adds time without a report (BL-7334). | unit `analytics.test.tsx` › media durations… (4 tests) | tested | low | `bloomPlayerAnalytics.tsx`, `bookInteraction.ts` |
+| 15.7 | Reading time is kept when the reader leaves the window and comes back. | none | none | low | `bloom-player-core.tsx` (`handleWindowBlur`, `handleWindowFocus`) |
+
+## 16. Browsers
+
+| # | Behavior | Test now | State | Cost | Source |
+|---|---|---|---|---|---|
+| 16.1 | The built bundle parses in Chrome 54 and uses no browser API missing from Chrome 54 or iOS 12.2. | `bundle-browser-support.spec.ts` (both tests) | tested | high | `vite.config.ts`, `package.json` `browserslist` |
+| 16.2 | Every test book shows a page and turns pages in a real Chrome 54. | `pnpm test:old-chromium` (`scripts/old-chromium-smoke.mjs`), in preflight, not CI | partly | high | all |
+| 16.3 | On an iPhone or iPad the page has the right width (BL-9296, BL-7448). | none | none | medium | `bloom-player-controls.tsx` (`getWindowSize`) |
+
+## Worth running in WebKit as well
+
+Every e2e test runs in Chromium only. Reading App Builder's iOS apps run the player in
+WKWebView, and Bloom Library's readers use Safari, so these behaviors would be worth a second
+Playwright project with `devices["iPhone 13"]` or `devices["Desktop Safari"]` (WebKit).
+Playwright's WebKit is close to Safari but is not WKWebView; it still catches most of what
+differs.
+
+- **Sound that the browser blocks** (6.2, 9.5): Safari's autoplay rules differ from Chrome's,
+  and this is where BL-16146 came from.
+- **Video first frame and playback** (9.1 to 9.3): `playsinline`, muted priming and the
+  transparent poster behave differently in WebKit; WebKit plays H.264, which Playwright's
+  Chromium cannot.
+- **Fitting the page to the window** (11.1, 16.3): the iOS width workaround in
+  `getWindowSize` runs only there.
+- **Swipes, taps and scroll bars on a touch screen** (2.3, 2.9, 2.10, 12.1): touch events and
+  scrolling are where iOS bugs were found before (BL-7465, BL-7510).
+- **Drag games** (13.1, 13.2): pointer events and transforms on canvas elements.
+- **Messages to a native iOS host** (14.2): `webkit.messageHandlers` exists only in WebKit;
+  a test can stub it there.
+- **Full screen** (4.7): WebKit's full-screen API differs, and iPhones have none.
+
+Motion (CSS animation), languages, links and analytics depend little on the engine and need
+not run twice.
+
+## Where this list came from
+
+It was made from `src/` at master 42a9212c28, the URL parameters that
+`InitBloomPlayerControls` reads, the messages in `externalContext.ts` and
+`bloom-player-controls.tsx`, the books in `public/testBooks`, every e2e and unit test, and the
+fixed Bloom Player bugs in YouTrack (bugs whose summary names the player, resolved), which
+show what has broken before.
