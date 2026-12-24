@@ -169,11 +169,12 @@ of play, pause and blocking; checking that the frames decode needs `channel: "ch
 
 | # | Behavior | Test now | State | Cost | Source |
 |---|---|---|---|---|---|
-| 10.1 | Music starts on the page that sets it, goes on across the following pages, and stops at a page set to no music, whichever way the reader reaches the page (BL-7493, BL-7529, BL-7703). | none | none | medium | `music.ts` (`processAllMusicForBook`, `HandlePageVisible`) |
-| 10.2 | Pause stops the music, and Play resumes it (BL-9967, BL-10006). | none | none | medium | `music.ts`, `bloom-player-core.tsx` |
-| 10.3 | Music plays alongside narration without cutting off the end of a page's last recording (BL-17319). | none | none | medium | `music.ts`, `shared/narration.ts` |
+| 10.1 | Music starts on the page that sets it, goes on across the following pages, and stops at a page set to no music, whichever way the reader reaches the page (BL-7493, BL-7529, BL-7703). | `background-music.spec.ts` › turning forward, the music starts on the page that sets it, goes on across the next page, and stops at a page set to no music; › turning backward, the music plays on the pages that have it and stops before the page that sets it; › a page that goes on with the music plays it when the book opens there (the book turning the page by itself: row 10.3's test) | tested | medium | `music.ts` (`processAllMusicForBook`, `HandlePageVisible`) |
+| 10.2 | Pause stops the music, and Play resumes it (BL-9967, BL-10006). | `background-music.spec.ts` › on a page with music and no narration, Pause stops the music and Play resumes it, also after a page turn while paused; `play-pause.spec.ts` › Pause stops a motion page's narration, music and motion, and Play resumes each where it stopped | tested | medium | `music.ts`, `bloom-player-core.tsx` |
+| 10.3 | Music plays alongside narration without cutting off the end of a page's last recording (BL-17319). | `background-music.spec.ts` › music plays alongside a page's narration, which plays to its end before the book turns the page | tested | medium | `music.ts`, `shared/narration.ts` |
 
-No test book has background music yet; this group needs one.
+`motion-talking-book` carries the music: its page index 5 starts it, the inside back cover goes
+on with it, and the outside back cover is set to no music (`data-backgroundaudio="none"`).
 
 ## 11. Page size, rotation and fitting the window
 
