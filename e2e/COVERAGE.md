@@ -103,7 +103,7 @@ No test book is right-to-left yet; 2.8 and 5.10 need one.
 | 5.3 | A book in one language shows no language button. † Declared by one condition. | none | none | low | `controlBar.tsx` |
 | 5.4 | `lang` opens the book in that language, and `videoSettings` can choose it too (BL-8289). | none | none | medium | `bloom-player-controls.tsx` |
 | 5.5 | After a change of language, the cover no longer shows the book's first-language name and topic (BL-11133, BL-9384). | none | none | low | `langVisibility.ts` |
-| 5.6 | Narration plays the chosen language's recordings after a change (BL-7301, BL-17227). | `language-narration.spec.ts` › a video preview plays the narration of the language chosen last (in video-preview mode only) | partly | high | `shared/narration.ts`, `bloom-player-core.tsx` |
+| 5.6 | Narration plays the chosen language's recordings after a change (BL-7301, BL-17227). | `language-narration.spec.ts` › a video preview plays the narration of the language chosen last; › a reader who chooses another language hears that language's narration | tested | high | `shared/narration.ts`, `bloom-player-core.tsx` |
 | 5.7 | Comic bubbles switch to the layout saved for the chosen language. | none | none | medium | `langVisibility.ts` (bubble alternates) |
 | 5.8 | A Simple Choice activity shows its choices in the chosen language (BL-13632). | none | none | medium | `activities/domActivities/SimpleDomChoice.ts`, `langVisibility.ts` |
 | 5.9 | The menu names each language by its own name (autonym), also for codes such as `zh-CN` (BL-8268). | unit `bookInfo.test.ts` (part) | partly | low | `autonyms.ts`, `langData.ts` |
@@ -113,18 +113,18 @@ No test book is right-to-left yet; 2.8 and 5.10 need one.
 
 | # | Behavior | Test now | State | Cost | Source |
 |---|---|---|---|---|---|
-| 6.1 | A talking book reads each sentence aloud in turn and highlights the sentence being read. | `audio.spec.ts` › narration is blocked before interaction… (one highlight, one audio playing); `language-narration.spec.ts` (file order) | partly | high | `shared/narration.ts` |
+| 6.1 | A talking book reads each sentence aloud in turn and highlights the sentence being read. | `narration.spec.ts` › a talking book reads each sentence of a box in turn, highlighting only the one being read | tested | high | `shared/narration.ts` |
 | 6.2 | When the browser blocks sound, a big Play button covers the page; a tap starts the narration (BL-16146). | `audio.spec.ts` › narration is blocked before interaction, then plays after the big play button; unit `bloom-player-core.test.tsx` › reports forced pause… | tested | high | `bloom-player-controls.tsx`, `bloom-player-core.tsx` |
 | 6.3 | Narration recorded as Opus plays from the `.opus` files. | `audio.spec.ts` › narration marked as Opus requests the .opus file and plays to the end | tested | medium | `shared/narration.ts` |
 | 6.4 | Sentences play in the order that their tab indexes give. | unit `narration.test.ts` › sortAudioElements… (4 tests) | tested | medium | `shared/narration.ts` |
-| 6.5 | A box recorded as a whole highlights each sentence (or word) at its recorded time. | none | none | high | `shared/narration.ts` (`onSubElementHighlightTimeEnded`) |
+| 6.5 | A box recorded as a whole highlights each sentence (or word) at its recorded time. | `narration.spec.ts` › a box recorded as a whole highlights each of its segments at its recorded time | tested | high | `shared/narration.ts` (`onSubElementHighlightTimeEnded`) |
 | 6.6 | A cover title split into phrases keeps its spaces while each phrase plays (TC 185). | `title-segment-spacing.spec.ts` (all) | tested | low | `shared/narration.ts` (`fixHighlighting`) |
-| 6.7 | The first second of a talking book's audio is not cut off when the book opens (BL-15220). | none | none | medium | `bloom-player-core.tsx`, `shared/narration.ts` |
-| 6.8 | The sentence being read scrolls into view in a long text box (BL-11679). | none | none | medium | `shared/narration.ts` (`scrollElementIntoView`) |
-| 6.9 | Turning the page stops the narration, video and music of the page left (BL-13905, BL-14341). | unit `narration.test.ts` › hidingPage stops shared sequential video playback (video only) | partly | high | `bloom-player-core.tsx`, `shared/narration.ts` (`hidingPage`) |
+| 6.7 | The first second of a talking book's audio is not cut off when the book opens (BL-15220). | `narration.spec.ts` › a talking book opened on its cover / on an inner page plays its first recording from its very start (that it starts at 0, unmuted, never moved, and plays as one stretch; BL-15220 itself came from the reporter's computer) | tested | medium | `bloom-player-core.tsx`, `shared/narration.ts` |
+| 6.8 | The sentence being read scrolls into view in a long text box (BL-11679). | `narration.spec.ts` › the sentence being read scrolls into view in a text box too small for its text | tested | medium | `shared/narration.ts` (`scrollElementIntoView`) |
+| 6.9 | Turning the page stops the narration, video and music of the page left (BL-13905, BL-14341). | `leaving-a-page.spec.ts` (all three: narration and its sentences not yet read, video, and music when the page turned to has none; music that goes on across pages is 10.1); unit `narration.test.ts` › hidingPage stops shared sequential video playback | tested | high | `bloom-player-core.tsx`, `shared/narration.ts` (`hidingPage`) |
 | 6.10 | With image descriptions on, the player reads a picture's description and then the page's text; the eye button turns that off and on (TC 576). | `image-description-toggle.spec.ts` (both tests) | tested | medium | `shared/narration.ts` (`setIncludeImageDescriptions`), `imageDescriptionIcon.tsx`, `controlBar.tsx` |
 | 6.11 | Each picture whose description is playing is outlined in yellow, front cover included (TC 575, BL-15675). | `image-description-highlight.spec.ts` (TC 575) | tested | medium | `shared/narration.ts`, `bloom-player-content.less` |
-| 6.12 | The image-description button shows only in a book with recorded descriptions. | none | none | low | `bloom-player-core.tsx` (`doesBookHaveImageDescriptions`) |
+| 6.12 | The image-description button shows only in a book with recorded descriptions. | `image-description-button.spec.ts` (all three) | tested | low | `bloom-player-core.tsx` (`doesBookHaveImageDescriptions`) |
 | 6.13 | Narration of a page already read, played again, keeps its highlighting as recorded. | unit `shared/narration.test.ts` › undoing what playing a sentence does… | tested | low | `shared/narration.ts` |
 
 ## 7. Playing a book through by itself (autoplay)

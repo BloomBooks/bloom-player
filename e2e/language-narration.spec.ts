@@ -7,6 +7,8 @@ import { PlayerPage } from "./playerPage";
 // new html, so the player must then read the sentences of the page as it is now shown,
 // even when Play comes at once: finishUp(false) re-shows the page only 200 ms after the
 // change, so each Play here is sent in the same browser task as the language choice.
+// The last test checks the same for a reader outside a video preview, who chooses the
+// language from the menu while the book plays on its own.
 
 // Page index 4 is the book's only content page: one narrated English sentence and one
 // narrated French sentence.
@@ -119,5 +121,49 @@ test("a video preview plays the narration of the language chosen last", async ({
     await forgetWhatWasNoted(page);
     await chooseLanguageAndPlayAtOnce(player, "English");
     await player.shouldSeePageText("This is the English sentence.");
+    await expectNarrationOf(page, "en-sentence-1.mp3", "fr-sentence-1.mp3");
+});
+
+// Outside a video preview, the player reads the page aloud on its own when the book opens,
+// and reads it again in the language that the reader chooses from the language menu.
+async function chooseLanguage(player: PlayerPage, name: string) {
+    await player.languageMenuButton().click();
+    const dialog = player.page.getByRole("dialog");
+    await dialog.locator("label", { hasText: name }).click();
+    await expect(dialog).not.toBeVisible();
+}
+
+test("a reader who chooses another language hears that language's narration", async ({
+    page,
+}) => {
+    await noteNarrationAndHostMessages(page);
+    const player = new PlayerPage(page);
+    await player.gotoBook(kBookUrl, { "start-page": kContentPageIndex });
+    await player.shouldSeePageText("This is the English sentence.");
+    await expect
+        .poll(() => page.evaluate(() => (window as any).__narrationPlayed))
+        .toContain("en-sentence-1.mp3");
+
+    await forgetWhatWasNoted(page);
+    await chooseLanguage(player, "French");
+    await player.shouldSeePageText("Voici la phrase en français.");
+    await expect
+        .poll(() => page.evaluate(() => (window as any).__narrationPlayed), {
+            timeout: 10_000,
+        })
+        .toContain("fr-sentence-1.mp3");
+    await expect(
+        player.activePage().locator("#fr-sentence-1.ui-audioCurrent"),
+    ).toBeVisible();
+    await expectNarrationOf(page, "fr-sentence-1.mp3", "en-sentence-1.mp3");
+
+    await forgetWhatWasNoted(page);
+    await chooseLanguage(player, "English");
+    await player.shouldSeePageText("This is the English sentence.");
+    await expect
+        .poll(() => page.evaluate(() => (window as any).__narrationPlayed), {
+            timeout: 10_000,
+        })
+        .toContain("en-sentence-1.mp3");
     await expectNarrationOf(page, "en-sentence-1.mp3", "fr-sentence-1.mp3");
 });
