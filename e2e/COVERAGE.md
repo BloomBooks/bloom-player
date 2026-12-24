@@ -84,9 +84,9 @@ No test book is right-to-left yet; 2.8 and 5.10 need one.
 |---|---|---|---|---|---|
 | 4.1 | `start-page` opens the book at that page (also with non-ASCII digits). | `url-params.spec.ts` › start-page opens the book at the requested page; unit `utilities/math.test.ts` › normalizeDigits | tested | medium | `bloom-player-controls.tsx` |
 | 4.2 | `hideNavButtons` disables the Next and Previous buttons. | `url-params.spec.ts` › hideNavButtons hides the page-turning buttons | tested | low | `bloom-player-core.tsx` |
-| 4.3 | The Play/Pause button pauses whatever plays on the page (narration, video, music, motion) and resumes it where it stopped (BL-7211, BL-7306, BL-7507, BL-9967, BL-10006). | none | none | high | `controlBar.tsx`, `bloom-player-core.tsx` (`handlePausePlay`, `pauseAllMultimedia`) |
-| 4.4 | The space bar pauses and resumes. | none | none | low | `bloom-player-controls.tsx` (keydown) |
-| 4.5 | `paused=true` opens the book paused. | none (`language-narration.spec.ts` uses it, and sends Play at once) | none | low | `bloom-player-controls.tsx` |
+| 4.3 | The Play/Pause button pauses whatever plays on the page (narration, video, music, motion) and resumes it where it stopped (BL-7211, BL-7306, BL-7507, BL-9967, BL-10006). | `play-pause.spec.ts` › Pause stops a motion page's narration, music and motion, and Play resumes each where it stopped; › Pause stops a video, and Play resumes it where it stopped | tested | high | `controlBar.tsx`, `bloom-player-core.tsx` (`handlePausePlay`, `pauseAllMultimedia`) |
+| 4.4 | The space bar pauses and resumes. | `play-pause.spec.ts` › the space bar pauses the narration without turning the page, and resumes it | tested | low | `bloom-player-controls.tsx` (keydown) |
+| 4.5 | `paused=true` opens the book paused. | `play-pause.spec.ts` › paused=true opens a motion page with nothing playing and the picture still at its start, until Play | tested | low | `bloom-player-controls.tsx` |
 | 4.6 | With `allowToggleAppBar`, a click on the page hides or shows the control bar, the page rescales to fit, and the player sends `hideNavBar` or `showNavBar` to the host; `initiallyShowAppBar=false` starts without it. A click on a quiz answer does not toggle it (BL-7533). | none | none | medium | `bloom-player-controls.tsx` (`onContentClick`), `externalContext.ts` |
 | 4.7 | The full-screen button enters and leaves full screen; `hideFullScreenButton` removes it (BL-8834). | none | none | low | `controlBar.tsx` |
 | 4.8 | Each button that `extraButtons` asks for shows with its icon and title, and a click sends its id to the host. | none | none | low | `bloom-player-controls.tsx` (`getExtraButtons`), `controlBar.tsx` |
@@ -147,9 +147,9 @@ No test book is right-to-left yet; 2.8 and 5.10 need one.
 |---|---|---|---|---|---|
 | 8.1 | In a landscape window a motion page's picture pans and zooms from its start to its end while the narration plays. | `motion.spec.ts` (TC 552, landscape) | tested | medium | `shared/animation.ts` |
 | 8.2 | In a portrait window the picture stays still and the page does not turn by itself. | `motion.spec.ts` (TC 552, portrait) | tested | medium | `shared/animation.ts`, `bloom-player-core.tsx` |
-| 8.3 | Pause freezes the motion, and Play resumes it (BL-7507). | none | none | medium | `shared/animation.ts` (`PauseAnimation`, `resumeAnimation`) |
-| 8.4 | A motion book's cover shows correctly and moves on by itself (BL-7828, BL-14275). | none | none | medium | `shared/animation.ts`, `bloom-player-core.tsx` |
-| 8.5 | Motion follows the narration's timing when a page has narration of several lengths (BL-9361). | none | none | low | `shared/animation.ts` |
+| 8.3 | Pause freezes the motion, and Play resumes it (BL-7507). | `play-pause.spec.ts` › Pause stops a motion page's narration, music and motion, and Play resumes each where it stopped | tested | medium | `shared/animation.ts` (`PauseAnimation`, `resumeAnimation`) |
+| 8.4 | A motion book's cover shows correctly and moves on by itself (BL-7828, BL-14275). | `motion.spec.ts` › …a motion book's cover shows its title and picture, reads its narration, and moves on by itself; › …Next during a motion page's narration turns one page, and the next motion page shows its picture. The cover is checked as Bloom Reader 2 shows it, with its title; BL-7828 asks whether it should instead show only the picture, as Bloom Reader 1.3 did, and no decision on that is recorded | tested | medium | `shared/animation.ts`, `bloom-player-core.tsx` |
+| 8.5 | Motion follows the narration's timing when a page has narration of several lengths (BL-9361). | `motion.spec.ts` › …each motion page's motion lasts as long as that page's narration | tested | low | `shared/animation.ts` |
 
 ## 9. Video and sign language
 
