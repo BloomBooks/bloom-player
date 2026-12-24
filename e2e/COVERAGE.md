@@ -244,7 +244,7 @@ These run nightly from `e2e/games/bloom-6.6-games.spec.ts` on `Bloom 6.6 Games`.
 | # | Behavior | Test now | State | Cost | Source |
 |---|---|---|---|---|---|
 | 16.1 | The built bundle parses in Chrome 54 and uses no browser API missing from Chrome 54 or iOS 12.2. | `bundle-browser-support.spec.ts` (both tests) | tested | high | `vite.config.ts`, `package.json` `browserslist` |
-| 16.2 | Every test book shows a page and turns pages in a real Chrome 54. | `pnpm test:old-chromium` (`scripts/old-chromium-smoke.mjs`), in preflight and in the nightly workflow (step "Run old Chrome smoke test", under `xvfb-run`; its output is in the nightly-test-results artifact as `old-chromium.log`) | tested | high | all |
+| 16.2 | Every test book shows a page and turns pages in a real Chrome 54. | `pnpm test:old-chromium` (`scripts/old-chromium-smoke.mjs`), in preflight and in the nightly workflow (its job "old_chromium", on Windows, since the Linux build of Chrome 54 cannot start on ubuntu-latest for want of `libgconf-2.so.4`; its output is the old-chromium-log artifact, and the nightly report has a line for it) | tested | high | all |
 | 16.3 | On an iPhone or iPad the page has the right width (BL-9296, BL-7448). | `page-fitting.spec.ts` › on an iPhone › the page fits the window of an iPhone, held upright and turned on its side; › on an iPad › the same (devices "iPhone 13" and "iPad (gen 7)", in Chromium and WebKit). Playwright's WebKit reports `navigator.platform` as "Win32" or "Linux", so each test sets the device's platform, which sends `getWindowSize` down its iOS path (taking the player out of the document while it measures); the tests check that the page then fits the window, held upright and on its side, and that the player is back in the document. Playwright's WebKit does not have iOS's width bug itself, so whether that path still works around it on a real iPhone needs a device | partly | medium | `bloom-player-controls.tsx` (`getWindowSize`) |
 
 ## Running in WebKit
@@ -262,7 +262,9 @@ What runs in WebKit:
 - **Sound that the browser blocks** (6.2, 9.5): `audio.spec.ts` › narration is blocked before
   interaction…, and both tests of `video-autoplay-blocked.spec.ts`.
 - **Video playback** (9.2, 9.3): `video-controls.spec.ts` and the three tests of
-  `video-sequence.spec.ts`.
+  `video-sequence.spec.ts`. `video-controls.spec.ts` skips itself in WebKit on Linux, so it runs
+  in WebKit on a Windows machine but not in the nightly: on the nightly's Linux runner, WebKit went on
+  advancing a paused video's `currentTime` (from 0.39 to 0.52 in half a second, on all three tries).
 - **Fitting the page to the window** (11.1, 16.3): `page-fitting.spec.ts` › the page fills the
   window…, and the iPhone and iPad tests (which set their own device).
 - **Scroll bars, and quizzes** (2.9, 2.10, 12.1): `scroll-without-swipe.spec.ts`, the mouse test

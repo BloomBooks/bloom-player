@@ -40,7 +40,9 @@ const suites = [
         junit: "games-junit.xml",
         json: "games-results.json",
     },
-    // A suite with no `junit` writes no results file; its step's outcome is all that it reports.
+    // A suite with no `junit` writes no results file; its outcome is all that it reports. The old
+    // Chrome smoke test runs in a job of its own on Windows, so OLD_CHROMIUM holds that job's
+    // result, and the nightly job's step timings have no time for it.
     {
         label: "Old Chrome smoke test",
         step: "Run old Chrome smoke test",
