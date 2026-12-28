@@ -238,9 +238,14 @@ export function reviewPanel(page: Page): Locator {
     return player(page).getByRole("complementary", { name: "Comments" });
 }
 
-/** The thread in the panel that has this text in it. */
+/** The thread in the panel that has a comment with this text in it. A box's text is part of the
+ * thread's text, so the thread is found by its comments, and not by what is typed in a box. */
 export function reviewThread(page: Page, text: string): Locator {
-    return reviewPanel(page).locator("section").filter({ hasText: text });
+    return reviewPanel(page)
+        .locator("section")
+        .filter({
+            has: player(page).locator(".comment .body", { hasText: text }),
+        });
 }
 
 export async function openReviewPanel(page: Page): Promise<void> {
