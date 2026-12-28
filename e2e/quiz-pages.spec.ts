@@ -209,8 +209,8 @@ test.describe("a quiz page shown again", () => {
         // A host such as Bloom Reader keeps what the player sends it as storePageData messages,
         // and gives it all back in a restorePageData message when it opens the book again. Here
         // the host is a stand-in for Bloom Reader's ParentProxy, which notes what the player
-        // stores. It gives the data back with postMessage, as a host page does: Bloom Reader's own
-        // way, window.BloomPlayer.receiveMessage, is missing from the built player (BL-17635).
+        // stores. It gives the data back with postMessage, as a host page does. Bloom Reader's own
+        // way, window.BloomPlayer.receiveMessage, reaches the same handler (host-messages.spec.ts).
         await page.addInitScript(() => {
             const w = window as unknown as {
                 ParentProxy: object;

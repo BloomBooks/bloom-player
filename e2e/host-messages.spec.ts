@@ -37,6 +37,15 @@ const sendControl = (page: Page, message: object) =>
         message,
     );
 
+// Hands a control message in as Bloom Reader does, by running this script in
+// its WebView with the message's JSON text (ReaderActivity.postMessageToPlayer).
+const sendControlAsNativeHost = (page: Page, message: object) =>
+    page.evaluate(
+        `window.BloomPlayer.receiveMessage(${JSON.stringify(
+            JSON.stringify({ ...message, messageType: "control" }),
+        )})`,
+    );
+
 // The icon that the Play/Pause button shows: "Pause" while the book plays,
 // and "Read Aloud" while it is paused, in a book with narration
 // (bloom-player-controls.tsx).
@@ -58,22 +67,33 @@ const shouldShowPage = (player: PlayerPage, pageClass: string) =>
     expect(player.activePage()).toHaveClass(new RegExp(`\\b${pageClass}\\b`));
 
 test.describe("control messages from the host", () => {
-    test("pause stops the book, and resume plays it again", async ({
-        page,
-    }) => {
-        const player = new PlayerPage(page);
-        await player.gotoBook(kTalkingBookUrl, {
-            "start-page": kContentPageIndex,
+    // Bloom Reader sends pause when the app goes to the background and resume
+    // when it comes back, through its window.BloomPlayer.receiveMessage call
+    // (BL-17635).
+    for (const { via, send } of [
+        { via: "posted", send: sendControl },
+        {
+            via: "window.BloomPlayer.receiveMessage",
+            send: sendControlAsNativeHost,
+        },
+    ]) {
+        test(`pause stops the book, and resume plays it again (${via})`, async ({
+            page,
+        }) => {
+            const player = new PlayerPage(page);
+            await player.gotoBook(kTalkingBookUrl, {
+                "start-page": kContentPageIndex,
+            });
+            await expect(pauseIcon(player)).toBeVisible();
+
+            await send(page, { pause: true });
+            await expect(playIcon(player)).toBeVisible();
+            await expect.poll(() => narrationIsPlaying(page)).toBe(false);
+
+            await send(page, { resume: true });
+            await expect(pauseIcon(player)).toBeVisible();
         });
-        await expect(pauseIcon(player)).toBeVisible();
-
-        await sendControl(page, { pause: true });
-        await expect(playIcon(player)).toBeVisible();
-        await expect.poll(() => narrationIsPlaying(page)).toBe(false);
-
-        await sendControl(page, { resume: true });
-        await expect(pauseIcon(player)).toBeVisible();
-    });
+    }
 
     test("resume leaves a book paused that the reader paused, and play plays it", async ({
         page,
@@ -142,26 +162,6 @@ test.describe("control messages from the host", () => {
             controlAction: "navigate-to-previous-page",
         });
         await shouldShowPage(player, "insideFrontCover");
-    });
-
-    // Bloom Reader hands its messages in by running this script in its
-    // WebView (ReaderActivity.postMessageToPlayer), with the JSON text of the
-    // message. The Vite build stopped defining window.BloomPlayer, so the
-    // script throws and the player never pauses (BL-17635).
-    test("a native host's window.BloomPlayer.receiveMessage reaches the player", async ({
-        page,
-    }) => {
-        test.fail(true, "BL-17635: window.BloomPlayer is undefined");
-        const player = new PlayerPage(page);
-        await player.gotoBook(kTalkingBookUrl, {
-            "start-page": kContentPageIndex,
-        });
-        await expect(pauseIcon(player)).toBeVisible();
-
-        await page.evaluate(
-            'window.BloomPlayer.receiveMessage("{\\"messageType\\":\\"control\\", \\"pause\\":true}")',
-        );
-        await expect(playIcon(player)).toBeVisible();
     });
 });
 
