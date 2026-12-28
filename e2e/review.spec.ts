@@ -90,15 +90,23 @@ test("someone comments, highlights, replies, edits, resolves and deletes", async
         ).toBeLessThan(15),
     );
 
-    await thread.getByRole("textbox", { name: "Reply" }).fill("In two places");
-    await thread.getByRole("textbox", { name: "Reply" }).press("Enter");
+    const replyBox = thread.getByRole("textbox", { name: "Reply" });
+    await replyBox.fill("In two places");
+    await replyBox.press("Enter");
+    // A textarea's text is part of the thread's text, so the thread contains "In two places" from
+    // the moment it is typed. The reply gets an Edit button of its own once the server has taken it.
+    await expect(thread.getByRole("button", { name: "Edit" })).toHaveCount(2);
     await expect(thread).toContainText("In two places");
 
+    // `thread` finds the thread by the first comment's body, "A misspelled word", which an open
+    // edit box replaces, so the test edits the reply, the last comment.
     await thread.getByRole("button", { name: "Edit" }).last().click();
-    await thread
-        .getByRole("textbox", { name: "Edit comment" })
-        .fill("In three places");
+    const editBox = thread.getByRole("textbox", { name: "Edit comment" });
+    await editBox.fill("In three places");
     await thread.getByRole("button", { name: "Save" }).click();
+    // The edit box holds "In three places", so the thread contains it before the server has taken
+    // the change; the box goes once the server has.
+    await expect(editBox).toBeHidden();
     await expect(thread).toContainText("In three places");
     await expect(thread).toContainText("(edited)");
 
