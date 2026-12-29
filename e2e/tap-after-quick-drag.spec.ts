@@ -115,6 +115,9 @@ for (const { name, checked, settings } of kButtons) {
         const buttons = buttonsOfShownPage(page);
         if (checked) await giveWrongAnswer(page);
         await expect(buttons[name]).toBeVisible();
+        // Buttons that have just come do nothing for a moment (src/shared/doubleTap.ts). A reader is slower than
+        // that, and this test may not be.
+        await expect(buttons[name]).not.toHaveAttribute("data-waits");
         const piece = player.activePage().locator("[data-draggable-id]").last();
         const id = await piece.getAttribute("data-draggable-id");
         const target = player.activePage().locator(`[data-target-of="${id}"]`);
@@ -286,7 +289,9 @@ test("a finger still scrolls a text box that is too full, and a box that the bro
     for (const box of [fullTextBox, page.locator(".test-scroller")]) {
         const { x, y } = await middleOf(box);
 
-        await dragQuicklyThenTap(page, box, { x, y: y - 60 });
+        // Far, because Chrome scrolls less than the finger moves: it takes the first part of the drag to find out
+        // that this is one, and leaves moves out when the machine is busy.
+        await dragQuicklyThenTap(page, box, { x, y: y - 160 });
 
         await expect
             .poll(() => box.evaluate((e) => e.scrollTop), {
