@@ -45,15 +45,43 @@ import {
 } from "./gamePagePlay";
 import { setCheckButtonEnabled } from "./checkButton";
 import {
+    getShownPlaceOf,
+    getThingsInDrawersInOrder,
+    isInDrawer,
+    isOverItsDrawer,
+    isPieceOutOfDrawer,
+    forgetUsedItems,
+    letGoOfPiece,
+    markItemUsed,
+    revealInDrawer,
+    scrollDrawersToStart,
+    shuffleDrawers,
+    startDrawers,
+    stopDrawers,
+    takeOutOfDrawer,
+} from "./gameDrawerPlay";
+import {
     getDirectionOf,
     isPageRightToLeft,
     markDirectionOfGamePage,
     removeDirectionMarks,
 } from "./gamePageDirection";
 import { kGameScriptAttribute, readGamePageSettings } from "./gamePageSettings";
+import { getDrawerOf, getDrawerOptions } from "./gameDrawer";
+import {
+    holdGameButtons,
+    holdGameButtonsAfterNext,
+    releaseGameButtons,
+} from "./doubleTap";
+import { placeGameButtons } from "./gameButtonsPlace";
+import { kPressedAttribute, listenForPresses } from "./pressFeedback";
+import { startGettingAttention, stopGettingAttention } from "./getAttention";
+import { isResultShowing } from "./resultScreen";
+import { decideTapOnPiece } from "./tapOnPiece";
 import {
     doesPageShuffleOptions,
     drawPlacesForOptions,
+    shuffleEvenly,
 } from "./optionShuffling";
 import {
     clearSelection,
@@ -100,7 +128,7 @@ let positionsToRestore = new Map<string, { x: string; y: string }>();
 let startPositions = new Map<string, { x: string; y: string }>();
 // The numbers that this play of the page draws its order of options from.
 let randomForPlay: () => number = Math.random;
-// On a page that has shuffled its choices, the choices in the order of their places.
+// On a page that has shuffled its choices, or has some in a drawer, the choices in the order of their places.
 let choicesInPlaceOrder: HTMLElement[] = [];
 // The pieces that savePositions recorded, and the start of each piece that code added to the page
 // later (prepareDraggables). An added piece is left out of the keys, so that one added among pieces
@@ -151,26 +179,52 @@ const savePositions = (page: HTMLElement) => {
     startPositions = positionsToRestore;
 };
 // On a page whose settings ask for that, puts its options (which are where the author put them) in a new
-// random order, where they then start.
+// random order, where they then start. Those in a drawer trade places with others in that drawer.
 const shuffleOptionsIfAsked = (page: HTMLElement) => {
     choicesInPlaceOrder = [];
-    if (!doesPageShuffleOptions(page)) return;
     const isMultipleChoice = isMultipleChoicePage(page);
+    if (!doesPageShuffleOptions(page)) {
+        if (isMultipleChoice && getThingsInDrawersInOrder().length > 0) {
+            choicesInPlaceOrder = getChoices(page)
+                .filter((choice) => !isInDrawer(choice))
+                .concat(getThingsInDrawersInOrder().filter(isChoice));
+        }
+        return;
+    }
     const options = (
         isMultipleChoice
             ? getChoices(page)
             : Array.from(
                   page.querySelectorAll<HTMLElement>("[data-draggable-id]"),
               )
-    ).filter((option) => !option.classList.contains("bloom-unused-in-lang"));
+    ).filter(
+        (option) =>
+            !option.classList.contains("bloom-unused-in-lang") &&
+            !isInDrawer(option),
+    );
+    shuffleDrawers(
+        (thing) =>
+            isMultipleChoice
+                ? isChoice(thing)
+                : thing.hasAttribute("data-draggable-id"),
+        (things) => shuffleEvenly(things, randomForPlay),
+    );
     const placed = drawPlacesForOptions(options, randomForPlay);
     placed.forEach(({ option, place }) => {
         option.style.left = place.x;
         option.style.top = place.y;
     });
     if (isMultipleChoice) {
-        choicesInPlaceOrder = placed.map(({ option }) => option);
+        choicesInPlaceOrder = placed
+            .map(({ option }) => option)
+            .concat(getThingsInDrawersInOrder().filter(isChoice));
     }
+    recordStartPositions(page);
+};
+
+const isChoice = (elt: HTMLElement) => elt.classList.contains("game-choice");
+
+const recordStartPositions = (page: HTMLElement) => {
     startPositions = new Map();
     forEachOptionWithKey(page, (elt, key) =>
         startPositions.set(key, { x: elt.style.left, y: elt.style.top }),
@@ -269,8 +323,22 @@ export function prepareActivity(
     savePositions(page);
     // Before the options are shuffled, which makes room for the choices' radio buttons.
     markDirectionOfGamePage(page);
+    // Puts the things in the page's drawers where they stand now, which the page may not have right.
+    startDrawers(page, {
+        isItem: (thing) =>
+            thing.hasAttribute("data-draggable-id") ||
+            isChoice(thing) ||
+            page.hasAttribute(kGameScriptAttribute),
+        playSoundOf: playAnySoundOf,
+        tapPiece,
+    });
+    recordStartPositions(page);
     randomForPlay = random;
     shuffleOptionsIfAsked(page);
+    startGettingAttention(page);
+    placeGameButtons(page, true);
+    holdGameButtonsAfterNext(page);
+    listenForPresses(page.ownerDocument);
     // So that undoPrepareActivity can undo what playing the page's audio does to its text.
     startRecordingHighlightingFixesFor(page);
 
@@ -303,6 +371,9 @@ export function prepareActivity(
     });
 
     preventFlicksOnPage(page);
+    kTapsWhileSelected.forEach((type) =>
+        page.addEventListener(type, handleTapWhileSelected, true),
+    );
     originalPositions = new Map<HTMLElement, { x: number; y: number }>();
     const { draggables, targets } = prepareDraggables(page);
 
@@ -651,6 +722,8 @@ const isHidden = (elt: HTMLElement) =>
 // target that its middle is inside.
 export function findPiecesOn(target: HTMLElement): HTMLElement[] {
     return getPiecesOfPageOf(target).filter((piece) => {
+        // It may have scrolled to there, or its home may be there.
+        if (isInDrawer(piece)) return false;
         const laidOutBy = getTargetThatLaidOut(piece);
         return laidOutBy
             ? laidOutBy === target
@@ -740,6 +813,7 @@ const prepareOrderSentenceActivity = (page: HTMLElement) => {
 const putPageBackAsAtStart = (page: HTMLElement) => {
     removeResultScreen(page);
     clearPlayersWork(page);
+    scrollDrawersToStart();
     removeShuffledSentences(page);
     prepareOrderSentenceActivity(page);
     stopPlayAllVideoPlayback();
@@ -804,6 +878,10 @@ export function undoPrepareActivity(page: HTMLElement) {
     }
 
     undoPrepareMultipleChoice(page);
+    letGoOfSelectedPiece(page);
+    kTapsWhileSelected.forEach((type) =>
+        page.removeEventListener(type, handleTapWhileSelected, true),
+    );
     if (isEachAnswerJudgedAtOnce(page)) {
         classSetter(page, kGamePageHidesCheckClass, false);
     }
@@ -811,6 +889,13 @@ export function undoPrepareActivity(page: HTMLElement) {
     removeDirectionMarks(page);
     setCheckButtonEnabled(page, true);
     restorePositions(page, positionsToRestore);
+    stopDrawers(page);
+    stopGettingAttention(page);
+    placeGameButtons(page, false);
+    releaseGameButtons(page);
+    page.querySelectorAll(`[${kPressedAttribute}]`).forEach((elt) =>
+        elt.removeAttribute(kPressedAttribute),
+    );
     undoHighlightingFixes(page);
     removeNarrationHighlights(page);
     // The Next and Play again buttons, and the classes that the page's settings put on it.
@@ -913,6 +998,13 @@ export function undoPrepareActivity(page: HTMLElement) {
     //     img.removeEventListener("click", clickSliderImage);
     // });
 }
+
+// Plays whatever the item plays when it is tapped: its recording, and the sound that it has.
+const playAnySoundOf = (item: HTMLElement) => {
+    playAudioOf(item);
+    const soundFile = item.getAttribute("data-sound");
+    if (soundFile) playSound(item, soundFile);
+};
 
 export const playSoundOf = (e: MouseEvent) => {
     const elt = e.currentTarget as HTMLElement;
@@ -1195,6 +1287,12 @@ const showCorrect = (e: MouseEvent) => {
     const videoElements = isMultipleChoicePage(currentPage)
         ? selectRightAnswers(currentPage)
         : putPiecesInTheirTargets(currentPage);
+    if (isMultipleChoicePage(currentPage)) {
+        const rightAnswer = getThingsInDrawersInOrder().find((thing) =>
+            thing.classList.contains("game-choice-correct"),
+        );
+        if (rightAnswer) revealInDrawer(rightAnswer);
+    }
     classSetter(currentPage, "drag-activity-wrong", false);
     classSetter(currentPage, "drag-activity-solution", true);
     recordShowAnswer(currentPage);
@@ -1312,8 +1410,9 @@ const startDrag = (e: PointerEvent) => {
     dragTarget = target;
     const scale = getScale(page);
     // get the mouse cursor position at startup relative to the top left.
-    dragStartX = e.clientX / scale - target.offsetLeft;
-    dragStartY = e.clientY / scale - target.offsetTop;
+    const place = getShownPlaceOf(target);
+    dragStartX = e.clientX / scale - place.x;
+    dragStartY = e.clientY / scale - place.y;
     target.setPointerCapture(e.pointerId);
     target.addEventListener("pointerup", stopDrag);
     target.addEventListener("pointermove", elementDrag);
@@ -1332,6 +1431,7 @@ const elementDrag = (e: PointerEvent) => {
     let x = e.clientX / scale - dragStartX;
     let y = e.clientY / scale - dragStartY;
     let deltaMin = Number.MAX_VALUE;
+    if (!pieceMoved) takeOutOfDrawer(dragTarget);
     pieceMoved = true;
     dragTarget.classList.remove("bloom-draggedToTarget");
     snapped = false;
@@ -1406,12 +1506,40 @@ const stopDrag = (e: PointerEvent) => {
     dragTarget.removeEventListener("pointerup", stopDrag);
     dragTarget.removeEventListener("pointermove", elementDrag);
     // A tap, to hear a piece's recording for instance, leaves the piece where it is.
-    if (!pieceMoved) return;
+    if (!pieceMoved) {
+        // One that the reader held until it came out of its drawer goes back.
+        if (isPieceOutOfDrawer(dragTarget)) {
+            putPieceBackAtItsStart(dragTarget);
+            letGoOfPiece();
+            // Pressed for long, but only pressed.
+            if (canPieceBeTapped(dragTarget)) tapPiece(dragTarget);
+        } else if (
+            canPieceBeTapped(dragTarget) &&
+            !isInDrawer(dragTarget) &&
+            dragTarget.classList.contains("bloom-draggedToTarget")
+        ) {
+            // One that lies on a target goes back to its drawer.
+            const page = dragTarget.closest(".bloom-page") as HTMLElement;
+            putPieceBackAtItsStart(dragTarget);
+            reportPieceDropped(dragTarget, undefined);
+            updateCheckButton(page);
+        }
+        return;
+    }
 
+    settleDrop();
+};
+
+// The piece being dragged has been let go, or has come to the target that a tap sent it to: snapped, snappedTarget and
+// snappedPlacement say where it is.
+const settleDrop = () => {
     // If they let go at a place that isn't a snap position at all, put it back where it was,
     // unless it is a piece that stays where it is dropped.
     if (!snapped) {
-        if (dragTarget.hasAttribute(kDropAnywhereAttribute)) {
+        if (
+            dragTarget.hasAttribute(kDropAnywhereAttribute) &&
+            !isOverItsDrawer(dragTarget)
+        ) {
             dragTarget.classList.remove("bloom-draggedToTarget");
         } else {
             putPieceBackAtItsStart(dragTarget);
@@ -1478,7 +1606,170 @@ const stopDrag = (e: PointerEvent) => {
             if (laidOut) piecesLaidOut.set(elt, laidOut);
         });
     }
+    letGoOfPiece();
     updateCheckButton(dragTarget.closest(".bloom-page") as HTMLElement);
+};
+
+// Whether the piece can be used by tapping it: when it comes from a drawer whose author did not ask for dragging alone.
+const canPieceBeTapped = (piece: HTMLElement): boolean => {
+    const drawer = getDrawerOf(piece);
+    return !!drawer && getDrawerOptions(drawer).use !== "drag";
+};
+
+// The piece that the reader has tapped and not yet sent to one of several targets.
+let selectedPiece: HTMLElement | undefined;
+// A piece is on its way to its target.
+let isPieceFlying = false;
+
+// The targets that could take the piece, with the room that they have for it.
+const getTargetsForTap = (piece: HTMLElement) => {
+    const id = piece.getAttribute("data-draggable-id") ?? "";
+    return targetPositions
+        .filter(
+            ({ target, accepts }) =>
+                !isHidden(target) && (!accepts || accepts.indexOf(id) >= 0),
+        )
+        .map(({ target, holdsSeveral }) => {
+            const holds = holdsSeveral
+                ? readNumberAttribute(target, kTargetHoldsAttribute)
+                : 1;
+            const held = holdsSeveral
+                ? findPiecesOn(target)
+                : getPiecesOfPageOf(piece).filter(
+                      (other) =>
+                          !isHidden(other) && rightPosition(other, target),
+                  );
+            return {
+                target,
+                targetOf: target.getAttribute("data-target-of"),
+                isFree: holds === undefined || held.length < holds,
+            };
+        });
+};
+
+// The reader has tapped a piece in its drawer. It goes to a target as if it had been dropped there. When there are several to choose from, it waits
+// for a tap on one of them.
+const tapPiece = (piece: HTMLElement) => {
+    const page = piece.closest<HTMLElement>(".bloom-page");
+    if (
+        !page ||
+        page !== currentPage ||
+        isPieceFlying ||
+        isResultShowing(page) ||
+        isPlayingPageFinished(page)
+    ) {
+        return;
+    }
+    const wasSelected = selectedPiece === piece;
+    letGoOfSelectedPiece();
+    if (wasSelected) return;
+    const targets = getTargetsForTap(piece);
+    const choice = decideTapOnPiece(targets);
+    if (choice === undefined) return;
+    if (choice !== "ask") {
+        sendPieceTo(piece, targets[choice].target);
+        return;
+    }
+    selectedPiece = piece;
+    piece.classList.add(kSelectedPieceClass);
+    piece.setAttribute("aria-pressed", "true");
+    targets
+        .filter(({ isFree }) => isFree)
+        .forEach(({ target }) => {
+            target.classList.add(kOfferedTargetClass);
+            target.setAttribute("tabindex", "0");
+            target.setAttribute("role", "button");
+        });
+};
+const kSelectedPieceClass = "game-item-selected";
+const kOfferedTargetClass = "game-target-offered";
+
+const letGoOfSelectedPiece = (page = currentPage) => {
+    selectedPiece = undefined;
+    page?.querySelectorAll(`.${kSelectedPieceClass}`).forEach((piece) => {
+        piece.classList.remove(kSelectedPieceClass);
+        piece.removeAttribute("aria-pressed");
+    });
+    page?.querySelectorAll(`.${kOfferedTargetClass}`).forEach((target) => {
+        target.classList.remove(kOfferedTargetClass);
+        target.removeAttribute("role");
+    });
+};
+
+// While a piece is selected, a tap on a target sends it there, and one anywhere else but on a piece lets go of it.
+const handleTapWhileSelected = (e: Event) => {
+    if (!selectedPiece) return;
+    if (e.type === "keydown" && (e as KeyboardEvent).key === "Escape") {
+        letGoOfSelectedPiece();
+        return;
+    }
+    if (e.type === "keydown" && (e as KeyboardEvent).key !== "Enter") return;
+    const elt = e.target as Element;
+    const target = elt.closest<HTMLElement>(`.${kOfferedTargetClass}`);
+    if (target) {
+        const piece = selectedPiece;
+        e.preventDefault();
+        e.stopPropagation();
+        letGoOfSelectedPiece();
+        sendPieceTo(piece, target);
+    } else if (!elt.closest("[data-draggable-id], .game-drawer-control")) {
+        letGoOfSelectedPiece();
+    }
+};
+
+const kTapsWhileSelected = ["click", "keydown"];
+const kFlightMs = 280;
+
+// Lets the piece fly from its drawer to the target, and there does what dropping it would do.
+const sendPieceTo = (piece: HTMLElement, target: HTMLElement) => {
+    const page = currentPage;
+    const from = getShownPlaceOf(piece);
+    takeOutOfDrawer(piece);
+    const placement = doesTargetHoldSeveral(target)
+        ? getPlacementIn(target, piece)
+        : undefined;
+    const to = placement
+        ? getPlaceOfDroppedPiece(placement)
+        : {
+              x:
+                  target.offsetLeft +
+                  (target.offsetWidth - getWidthOf(piece)) / 2,
+              y:
+                  target.offsetTop +
+                  (target.offsetHeight - getHeightOf(piece)) / 2,
+          };
+    piece.style.left = `${to.x}px`;
+    piece.style.top = `${to.y}px`;
+    const arrive = () => {
+        isPieceFlying = false;
+        // The reader may have left the page.
+        if (page !== currentPage || !page?.contains(piece)) return;
+        dragTarget = piece;
+        pieceMoved = true;
+        snapped = true;
+        snappedTarget = target;
+        snappedPlacement = placement;
+        settleDrop();
+    };
+    const view = piece.ownerDocument.defaultView;
+    const isStill = view?.matchMedia?.(
+        "(prefers-reduced-motion: reduce)",
+    ).matches;
+    if (isStill || !piece.animate) {
+        arrive();
+        return;
+    }
+    isPieceFlying = true;
+    piece.animate(
+        [
+            {
+                transform: `translate(${from.x - to.x}px, ${from.y - to.y}px) ${piece.style.transform}`,
+            },
+            { transform: piece.style.transform || "none" },
+        ],
+        { duration: kFlightMs, easing: "ease-in-out" },
+    );
+    setTimeout(arrive, kFlightMs);
 };
 
 const getVisibleText = (elt: HTMLElement): string => {
@@ -1489,6 +1780,10 @@ const getVisibleText = (elt: HTMLElement): string => {
 };
 
 const rightPosition = (draggableToCheck: HTMLElement, target: HTMLElement) => {
+    // The home of a piece in a drawer can be where a target is. (A hidden piece is right, as below.)
+    if (isInDrawer(draggableToCheck) && !isHidden(draggableToCheck)) {
+        return false;
+    }
     // A piece that a target that holds several pieces laid out belongs to that target alone, though
     // the page's edge put it where another target's piece would go.
     if (getTargetThatLaidOut(draggableToCheck)) return false;
@@ -1565,6 +1860,8 @@ const isEachAnswerJudgedAtOnce = (page: HTMLElement): boolean => {
 const answerByTap = (page: HTMLElement, choice: HTMLElement) => {
     if (isPlayingPageFinished(page)) return;
     const { isRight, isRepeated, areAllFound } = markTappedChoice(page, choice);
+    // The reader goes on to look for the others.
+    if (isRight && !areAllFound) markItemUsed(choice);
     showResultOfAnswer(page, isRight, isRight ? areAllFound : !isRepeated);
 };
 
@@ -1625,6 +1922,8 @@ const showResultOfAnswer = (
 // Takes back what the player has done: nothing selected on a Multiple Choice page, and on any other
 // every piece where it started. On a page that shuffles its options, they get a new order.
 const clearPlayersWork = (page: HTMLElement) => {
+    letGoOfSelectedPiece(page);
+    forgetUsedItems(page);
     if (isMultipleChoicePage(page)) {
         clearSelection(page);
     } else {
@@ -1673,6 +1972,7 @@ export const performTryAgain = (e: MouseEvent) => {
     if (!getSettingsOfPlayingPage(page).tryAgainKeepsPlayersWork) {
         clearPlayersWork(page);
     }
+    startGettingAttention(page);
     // If we're still playing video, e.g. a 'wrong' video, stop it.
     stopPlayAllVideoPlayback();
     stopVideosOfPage(page);
@@ -1683,12 +1983,22 @@ export const classSetter = (
     className: string,
     wanted: boolean,
 ) => {
-    if (wanted) {
-        page.parentElement?.classList.add(className);
-    } else {
-        page.parentElement?.classList.remove(className);
+    const classList = page.parentElement?.classList;
+    if (!classList || classList.contains(className) === wanted) return;
+    classList.toggle(className, wanted);
+    // Another result brings other buttons.
+    if (
+        kResultClasses.includes(className) &&
+        classList.contains("drag-activity-play")
+    ) {
+        holdGameButtons(page);
     }
 };
+const kResultClasses = [
+    "drag-activity-correct",
+    "drag-activity-wrong",
+    "drag-activity-solution",
+];
 
 let draggableReposition: HTMLElement;
 let wordBeingRepositioned: HTMLElement;

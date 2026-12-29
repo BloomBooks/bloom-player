@@ -30,6 +30,15 @@ export * from "./checkButton";
 // Re-export from optionShuffling.ts
 export * from "./optionShuffling";
 
+// Re-export from gamePageDirection.ts, gameDrawer.ts and gameDrawerPlay.ts
+export * from "./gamePageDirection";
+export * from "./drawerGesture";
+export * from "./gameDrawer";
+export * from "./drawerView";
+export * from "./gameDrawerPlay";
+export * from "./getAttention";
+export * from "./gameButtonsPlace";
+
 // Re-export from gameScript.ts and scriptedGamePlay.ts, which play a page with data-game-script
 export * from "./gameScript";
 export * from "./scriptedGamePlay";

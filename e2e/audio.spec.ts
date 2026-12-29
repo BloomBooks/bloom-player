@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { stayOffTheInternet } from "./internet";
 import { PlayerPage } from "./playerPage";
 
 // Talking-book narration and the blocked-autoplay path (BL-16146 territory):
@@ -44,6 +45,7 @@ test("narration is blocked before interaction, then plays after the big play but
         "start-page": "7",
         initiallyShowAppBar: "true",
     });
+    await stayOffTheInternet(page);
     await page.goto(`/bloomplayer.htm?${query.toString()}`);
     const activePage = page.locator(".swiper-slide-active .bloom-page");
     await expect(activePage.getByText(kTalkingPageText)).toBeVisible();

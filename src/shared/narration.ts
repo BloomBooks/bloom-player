@@ -18,6 +18,7 @@
 // and video
 
 import LiteEvent from "./event";
+import { revealInDrawer } from "./gameDrawerPlay";
 // Note: trying to avoid other imports, as part of the process of moving this code to a module
 // that can be shared with BloomDesktop.
 
@@ -966,10 +967,7 @@ function setHighlightTo({
                 "playing",
                 currentSuppressPlayingListener,
             );
-            mediaPlayer.addEventListener(
-                "error",
-                currentSuppressErrorListener,
-            );
+            mediaPlayer.addEventListener("error", currentSuppressErrorListener);
         }
     }
 
@@ -994,6 +992,8 @@ function setHighlightTo({
 
 // Scrolls an element into view.
 function scrollElementIntoView(element: Element) {
+    // Text in a drawer that is scrolled out of sight is outside the page, which must not scroll there.
+    revealInDrawer(element);
     // In Bloom Player, scrollIntoView can interfere with page swipes,
     // so Bloom Player needs some smarts about when to call it...
     if (isSwipeInProgress?.() || recentPageChange) {
@@ -1828,7 +1828,7 @@ function playAllVideoInternal(
                     ? video.playbackRate
                     : 1;
             const timeoutMs = Math.max(
-                duration * 1000 / playbackRate + watchdogGraceMs,
+                (duration * 1000) / playbackRate + watchdogGraceMs,
                 watchdogGraceMs,
             );
             watchdogTimerId = window.setTimeout(() => {

@@ -15,6 +15,8 @@ import {
     stopVideosOfHost,
 } from "./dragActivityRuntime";
 import { setCheckButtonEnabled } from "./checkButton";
+import { holdGameButtons } from "./doubleTap";
+import { startGettingAttention } from "./getAttention";
 import {
     goToPageOfBook,
     kGamePageHidesCheckClass,
@@ -26,6 +28,11 @@ import {
     showNextButton,
     startPlayingGamePage,
 } from "./gamePagePlay";
+import {
+    markItemUsed,
+    scrollDrawersToStart,
+    setReportItemChosen,
+} from "./gameDrawerPlay";
 import {
     GamePageSettings,
     kGameSettingsAttribute,
@@ -98,6 +105,9 @@ export type PlayingTask = {
         piece: HTMLElement,
         target: HTMLElement | undefined,
     ) => boolean | void;
+    // The reader chose an item of a drawer that is no piece: by a tap, by dragging it out, or by the keyboard, as the drawer allows. A script that has this gets no
+    // click for it.
+    itemWasChosen?: (item: HTMLElement) => void;
 };
 
 // What a script gets from Bloom (design §3.3), limited to what is decided.
@@ -114,6 +124,8 @@ export type GameHost = {
     goToPage(pageId: string): void;
     prepareDraggables(): void;
     findPiecesOn(target: HTMLElement): HTMLElement[];
+    // An item of a drawer has been used up. It stays in its place, faded, or leaves, as its drawer says, until the task ends.
+    itemWasUsed(item: HTMLElement): void;
     urlOfBookFile(fileName: string): string;
     playRecordingOf(textBox: HTMLElement): Promise<void>;
     readTextOf(textBox: HTMLElement): string;
@@ -482,6 +494,7 @@ export class ScriptedPagePlay {
             playingPagePlay = undefined;
         }
         setReportPieceDropped(() => {});
+        setReportItemChosen(() => false);
         this.stopTask();
         this.stopVideos();
         this.restoreAuthoredState();
@@ -612,6 +625,13 @@ export class ScriptedPagePlay {
                 ? this.task.pieceWasDropped?.(piece, target)
                 : false,
         );
+        setReportItemChosen((item) => {
+            if (!this.task.itemWasChosen) return false;
+            if (this.state === "playing") {
+                this.callScript(() => this.task.itemWasChosen!(item));
+            }
+            return true;
+        });
         const role = this.rawSettings.playRecordingAtTaskStart;
         if (typeof role === "string") {
             const textBox = this.page.querySelector<HTMLElement>(
@@ -726,6 +746,8 @@ export class ScriptedPagePlay {
     private setUpButtonsForPlaying(): void {
         this.removeResultScreen();
         removeWhatFinishingAdded(this.page);
+        // Check comes where Next was.
+        holdGameButtons(this.page);
         classSetter(this.page, kGamePageHidesCheckClass, !this.showCheckButton);
         classSetter(
             this.page,
@@ -886,6 +908,7 @@ export class ScriptedPagePlay {
             return;
         }
         classSetter(this.page, "drag-activity-wrong", false);
+        startGettingAttention(this.page);
         // The Wrong screen's videos may still be playing.
         this.stopVideos();
         this.stopRecording();
@@ -984,6 +1007,7 @@ export class ScriptedPagePlay {
         this.tasksPlayed = 0;
         this.tasksRight = 0;
         this.points = 0;
+        scrollDrawersToStart();
         this.orderRows();
         this.startTask(0);
     }
@@ -1022,6 +1046,7 @@ export class ScriptedPagePlay {
                 }
             },
             findPiecesOn: (target) => findPiecesOn(target),
+            itemWasUsed: (item) => live() && markItemUsed(item),
             urlOfBookFile: (fileName) => urlOfBookFile(page, fileName),
             playRecordingOf: (textBox) =>
                 live() ? this.playRecordingOf(textBox) : Promise.resolve(),

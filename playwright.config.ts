@@ -30,7 +30,7 @@ export default defineConfig({
     // deterministically by stubbing HTMLMediaElement.play.
     use: {
         baseURL: `http://localhost:${PORT}`,
-        trace: "on-first-retry",
+        trace: "retain-on-failure",
         screenshot: "only-on-failure",
     },
     webServer: {

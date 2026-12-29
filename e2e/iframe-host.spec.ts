@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { stayOffTheInternet } from "./internet";
 
 // Embedding fidelity: the player running inside an iframe, the way real hosts
 // embed it, communicating with the host page via postMessage.
@@ -6,6 +7,7 @@ import { expect, test } from "@playwright/test";
 test("works inside a host iframe and posts messages to the host", async ({
     page,
 }) => {
+    await stayOffTheInternet(page);
     await page.goto("/host.html");
     const player = page.frameLocator("#player");
 
@@ -60,6 +62,7 @@ for (const [icon, label] of [
     test(`embedded back button with backButtonIcon=${icon} shows "${label}"`, async ({
         page,
     }) => {
+        await stayOffTheInternet(page);
         await page.goto("/host.html");
         // Replace the host's iframe (rather than changing its src) so the
         // assertion below can only match the player loaded with our param.

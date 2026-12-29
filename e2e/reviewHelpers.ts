@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { expect } from "@playwright/test";
+import { stayOffTheInternet } from "./internet";
 import type {
     FrameLocator,
     JSHandle,
@@ -32,6 +33,7 @@ export async function openBookInHost(
     extraButtons: { id: string; iconUrl: string }[] = [],
 ): Promise<void> {
     // Not host.html, whose own book sometimes asks who is signed in before this one replaces it.
+    await stayOffTheInternet(page);
     await page.goto("/analytics-host.html?player=about:blank");
     await page.evaluate(
         ({ bookUrl, login, extraButtons }) => {

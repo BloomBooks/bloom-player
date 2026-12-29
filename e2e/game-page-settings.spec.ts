@@ -5,6 +5,7 @@ import {
     giveWrongAnswer,
     kDragLettersPageId,
     openDragImagesPageWithSettings,
+    pressButton,
 } from "./gameBook";
 
 // A game page's settings (data-game-settings, src/shared/gamePageSettings.ts) change which buttons
@@ -22,13 +23,13 @@ test("a game page with no settings shows Try Again and Show Answer on a wrong an
     await openDragImagesPageWithSettings(page, undefined);
     const buttons = buttonsOfShownPage(page);
 
-    await buttons.check.click();
+    await pressButton(buttons.check);
 
     await expect(buttons.tryAgain).toBeVisible();
     await expect(buttons.showAnswer).toBeVisible();
     await expect(buttons.next).toHaveCount(0);
 
-    await buttons.showAnswer.click();
+    await pressButton(buttons.showAnswer);
     await expect(buttons.next).toHaveCount(0);
     await expect(buttons.playAgain).toHaveCount(0);
 });
@@ -45,7 +46,7 @@ test("when the tries run out, Next and Play again take the places of Try Again a
     await giveWrongAnswer(page);
     await expect(buttons.tryAgain).toBeVisible();
     await expect(buttons.next).toHaveCount(0);
-    await buttons.tryAgain.click();
+    await pressButton(buttons.tryAgain);
     await giveWrongAnswer(page);
 
     await expect(buttons.tryAgain).toBeHidden();
@@ -54,7 +55,7 @@ test("when the tries run out, Next and Play again take the places of Try Again a
     await expect(buttons.next).toHaveText("Next");
     await expect(buttons.playAgain).toBeVisible();
 
-    await buttons.next.click();
+    await pressButton(buttons.next);
 
     await expect(
         page.locator(".swiper-slide-active .bloom-page"),
@@ -67,7 +68,7 @@ test("Play again brings back Check, with no tries used", async ({ page }) => {
     await giveWrongAnswer(page);
     await expect(buttons.playAgain).toBeVisible();
 
-    await buttons.playAgain.click();
+    await pressButton(buttons.playAgain);
 
     await expect(buttons.check).toBeVisible();
     await expect(buttons.next).toHaveCount(0);
@@ -80,7 +81,7 @@ test("a page whose settings do not offer Show Answer shows only Try Again on a w
     await openDragImagesPageWithSettings(page, { offerShowAnswer: false });
     const buttons = buttonsOfShownPage(page);
 
-    await buttons.check.click();
+    await pressButton(buttons.check);
 
     await expect(buttons.tryAgain).toBeVisible();
     await expect(buttons.showAnswer).toBeHidden();
@@ -131,7 +132,7 @@ test("without Check and with one try, the first wrong piece ends the page", asyn
     await expect(buttons.next).toBeVisible();
     await expect(buttons.tryAgain).toBeHidden();
     await page.screenshot({ path: testInfo.outputPath("over.png") });
-    await buttons.playAgain.click();
+    await pressButton(buttons.playAgain);
     await expect(buttons.next).toHaveCount(0);
     await expect(buttons.check).toBeHidden();
 });

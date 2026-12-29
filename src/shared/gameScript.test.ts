@@ -672,7 +672,10 @@ describe("the hint that pieces can be dragged", () => {
         vi.useFakeTimers();
         forgetGameScores();
         const page = makePage();
-        page.insertAdjacentHTML("beforeend", "<div data-draggable-id='a'></div>");
+        page.insertAdjacentHTML(
+            "beforeend",
+            "<div data-draggable-id='a'></div>",
+        );
         const piece = page.querySelector<HTMLElement>("[data-draggable-id]")!;
         Object.defineProperty(piece, "offsetWidth", { value: 60 });
         const hint = () => page.querySelector(`.${kDragHintClass}`);
@@ -697,7 +700,10 @@ describe("the hint that pieces can be dragged", () => {
         vi.spyOn(console, "error").mockImplementation(() => {});
         forgetGameScores();
         const page = makePage();
-        page.insertAdjacentHTML("beforeend", "<div data-draggable-id='a'></div>");
+        page.insertAdjacentHTML(
+            "beforeend",
+            "<div data-draggable-id='a'></div>",
+        );
         const piece = page.querySelector<HTMLElement>("[data-draggable-id]")!;
         Object.defineProperty(piece, "offsetWidth", { value: 60 });
         const { module } = makeScript();

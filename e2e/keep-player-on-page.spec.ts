@@ -4,6 +4,7 @@ import {
     giveWrongAnswer,
     kDragImagesPageId,
     openDragImagesPageWithSettings,
+    pressButton,
 } from "./gameBook";
 
 // A game page whose settings ask for keepPlayerOnPageUntilFinished keeps the player on it until it
@@ -40,12 +41,12 @@ test("a game page that keeps the player turns no page until Show Answer finishes
     await expect(player.activePage()).toHaveAttribute("id", kDragImagesPageId);
 
     // A wrong answer does not finish the page.
-    await buttons.check.click();
+    await pressButton(buttons.check);
     await expect(buttons.showAnswer).toBeVisible();
     await player.nextButton().dispatchEvent("click");
     await expect(player.activePage()).toHaveAttribute("id", kDragImagesPageId);
 
-    await buttons.showAnswer.click();
+    await pressButton(buttons.showAnswer);
 
     await expect(player.nextButton()).toBeVisible();
     await player.nextButton().click();
@@ -94,7 +95,7 @@ test("the page's own Next turns the page once the last try finishes it", async (
     await player.waitForPlayerToSettle();
 
     await giveWrongAnswer(page);
-    await buttons.next.click();
+    await pressButton(buttons.next);
 
     await expect(player.activePage()).not.toHaveAttribute(
         "id",
@@ -112,7 +113,7 @@ test("Play again keeps the player on the page again", async ({ page }) => {
     await giveWrongAnswer(page);
     await expect(player.nextButton()).toBeVisible();
 
-    await buttons.playAgain.click();
+    await pressButton(buttons.playAgain);
 
     await expect(player.nextButton()).toBeHidden();
     await player.nextButton().dispatchEvent("click");

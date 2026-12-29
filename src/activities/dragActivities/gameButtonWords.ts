@@ -1,5 +1,6 @@
 import { LocalizationManager } from "../../l10n/localizationManager";
 import { getLanguageOfTextIn } from "../../shared/gamePageDirection";
+import { DrawerWords } from "../../shared/drawerView";
 import { GameButtonWords } from "../../shared/gamePagePlay";
 
 // The words of Next and Play again on the page. The language of the page's text comes first, because
@@ -25,6 +26,23 @@ export function getGameButtonWordsForPage(page: HTMLElement): GameButtonWords {
             "Game.PlayAgain",
             languages,
             "Play again",
+        ),
+    };
+}
+
+// What a screen reader says for the arrows of a drawer, in the browser's language like the rest of what it says.
+export function getDrawerWords(): DrawerWords {
+    const languages = [LocalizationManager.getBloomUiLanguage()];
+    return {
+        back: LocalizationManager.getTranslation(
+            "Game.DrawerBack",
+            languages,
+            "Back",
+        ),
+        forward: LocalizationManager.getTranslation(
+            "Game.DrawerForward",
+            languages,
+            "Show more",
         ),
     };
 }

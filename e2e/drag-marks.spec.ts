@@ -1,5 +1,9 @@
 import { expect, Locator, Page, test } from "@playwright/test";
-import { buttonsOfShownPage, openDragImagesPage } from "./gameBook";
+import {
+    buttonsOfShownPage,
+    openDragImagesPage,
+    pressButton,
+} from "./gameBook";
 
 // The marks on drag targets and pieces whose effect depends on layout: a target that holds several
 // pieces (data-target-holds) puts each in a place of its own, and a piece marked
@@ -88,8 +92,8 @@ test("a piece that may be dropped anywhere stays where it is let go, and Try Aga
     expect(droppedY).toBeLessThan(startY - 10);
 
     const buttons = buttonsOfShownPage(page);
-    await buttons.check.click();
-    await buttons.tryAgain.click();
+    await pressButton(buttons.check);
+    await pressButton(buttons.tryAgain);
     const [backX, backY] = await placeOf(leaf);
     expect(backX).toBeCloseTo(startX, 1);
     expect(backY).toBeCloseTo(startY, 1);

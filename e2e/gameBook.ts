@@ -1,4 +1,4 @@
-import { expect, Page } from "@playwright/test";
+import { expect, Locator, Page } from "@playwright/test";
 import { PlayerPage } from "./playerPage";
 
 // The "drag and drop games" test book, served with game page settings (data-game-settings,
@@ -78,11 +78,19 @@ export function buttonsOfShownPage(page: Page) {
     };
 }
 
+// Presses a button of a game page as a reader does who has seen it: the buttons do nothing for a moment after they
+// come (src/shared/doubleTap.ts).
+export async function pressButton(button: Locator): Promise<void> {
+    await expect(button).toBeVisible();
+    await expect(button).not.toHaveAttribute("data-waits");
+    await button.click();
+}
+
 // On the Drag Images to Targets page, drags the first piece onto the target of another with the real
 // mouse, and presses Check.
 export async function giveWrongAnswer(page: Page): Promise<void> {
     await dragPieceToTarget(page, 0, "wrong");
-    await buttonsOfShownPage(page).check.click();
+    await pressButton(buttonsOfShownPage(page).check);
 }
 
 // Drags one of the pieces of the page that the player shows onto its own target, or onto that of another

@@ -6,6 +6,8 @@
 // Every order is equally likely, the author's included: a shuffle that always moved something would
 // tell a player who knows the book which places the right answer is not in.
 
+import { kChoiceMarkerRoom } from "./gameDrawer";
+import { getPageOfButtons, getPlacesFromCheck } from "./gameButtonsPlace";
 import { isChoiceRightToLeft, isPageRightToLeft } from "./gamePageDirection";
 import { readGamePageSettings } from "./gamePageSettings";
 
@@ -27,10 +29,6 @@ export function doesPageShuffleOptions(page: HTMLElement): boolean {
         return false;
     }
 }
-
-// The room that the radio button or checkbox of a choice takes, beside the choice's own box: to its
-// left, or to its right when the choice reads from right to left.
-const kMarkerRoom = 34;
 
 // How many orders to try for one whose options fit.
 const kMostTries = 200;
@@ -96,7 +94,7 @@ export function drawPlacesForOptions(
     return authored;
 }
 
-function shuffleEvenly(items: number[], random: () => number): number[] {
+export function shuffleEvenly<T>(items: T[], random: () => number): T[] {
     const result = items.slice();
     for (let i = result.length - 1; i > 0; i--) {
         const j = Math.floor(random() * (i + 1));
@@ -243,6 +241,22 @@ function getBoxesOfButtons(
     };
     const checkStyle = view.getComputedStyle(check);
     const result = [checkRect];
+    const around = getPageOfButtons(page);
+    const others =
+        around &&
+        getPlacesFromCheck(page, {
+            width: around.clientWidth,
+            height: around.clientHeight,
+        });
+    if (others) {
+        return result.concat(
+            others.map(({ left, top }) => ({
+                ...checkRect,
+                left: checkRect.left + left,
+                top: checkRect.top + top,
+            })),
+        );
+    }
     page.querySelectorAll(".try-again-button, .show-correct-button").forEach(
         (button) => {
             const style = view.getComputedStyle(button);
@@ -289,7 +303,7 @@ function getMarkerRoom(elt: HTMLElement): number {
     return elt.classList.contains("game-choice") &&
         elt.closest(".bloom-page")?.getAttribute("data-show-choice-markers") !==
             "false"
-        ? kMarkerRoom
+        ? kChoiceMarkerRoom
         : 0;
 }
 

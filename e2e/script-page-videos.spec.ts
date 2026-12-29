@@ -4,6 +4,7 @@ import {
     kDragImagesPageId,
     kGameBook,
     serveBookWithChanges,
+    pressButton,
 } from "./gameBook";
 import { PlayerPage } from "./playerPage";
 
@@ -167,7 +168,7 @@ test("Check stops the video, and it can be played on the Correct screen and in a
     const game = buttonsOfShownPage(page);
     await video.expectToPlay();
 
-    await game.check.click();
+    await pressButton(game.check);
     await video.expectToBeStopped();
     expect(await video.time()).toBe(0);
 
@@ -176,7 +177,7 @@ test("Check stops the video, and it can be played on the Correct screen and in a
     await video.press();
     await video.expectToBeStopped();
 
-    await game.playAgain.click();
+    await pressButton(game.playAgain);
     await video.expectToPlay();
     await video.press();
     await video.expectToBeStopped();
@@ -196,7 +197,7 @@ test("on the Wrong screen its own video and the page's play one at a time, and T
     const hint = videoOf(page, "hint");
     const game = buttonsOfShownPage(page);
     await video.expectToPlay();
-    await game.check.click();
+    await pressButton(game.check);
     await hint.expectToPlay();
     await video.expectToGiveWay();
     await expect.poll(hint.time).toBeGreaterThan(0.05);
@@ -214,7 +215,7 @@ test("on the Wrong screen its own video and the page's play one at a time, and T
     await hint.press();
     await hint.expectToPlay();
     await video.expectToGiveWay();
-    await game.tryAgain.click();
+    await pressButton(game.tryAgain);
     await video.expectToPlay(); // the task starts over
     expect(await hint.time()).toBe(0);
 });
@@ -238,8 +239,8 @@ test("a task plays its videos one after the other, unless the reader plays one",
     await second.expectToBeStopped();
     await first.expectToBeStopped();
 
-    await buttonsOfShownPage(page).check.click();
-    await buttonsOfShownPage(page).playAgain.click();
+    await pressButton(buttonsOfShownPage(page).check);
+    await pressButton(buttonsOfShownPage(page).playAgain);
     await first.expectToPlay();
     await second.press();
     await second.expectToPlay();
@@ -301,7 +302,7 @@ test("a video that the script starts as it judges the answer plays to its end on
         ),
     });
     await videoOf(page, "signing").expectToPlay();
-    await buttonsOfShownPage(page).check.click();
+    await pressButton(buttonsOfShownPage(page).check);
 
     await expect
         .poll(() => page.evaluate(() => (window as any).endings))

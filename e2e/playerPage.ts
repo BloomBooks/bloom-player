@@ -1,4 +1,5 @@
 import { expect, Locator, Page } from "@playwright/test";
+import { stayOffTheInternet } from "./internet";
 
 // Page object for driving bloom-player the way a user does, against the real
 // built dist/bloomplayer.htm. Successor to src/stories/BloomPlayerTester.ts,
@@ -28,6 +29,7 @@ export class PlayerPage {
         params: Record<string, string> = {},
     ): Promise<void> {
         const query = new URLSearchParams({ url: bookUrl, ...params });
+        await stayOffTheInternet(this.page);
         await this.page.goto(`/bloomplayer.htm?${query.toString()}`);
         await this.shouldShowAPage();
     }

@@ -1,3 +1,4 @@
+import { pressButton } from "../gameBook";
 import { expect, Locator, Page } from "@playwright/test";
 import { PlayerPage } from "../playerPage";
 
@@ -239,7 +240,7 @@ export class GamePage {
     private async clickGameButton(kind: GameButton): Promise<void> {
         const button = this.gameButton(kind);
         await expect(button, `${kind} should show`).toBeVisible();
-        await button.click();
+        await pressButton(button);
     }
 
     /** Click the Check button, as a reader does when they think they have the answer. */
@@ -435,16 +436,14 @@ export class GamePage {
             this.player.activePage(),
             `the player should show the page ${pageId}`,
         ).toHaveAttribute("id", pageId);
-        await this.page
-            .locator(".swiper-wrapper")
-            .evaluate((pages) =>
-                Promise.all(
-                    pages.getAnimations().map((slide) =>
-                        // A slide that another one replaces never finishes.
-                        slide.finished.catch(() => {}),
-                    ),
-                ).then(() => undefined),
-            );
+        await this.page.locator(".swiper-wrapper").evaluate((pages) =>
+            Promise.all(
+                pages.getAnimations().map((slide) =>
+                    // A slide that another one replaces never finishes.
+                    slide.finished.catch(() => {}),
+                ),
+            ).then(() => undefined),
+        );
     }
 
     // ---------- pictures that are not draggable items ----------

@@ -12,8 +12,9 @@ import {
     setGoToPage,
 } from "../../shared/gamePagePlay";
 import { setGameScoreWords } from "../../shared/gameScoreDisplay";
+import { setDrawerWords, showDrawersAtRest } from "../../shared/drawerView";
 import { markDirectionOfGamePage } from "../../shared/gamePageDirection";
-import { getGameButtonWordsForPage } from "./gameButtonWords";
+import { getDrawerWords, getGameButtonWordsForPage } from "./gameButtonWords";
 import { doesPageShuffleOptions } from "../../shared/optionShuffling";
 import {
     GameScriptHost,
@@ -91,6 +92,9 @@ class DragToDestinationActivity implements IActivityObject {
 
     public prepareForLanguage(activityContext: ActivityContext) {
         markDirectionOfGamePage(activityContext.pageElement);
+        setDrawerWords(getDrawerWords);
+        // Each language has its own size and place for a text.
+        showDrawersAtRest(activityContext.pageElement);
     }
 
     // The context removes event listeners each time the page is shown, so we have to put them back.
@@ -147,6 +151,7 @@ class DragToDestinationActivity implements IActivityObject {
             undoPrepareActivity(this.activityContext.pageElement);
             // The reader may still see the page, which must look the same as it slides away.
             markDirectionOfGamePage(this.activityContext.pageElement);
+            showDrawersAtRest(this.activityContext.pageElement);
             this.activityContext.pageElement.parentElement?.classList.remove(
                 "drag-activity-play",
                 "drag-activity-start", // I don't think Bloom Player will ever add this, but just in case.

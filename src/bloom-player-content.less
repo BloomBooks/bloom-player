@@ -227,6 +227,33 @@
         }
     }
 }
+// A button that is pressed, and a moment longer (pressFeedback.ts): a shade between the button and its icon, which stand out from each other in every theme.
+.drag-activity-play .game-button {
+    transition:
+        background-color 0.15s,
+        translate 0.15s;
+    &[data-pressed] {
+        transition: none;
+        translate: 0 2px;
+        // For browsers without color-mix (before Chrome 111).
+        filter: brightness(0.8);
+    }
+}
+@supports (color: color-mix(in srgb, red, blue)) {
+    .drag-activity-play .game-button[data-pressed] {
+        filter: none;
+        background-color: color-mix(
+            in srgb,
+            var(--game-control-button-bg-color, #5f6368) 60%,
+            var(--game-control-button-color, white)
+        );
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .drag-activity-play .game-button[data-pressed] {
+        translate: none;
+    }
+}
 // On a page that reads from right to left (src/shared/gamePageDirection.ts), Try Again and Show Answer
 // change places, so that Try Again is the first of the two, as Play again is the first of its row. These
 // are the places that the template gives them the other way round, in their style attributes.

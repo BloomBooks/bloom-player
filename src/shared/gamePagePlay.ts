@@ -19,8 +19,11 @@ import {
     kDefaultGamePageSettings,
     readGamePageSettings,
 } from "./gamePageSettings";
+import { holdGameButtons } from "./doubleTap";
+import { ButtonsState, placeRow } from "./gameButtonsPlace";
 import { Direction, getDirectionOfPage } from "./gamePageDirection";
 import { forgetDragHint, startDragHint, stopDragHint } from "./dragHint";
+import { startGettingAttention } from "./getAttention";
 import { makeSvgIcon } from "./svgIcon";
 import {
     makeRoomForGameScore,
@@ -312,7 +315,9 @@ function finishGamePage(page: HTMLElement, wasRight: boolean) {
         points: right,
     });
     markGamePageFinished(page);
-    if (state.settings.pageSetsAnySetting) showNextAndPlayAgain(page);
+    if (state.settings.pageSetsAnySetting) {
+        showNextAndPlayAgain(page, wasRight ? "correct" : "wrong");
+    }
 }
 
 // Sets what the page has added so far to the score that it names, if it names one. A page of one
@@ -349,23 +354,43 @@ export function markGamePageFinished(page: HTMLElement) {
 }
 
 // Offers Next and Play again on a finished page, in place of Check, Try Again and Show Answer.
-export function showNextAndPlayAgain(page: HTMLElement) {
-    showFinishedButtons(page, [
-        {
-            className: kGamePlayAgainButtonClass,
-            words: getGameButtonWords(page).playAgain,
-            action: () => playAgain(page),
-        },
-        describeNextButton(page, () =>
-            goToPage(getSettingsOfPlayingPage(page).goToPageWhenFinished),
-        ),
-    ]);
+// state says after which answer, for a page where they stand somewhere else then.
+export function showNextAndPlayAgain(
+    page: HTMLElement,
+    state = getStateShown(page),
+) {
+    showFinishedButtons(
+        page,
+        [
+            {
+                className: kGamePlayAgainButtonClass,
+                words: getGameButtonWords(page).playAgain,
+                action: () => playAgain(page),
+            },
+            describeNextButton(page, () =>
+                goToPage(getSettingsOfPlayingPage(page).goToPageWhenFinished),
+            ),
+        ],
+        state,
+    );
+}
+
+// The result that the page shows. The solution comes after a wrong answer.
+function getStateShown(page: HTMLElement): ButtonsState {
+    if (page.closest(".drag-activity-correct")) return "correct";
+    return page.closest(".drag-activity-wrong, .drag-activity-solution")
+        ? "wrong"
+        : "start";
 }
 
 // Offers only Next, which does the action given: a page with several tasks shows it after each task
 // but the last.
 export function showNextButton(page: HTMLElement, action: () => void) {
-    showFinishedButtons(page, [describeNextButton(page, action)]);
+    showFinishedButtons(
+        page,
+        [describeNextButton(page, action)],
+        getStateShown(page),
+    );
 }
 
 type FinishedButton = { className: string; words: string; action: () => void };
@@ -379,11 +404,10 @@ const describeNextButton = (
     action,
 });
 
-// Hides Check, Try Again and Show Answer, and puts these buttons in one row where Check was, at the
-// edge of the page where the template puts its buttons, so that their words never overlap.
-function showFinishedButtons(page: HTMLElement, buttons: FinishedButton[]) {
-    removeWhatFinishingAdded(page);
-    setWrapperClass(page, kGamePageFinishedClass, true);
+function makeRowOfButtons(
+    page: HTMLElement,
+    buttons: FinishedButton[],
+): HTMLElement {
     const row = page.ownerDocument.createElement("div");
     // bloom-ui keeps the row out of anything Bloom saves.
     row.classList.add(kGameFinishedButtonsClass, "bloom-ui");
@@ -391,16 +415,43 @@ function showFinishedButtons(page: HTMLElement, buttons: FinishedButton[]) {
     buttons.forEach(({ className, words, action }) =>
         row.appendChild(makeButton(page, className, words, action)),
     );
+    return row;
+}
+
+// Play again and Next as a finished page shows them, but doing nothing, for the author to see where they stand.
+export const makePictureOfFinishedButtons = (page: HTMLElement): HTMLElement =>
+    makeRowOfButtons(page, [
+        {
+            className: kGamePlayAgainButtonClass,
+            words: getGameButtonWords(page).playAgain,
+            action: () => {},
+        },
+        describeNextButton(page, () => {}),
+    ]);
+
+// Hides Check, Try Again and Show Answer, and puts these buttons in one row, so that their words never overlap: where the author has put the buttons, or where
+// Check was, at the edge of the page where the template puts its buttons.
+function showFinishedButtons(
+    page: HTMLElement,
+    buttons: FinishedButton[],
+    state: ButtonsState,
+) {
+    removeWhatFinishingAdded(page);
+    setWrapperClass(page, kGamePageFinishedClass, true);
+    const row = makeRowOfButtons(page, buttons);
     const checkButton = page.querySelector(".check-button");
     if (checkButton && checkButton.parentElement) {
-        const style = checkButton.getAttribute("style");
-        if (style) row.setAttribute("style", style);
-        // Check may be dim, on a page whose script has not enabled it.
-        row.style.opacity = "";
+        if (!placeRow(row, page, state)) {
+            const style = checkButton.getAttribute("style");
+            if (style) row.setAttribute("style", style);
+            // Check may be dim, on a page whose script has not enabled it.
+            row.style.opacity = "";
+        }
         checkButton.parentElement.insertBefore(row, checkButton.nextSibling);
     } else {
         page.appendChild(row);
     }
+    holdGameButtons(page);
 }
 
 function showScoreOnItsPages(scoreName: string) {
@@ -439,6 +490,8 @@ function startPageAgain(page: HTMLElement) {
     state.isFinished = false;
     state.countsTowardScore = true;
     state.putPageBackAsAtStart();
+    startGettingAttention(page);
+    holdGameButtons(page);
     reportGamePageChange(page);
 }
 

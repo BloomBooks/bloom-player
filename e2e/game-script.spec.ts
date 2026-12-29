@@ -3,6 +3,7 @@ import {
     kDragImagesPageId,
     openDragImagesPage,
     serveBookWithChanges,
+    pressButton,
 } from "./gameBook";
 import { PlayerPage } from "./playerPage";
 
@@ -58,7 +59,7 @@ test("the script plays its page, and stops when the reader turns to another", as
     const madeByScript = page.locator(".made-by-script");
     await expect(madeByScript).toBeVisible();
     // The pieces are not on their targets, so the ordinary check would call this wrong.
-    await player.activePage().locator(".check-button").click();
+    await pressButton(player.activePage().locator(".check-button"));
     await expect(player.activePage().locator("xpath=..")).toHaveClass(
         /\bdrag-activity-correct\b/,
     );
