@@ -8,6 +8,7 @@ import {
     recordWrongAnswer,
     startScoreAgainForLinkTo,
     setReportGamePageChange,
+    showNextButton,
     startPlayingGamePage,
     stopPlayingGamePage,
 } from "./gamePagePlay";
@@ -45,6 +46,27 @@ function pressPlayAgain(page: HTMLElement) {
 
 const isFinished = (page: HTMLElement) =>
     page.parentElement!.classList.contains("game-page-finished");
+
+test.each([
+    ["shows no result", "", "20%"],
+    ["shows Correct", "drag-activity-correct", "20%"],
+    ["shows Wrong", "drag-activity-wrong", "30%"],
+])(
+    "Next of a page that %s stands where the author put it on that tab",
+    (_, screen, top) => {
+        const page = makeGamePage("scripted-page");
+        page.innerHTML = '<button class="check-button game-button"></button>';
+        page.setAttribute("data-game-buttons", "left 5% top 10%");
+        page.setAttribute("data-game-buttons-correct", "left 5% top 20%");
+        page.setAttribute("data-game-buttons-wrong", "left 5% top 30%");
+        if (screen) page.parentElement!.classList.add(screen);
+        startPlayingGamePage(page, () => {});
+        showNextButton(page, () => {});
+        const row = page.querySelector<HTMLElement>(".game-finished-buttons")!;
+        expect(row.querySelector(".game-next-button")).not.toBeNull();
+        expect(row.style.top).toBe(top);
+    },
+);
 
 describe("keepPlayerOnPageUntilFinished", () => {
     test("keeps the player on the page until a right answer finishes it", () => {

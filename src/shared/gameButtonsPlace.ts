@@ -157,12 +157,27 @@ export function getButtonsOf(page: Element, state: ButtonsState): GameButton[] {
     const finished: GameButton[] =
         others.pageSetsAnySetting || isScripted ? ["playAgain", "next"] : [];
     if (state === "start") return showCheckButton ? ["check"] : [];
-    if (state === "correct" || allowTriesPerTask === 1) return finished;
+    if (state === "correct") return finished;
+    // A script that shows no Wrong screen offers no Try Again. Its Next stands where the Correct tab has it, after a wrong answer too.
+    if (isScripted && !showsResultScreens(page)) return [];
+    if (allowTriesPerTask === 1) return finished;
     // Bloom's own games without Check say at once that an answer is wrong, and show a result only when that was the last try.
     if (!showCheckButton && !isScripted) {
         return allowTriesPerTask === undefined ? [] : finished;
     }
     return offerShowAnswer ? ["tryAgain", "showAnswer"] : ["tryAgain"];
+}
+
+// scriptedGamePlay.ts has this setting to itself.
+function showsResultScreens(page: Element): boolean {
+    try {
+        return (
+            JSON.parse(page.getAttribute("data-game-settings") || "{}")
+                .showResultScreens !== false
+        );
+    } catch {
+        return true;
+    }
 }
 
 // A page whose settings can't be read is played as one that has none.

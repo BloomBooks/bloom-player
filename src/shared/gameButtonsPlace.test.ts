@@ -95,6 +95,16 @@ describe("the buttons that a reader can get", () => {
         expect(getButtonsOf(page, "correct")).toEqual(correct);
     });
 
+    test("a script that shows no Wrong screen brings nothing there, on the last try neither", () => {
+        page.setAttribute("data-game-script", "x.js");
+        page.setAttribute(
+            "data-game-settings",
+            '{"showResultScreens":false,"allowTriesPerTask":1}',
+        );
+        expect(getButtonsOf(page, "wrong")).toEqual([]);
+        expect(getButtonsOf(page, "correct")).toEqual(kFinished);
+    });
+
     test("a script that finishes the page brings Next, and one that judges nothing brings none", () => {
         page.setAttribute("data-game-script", "x.js");
         expect(getButtonsOf(page, "correct")).toEqual(kFinished);

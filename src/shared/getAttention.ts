@@ -23,12 +23,15 @@ type Way = {
     value: string;
     // Whether it says that the thing can be dragged.
     isAboutDragging?: boolean;
+    // Whether the thing itself moves, and no hand comes.
+    isMovement?: boolean;
     start: (thing: HTMLElement) => () => void;
     preview: (thing: HTMLElement) => () => void;
 };
 
 const move = (value: string, keyframes: Keyframe[], duration: number): Way => ({
     value,
+    isMovement: true,
     // Not at once, so that the page has settled.
     start: (thing) =>
         animate(thing, keyframes, {
@@ -170,6 +173,14 @@ const getWay = (thing: Element): Way | undefined => {
     const value = thing.getAttribute(kGetAttentionAttribute);
     return kWaysToGetAttention.find((way) => way.value === value);
 };
+
+// Moves something that has no attribute of its own, such as a button of the page, in one of the ways that are movements. Any other value does nothing. Returns what ends it.
+export function startMoving(elt: HTMLElement, value: string): () => void {
+    const way = kWaysToGetAttention.find(
+        (w) => w.value === value && w.isMovement,
+    );
+    return way ? way.start(elt) : () => {};
+}
 
 // Whether the reader can drag it: a piece, or something in a drawer that lets its items be dragged.
 export function canBeDragged(thing: HTMLElement): boolean {

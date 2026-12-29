@@ -133,6 +133,8 @@ const addDrawer = (add, box) =>
             class: `${element} game-drawer`,
             "data-drawer-id": "d1",
             "data-drawer-controls": "buttons",
+            // Most of the tests are about a row that leaves the drawer at its ends. Without this it would stack there.
+            "data-drawer-ends": "leave",
             "data-drawer-cards": "false",
             "data-bubble": bubble,
         },

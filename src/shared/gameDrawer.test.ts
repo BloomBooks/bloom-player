@@ -94,6 +94,8 @@ const addDrawer = (box: Box) =>
             "data-drawer-id": "d",
             // Which take 40 at each end.
             "data-drawer-controls": "buttons",
+            // The row itself. "a drawer that stacks its things" has the default.
+            "data-drawer-ends": "leave",
         },
         box,
     );
@@ -108,6 +110,12 @@ const addPiece = (id: string, order: string) =>
             "data-drawer-order": order,
         },
         [0, 0, 60, 50],
+    );
+
+const setBackground = (thing: HTMLElement, color: string) =>
+    thing.setAttribute(
+        "data-bubble",
+        `{\`style\`:\`none\`,\`backgroundColors\`:[\`${color}\`]}`,
     );
 
 const placesOf = (things: HTMLElement[]) =>
@@ -327,10 +335,11 @@ describe("a drawer that stacks its things", () => {
         makePage("drag-image-to-target");
         const drawer = addDrawer([0, 0, 308, 90]);
         drawer.removeAttribute("data-drawer-controls");
-        drawer.setAttribute("data-drawer-ends", "stack");
+        drawer.removeAttribute("data-drawer-ends");
         const things = Array.from({ length: count }, (_, i) =>
             addPiece(`${i}`, `${i + 1}`),
         );
+        things.forEach((thing) => setBackground(thing, "#fff"));
         const arrangement = arrangeDrawer(drawer, things);
         const showAt = (scroll: number) =>
             arrangement.entries.map((entry) => {
@@ -343,6 +352,41 @@ describe("a drawer that stacks its things", () => {
             });
         return { arrangement, showAt, things };
     }
+
+    test.each([
+        ["nothing", undefined, "stack"],
+        ["a text on a color", "#ffeeaa", "stack"],
+        ["a plain text", "transparent", "leave"],
+        [
+            "a text on a color that lets things through",
+            "rgba(9, 9, 9, 0.5)",
+            "leave",
+        ],
+    ])("by default, with %s in it: %s, %s", (_, color, ends) => {
+        makePage("drag-image-to-target");
+        const drawer = addDrawer([0, 0, 308, 90]);
+        drawer.removeAttribute("data-drawer-ends");
+        if (color) setBackground(addPiece("a", "1"), color);
+        const options = getDrawerOptions(drawer);
+        expect(options.ends).toBe(ends);
+        // The default is not written, and the other one is.
+        setDrawerOptions(drawer, options);
+        expect(drawer.hasAttribute("data-drawer-ends")).toBe(false);
+        const other = ends === "stack" ? "leave" : "stack";
+        setDrawerOptions(drawer, { ...options, ends: other });
+        expect(drawer.getAttribute("data-drawer-ends")).toBe(other);
+        expect(getDrawerOptions(drawer).ends).toBe(other);
+    });
+
+    test("does not by default where the answers have radio buttons beside them", () => {
+        makePage("multiple-choice");
+        const drawer = addDrawer([0, 0, 308, 90]);
+        drawer.removeAttribute("data-drawer-ends");
+        addPiece("a", "1").classList.add("game-choice");
+        expect(getDrawerOptions(drawer).ends).toBe("leave");
+        page.setAttribute("data-show-choice-markers", "false");
+        expect(getDrawerOptions(drawer).ends).toBe("stack");
+    });
 
     test("has them all at the end at first, and at the start when it is scrolled to its end", () => {
         const { arrangement, showAt } = arrange(12);
@@ -402,7 +446,7 @@ describe("the options of a drawer", () => {
     const kDefaults = {
         controls: "none",
         swipe: true,
-        ends: "leave",
+        ends: "stack",
         rows: 1,
         use: "either",
         used: "leave",
@@ -413,6 +457,7 @@ describe("the options of a drawer", () => {
         makePage(activity);
         const drawer = addDrawer([0, 0, 300, 90]);
         drawer.removeAttribute("data-drawer-controls");
+        drawer.removeAttribute("data-drawer-ends");
         return drawer;
     }
 
@@ -425,7 +470,7 @@ describe("the options of a drawer", () => {
         const others = {
             controls: "scrollbar",
             swipe: false,
-            ends: "stack",
+            ends: "leave",
             rows: 3,
             use: "tap",
             used: "stay",
@@ -445,13 +490,13 @@ describe("the options of a drawer", () => {
 
     test("never leave a phone with nothing to scroll with", () => {
         const drawer = addPlainDrawer();
-        const options = { ...kDefaults, swipe: false };
+        const options = { ...kDefaults, swipe: false, ends: "leave" } as const;
         setDrawerOptions(drawer, options);
         expect(getDrawerOptions(drawer).controls).toBe("buttons");
         setDrawerOptions(drawer, { ...options, ends: "stack" });
         expect(getDrawerOptions(drawer).controls).toBe("none");
         // Also when the HTML says it.
-        drawer.removeAttribute("data-drawer-ends");
+        drawer.setAttribute("data-drawer-ends", "leave");
         expect(getDrawerOptions(drawer).controls).toBe("buttons");
     });
 });

@@ -110,6 +110,9 @@ const server = http.createServer((req, res) => {
     res.writeHead(404).end();
 });
 
+// Playwright's route.fetch uses a connection again that has been idle. Node closes one after 5 seconds, and a request that comes just then
+// fails with ECONNRESET. So connections stay open for longer than any test runs.
+server.keepAliveTimeout = 10 * 60 * 1000;
 server.listen(port, () => {
     console.log(`bloom-player e2e server listening on http://localhost:${port}`);
 });

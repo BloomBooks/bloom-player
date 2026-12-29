@@ -20,6 +20,7 @@ import {
     readGamePageSettings,
 } from "./gamePageSettings";
 import { holdGameButtons } from "./doubleTap";
+import { getAttentionWhenQuiet } from "./finishedAttention";
 import { ButtonsState, placeRow } from "./gameButtonsPlace";
 import { Direction, getDirectionOfPage } from "./gamePageDirection";
 import { forgetDragHint, startDragHint, stopDragHint } from "./dragHint";
@@ -354,7 +355,7 @@ export function markGamePageFinished(page: HTMLElement) {
 }
 
 // Offers Next and Play again on a finished page, in place of Check, Try Again and Show Answer.
-// state says after which answer, for a page where they stand somewhere else then.
+// The one that is the next thing to press may ask for attention. state says after which answer, for a page where they stand somewhere else then.
 export function showNextAndPlayAgain(
     page: HTMLElement,
     state = getStateShown(page),
@@ -373,14 +374,30 @@ export function showNextAndPlayAgain(
         ],
         state,
     );
+    const next = page.querySelector<HTMLElement>(
+        `.${kGameFinishedButtonsClass} .${
+            hasNextPage(page) ? kGameNextButtonClass : kGamePlayAgainButtonClass
+        }`,
+    );
+    if (next) getAttentionWhenQuiet(page, next);
 }
 
-// The result that the page shows. The solution comes after a wrong answer.
+// Whether Next goes anywhere. In bloom-player the pages of a book are slides in a row. In Bloom's Play tab there is one page, and Next always does something.
+function hasNextPage(page: HTMLElement): boolean {
+    const slide = page.closest(".swiper-slide");
+    return (
+        !slide ||
+        !!slide.nextElementSibling ||
+        getSettingsOfPlayingPage(page).goToPageWhenFinished !== undefined
+    );
+}
+
+// After which answer Next comes, for its place. The solution comes after a wrong answer. A script that shows neither the Correct nor the Wrong
+// screen can offer Next, too; the author sees and moves it on the Correct tab.
 function getStateShown(page: HTMLElement): ButtonsState {
-    if (page.closest(".drag-activity-correct")) return "correct";
     return page.closest(".drag-activity-wrong, .drag-activity-solution")
         ? "wrong"
-        : "start";
+        : "correct";
 }
 
 // Offers only Next, which does the action given: a page with several tasks shows it after each task

@@ -20,7 +20,7 @@ export const kDrawerRowsAttribute = "data-drawer-rows";
 export const kDrawerSwipeAttribute = "data-drawer-swipe";
 // What the drawer shows to scroll it with: "scrollbar" or "buttons". Without it, nothing: the reader swipes.
 export const kDrawerControlsAttribute = "data-drawer-controls";
-// "stack": what is scrolled out of sight lies at the ends like stacks of cards. Without it, it leaves the drawer.
+// "leave": what is scrolled out of sight leaves the drawer. "stack": it lies at the ends like stacks of cards. Without it, see getDefaultForEnds.
 export const kDrawerEndsAttribute = "data-drawer-ends";
 // How the reader uses what is in it: "tap" or "drag". Without it, either.
 export const kDrawerUseAttribute = "data-drawer-use";
@@ -150,6 +150,7 @@ export function getDrawerOptions(drawer: HTMLElement): DrawerOptions {
     const controls = drawer.getAttribute(kDrawerControlsAttribute);
     const use = drawer.getAttribute(kDrawerUseAttribute);
     const used = drawer.getAttribute(kDrawerUsedAttribute);
+    const ends = drawer.getAttribute(kDrawerEndsAttribute);
     return makeDrawerScrollable({
         controls:
             controls === "scrollbar" || controls === "buttons"
@@ -157,21 +158,48 @@ export function getDrawerOptions(drawer: HTMLElement): DrawerOptions {
                 : "none",
         swipe: drawer.getAttribute(kDrawerSwipeAttribute) !== "false",
         ends:
-            drawer.getAttribute(kDrawerEndsAttribute) === "stack"
-                ? "stack"
-                : "leave",
+            ends === "stack" || ends === "leave"
+                ? ends
+                : getDefaultForEnds(drawer),
         rows: getRowsOfDrawer(drawer),
         use: use === "tap" || use === "drag" ? use : "either",
         used:
             used === "stay" || used === "leave"
                 ? used
                 : getDefaultForUsed(drawer),
-        showsCards: drawer.getAttribute(kDrawerCardsAttribute) !== "false",
+        showsCards: doesDrawerShowCards(drawer),
         background:
             drawer.getAttribute(kDrawerBackgroundAttribute) === "none"
                 ? "none"
                 : "tray",
     });
+}
+
+const doesDrawerShowCards = (drawer: HTMLElement) =>
+    drawer.getAttribute(kDrawerCardsAttribute) !== "false";
+
+// What lies over something else in a stack has to hide it. So a drawer stacks unless something in it can be seen through,
+// such as a plain text, or has its radio button or checkbox beside it.
+const getDefaultForEnds = (drawer: HTMLElement): "stack" | "leave" =>
+    getThingsInDrawer(drawer).every(hidesWhatIsBehind) ? "stack" : "leave";
+
+const kSeeThroughColor = /^(transparent$|rgba\(.*,\s*(0|0?\.\d+)\s*\)$)/;
+
+function hidesWhatIsBehind(thing: HTMLElement): boolean {
+    if (getMarkerRoom(thing) > 0) return false;
+    const backgrounds = /backgroundColors`:\[`([^`]*)`/.exec(
+        thing.getAttribute("data-bubble") ?? "",
+    );
+    return (
+        isShownAsCard(thing) ||
+        // A word tile; a choice that looks like a button because it has no radio button.
+        thing.classList.contains("draggable-text") ||
+        thing.classList.contains("game-choice") ||
+        !!thing.querySelector(
+            '[data-icon-type="audio"], .bloom-videoContainer',
+        ) ||
+        (!!backgrounds && !kSeeThroughColor.test(backgrounds[1]))
+    );
 }
 
 // A piece that has gone to its target has left the row. Where the reader chooses, or a script judges, the row stays as it is.
@@ -200,7 +228,10 @@ export function setDrawerOptions(drawer: HTMLElement, wanted: DrawerOptions) {
             : drawer.setAttribute(name, value);
     set(kDrawerControlsAttribute, controls === "none" ? undefined : controls);
     set(kDrawerSwipeAttribute, swipe ? undefined : "false");
-    set(kDrawerEndsAttribute, ends === "stack" ? "stack" : undefined);
+    set(
+        kDrawerEndsAttribute,
+        ends === getDefaultForEnds(drawer) ? undefined : ends,
+    );
     set(
         kDrawerRowsAttribute,
         rows > 1 ? `${Math.min(rows, kMostDrawerRows)}` : undefined,
@@ -242,7 +273,9 @@ const getAngleOf = (thing: HTMLElement) =>
         Math.PI) /
     180;
 
+// Bloom's button object holds an icon in the same way, and is no picture.
 export const isPicture = (thing: HTMLElement): boolean =>
+    !thing.classList.contains("bloom-canvas-button") &&
     Array.from(thing.children).some((child) =>
         child.classList.contains("bloom-imageContainer"),
     );
@@ -254,7 +287,7 @@ export function isShownAsCard(thing: HTMLElement): boolean {
     if (own) return own === "true";
     const drawer = getDrawerOf(thing);
     return drawer
-        ? getDrawerOptions(drawer).showsCards
+        ? doesDrawerShowCards(drawer)
         : thing.classList.contains(kCardClass);
 }
 

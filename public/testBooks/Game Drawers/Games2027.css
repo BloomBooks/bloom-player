@@ -524,6 +524,10 @@
   opacity: 0.4;
   filter: grayscale(40%);
 }
+.bloom-canvas-element.game-item-used.game-drawer-card {
+  opacity: 1;
+  filter: grayscale(65%) contrast(45%) brightness(1.2);
+}
 .bloom-canvas-element.game-item-ghost {
   pointer-events: none;
 }

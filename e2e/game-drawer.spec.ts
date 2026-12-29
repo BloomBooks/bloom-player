@@ -444,14 +444,16 @@ async function leftAtRest(elt: Locator): Promise<number> {
 }
 const held = (game: GamePage) => game.element().locator(".bloom-ui-dragging");
 
-const changeDrawers = (page: Page, change: string) =>
+// The drawers of the book have buttons, and their rows leave them at the ends.
+const kLeave = 'data-drawer-ends="leave"';
+const changeDrawers = (page: Page, change: string, ends = kLeave) =>
     page.route(
         (url) => decodeURIComponent(url.pathname).endsWith(kBook),
         async (route) => {
             const response = await route.fetch();
             const html = (await response.text()).replaceAll(
-                'data-drawer-controls="buttons"',
-                change,
+                `data-drawer-controls="buttons" ${kLeave}`,
+                `${change} ${ends}`,
             );
             await route.fulfill({ response, body: html });
         },
@@ -730,7 +732,7 @@ const stack = (game: GamePage, which: "first" | "last") =>
 test("a tap on a stack brings new things, and is no answer", async ({
     page,
 }) => {
-    await changeDrawers(page, 'data-drawer-ends="stack"');
+    await changeDrawers(page, "", 'data-drawer-ends="stack"');
     const game = await openGamePage(page, kBook, kChoices);
     await expect(game.element().locator(".game-drawer-stack")).toHaveCount(1);
     const before = await namesInSight(game);
@@ -757,7 +759,7 @@ test("a tap on a stack brings new things, and is no answer", async ({
 test("a drag that starts on a stack scrolls, and takes nothing out", async ({
     page,
 }) => {
-    await changeDrawers(page, 'data-drawer-ends="stack"');
+    await changeDrawers(page, "", 'data-drawer-ends="stack"');
     const game = await openGamePage(page, kBook, kPieces);
     const at = await middleOf(stack(game, "last"));
     const pull = await putFingerDown(page, at);
@@ -1050,7 +1052,7 @@ test("a short tap or a key shows that an arrow is pressed, and one with nothing 
 });
 
 test("a tap on a stack of cards shows, too", async ({ page }) => {
-    await changeDrawers(page, 'data-drawer-ends="stack"');
+    await changeDrawers(page, "", 'data-drawer-ends="stack"');
     const game = await openGamePage(page, kBook, kPieces);
     const stack = game.element().locator(".game-drawer-stack");
     const atRest = await lookOf(stack);
