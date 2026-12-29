@@ -17,6 +17,7 @@ import {
 import { setCheckButtonEnabled } from "./checkButton";
 import {
     goToPageOfBook,
+    kGamePageHidesCheckClass,
     kGamePageHidesShowAnswerClass,
     markGamePageFinished,
     recordScoreOfPage,
@@ -137,7 +138,6 @@ export const kGameTasksAttribute = "data-game-tasks";
 // Classes put on the element just outside the page, like those of gamePagePlay.ts: a scripted page
 // that shows no Check button, and one whose script judges no answers, so shows no game button. The
 // stylesheets of bloom-player and of Bloom's Games template honor them.
-export const kGamePageHidesCheckClass = "game-page-hides-check";
 export const kGamePageJudgesNothingClass = "game-page-judges-nothing";
 
 // The page's rows. A page with no table has one task with no values (design §2.2). Throws when the

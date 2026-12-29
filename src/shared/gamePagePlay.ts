@@ -35,6 +35,8 @@ import {
 export const kGamePageFinishedClass = "game-page-finished";
 // On a page whose settings do not offer Show Answer, it is hidden.
 export const kGamePageHidesShowAnswerClass = "game-page-hides-show-answer";
+// On a page without a Check button, that is hidden.
+export const kGamePageHidesCheckClass = "game-page-hides-check";
 // The buttons that this code adds to a finished page, side by side in one row.
 export const kGameFinishedButtonsClass = "game-finished-buttons";
 export const kGameNextButtonClass = "game-next-button";
@@ -266,6 +268,11 @@ function forgetPlayingPageOfScore(page: HTMLElement) {
     const pages = playingPagesOfScore.get(scoreName);
     pages?.delete(page);
     if (pages && pages.size === 0) playingPagesOfScore.delete(scoreName);
+}
+
+// Whether the page is being played and its task is over.
+export function isPlayingPageFinished(page: HTMLElement): boolean {
+    return !!playingPages.get(page)?.isFinished;
 }
 
 // The settings of a page being played, or the defaults for a page that is not.

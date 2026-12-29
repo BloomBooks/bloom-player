@@ -35,6 +35,8 @@ import {
 } from "./narration";
 import {
     getSettingsOfPlayingPage,
+    isPlayingPageFinished,
+    kGamePageHidesCheckClass,
     recordRightAnswer,
     recordShowAnswer,
     recordWrongAnswer,
@@ -48,14 +50,18 @@ import {
     markDirectionOfGamePage,
     removeDirectionMarks,
 } from "./gamePageDirection";
-import { kGameScriptAttribute } from "./gamePageSettings";
-import { doesPageShuffleOptions, drawPlacesForOptions } from "./optionShuffling";
+import { kGameScriptAttribute, readGamePageSettings } from "./gamePageSettings";
+import {
+    doesPageShuffleOptions,
+    drawPlacesForOptions,
+} from "./optionShuffling";
 import {
     clearSelection,
     getChoices,
     isAnyChoiceSelected,
     isMultipleChoicePage,
     isSelectionCorrect,
+    markTappedChoice,
     prepareMultipleChoice,
     selectRightAnswers,
     undoPrepareMultipleChoice,
@@ -379,7 +385,13 @@ export function prepareActivity(
 
     prepareOrderSentenceActivity(page);
 
-    prepareMultipleChoice(page, updateCheckButton);
+    const isJudgedAtOnce = isEachAnswerJudgedAtOnce(page);
+    prepareMultipleChoice(
+        page,
+        updateCheckButton,
+        isJudgedAtOnce ? answerByTap : undefined,
+    );
+    if (isJudgedAtOnce) classSetter(page, kGamePageHidesCheckClass, true);
 
     // Start preloading correct/wrong sounds now so they are buffered by the time the user answers.
     preloadSoundsForActivity(page);
@@ -470,7 +482,6 @@ export const kTargetCountAttribute = "data-target-count";
 export const kTargetAcceptsAttribute = "data-target-accepts";
 // On a piece: dropped where no target takes it, it stays where it was let go.
 export const kDropAnywhereAttribute = "data-drop-anywhere";
-
 
 const doesTargetHoldSeveral = (target: HTMLElement) =>
     target.hasAttribute(kTargetHoldsAttribute);
@@ -702,27 +713,25 @@ const prepareOrderSentenceActivity = (page: HTMLElement) => {
         page.getElementsByClassName(
             "drag-item-order-sentence",
         ) as HTMLCollectionOf<HTMLElement>,
-    ).forEach(
-        (elt: HTMLElement) => {
-            const contentElt = elt.getElementsByClassName(
-                "bloom-content1 bloom-visibility-code-on",
-            )[0] as HTMLElement;
-            const content = contentElt?.textContent?.trim();
-            if (!content) return;
-            const words = content.split(" ");
-            const shuffledWords = shuffle(words);
-            const container = page.ownerDocument.createElement("div");
-            container.classList.add("drag-item-random-sentence");
-            container.setAttribute("data-answer", content);
-            // The words go in the direction of the sentence, whatever the page is in.
-            container.setAttribute("dir", getDirectionOf(contentElt));
-            makeWordItems(page, shuffledWords, container, contentElt, true);
-            container.style.left = elt.style.left;
-            container.style.top = elt.style.top;
-            container.style.width = elt.style.width;
-            elt.parentElement?.insertBefore(container, elt);
-        },
-    );
+    ).forEach((elt: HTMLElement) => {
+        const contentElt = elt.getElementsByClassName(
+            "bloom-content1 bloom-visibility-code-on",
+        )[0] as HTMLElement;
+        const content = contentElt?.textContent?.trim();
+        if (!content) return;
+        const words = content.split(" ");
+        const shuffledWords = shuffle(words);
+        const container = page.ownerDocument.createElement("div");
+        container.classList.add("drag-item-random-sentence");
+        container.setAttribute("data-answer", content);
+        // The words go in the direction of the sentence, whatever the page is in.
+        container.setAttribute("dir", getDirectionOf(contentElt));
+        makeWordItems(page, shuffledWords, container, contentElt, true);
+        container.style.left = elt.style.left;
+        container.style.top = elt.style.top;
+        container.style.width = elt.style.width;
+        elt.parentElement?.insertBefore(container, elt);
+    });
 };
 
 // Puts a page being played back as it was when play began, for Play again: no result screen,
@@ -737,12 +746,12 @@ const putPageBackAsAtStart = (page: HTMLElement) => {
     stopVideosOfPage(page);
     // A video piece that the player tapped plays outside the queue that stopPlayAllVideoPlayback
     // rewinds (see playVideo), so it would still show where it stopped.
-    page.querySelectorAll<HTMLVideoElement>("[data-draggable-id] video").forEach(
-        (video) => {
-            video.pause();
-            video.currentTime = 0;
-        },
-    );
+    page.querySelectorAll<HTMLVideoElement>(
+        "[data-draggable-id] video",
+    ).forEach((video) => {
+        video.pause();
+        video.currentTime = 0;
+    });
 };
 
 // Takes away the Correct or Wrong screen, or the shown answer.
@@ -795,6 +804,9 @@ export function undoPrepareActivity(page: HTMLElement) {
     }
 
     undoPrepareMultipleChoice(page);
+    if (isEachAnswerJudgedAtOnce(page)) {
+        classSetter(page, kGamePageHidesCheckClass, false);
+    }
     stopPreventingFlicksOnPage(page);
     removeDirectionMarks(page);
     setCheckButtonEnabled(page, true);
@@ -1287,8 +1299,17 @@ const startDrag = (e: PointerEvent) => {
     if (e.ctrlKey) return; // ignore ctrl+click
     e.preventDefault(); // e.g., don't do default drag of child image
     const target = e.currentTarget as HTMLElement;
-    dragTarget = target;
     const page = target.closest(".bloom-page") as HTMLElement;
+    if (
+        isEachAnswerJudgedAtOnce(page) &&
+        (isPlayingPageFinished(page) ||
+            target.classList.contains("bloom-draggedToTarget"))
+    ) {
+        // The page is over, or the piece is in its right place, where it stays.
+        playAudioOf(target);
+        return;
+    }
+    dragTarget = target;
     const scale = getScale(page);
     // get the mouse cursor position at startup relative to the top left.
     dragStartX = e.clientX / scale - target.offsetLeft;
@@ -1442,11 +1463,12 @@ const stopDrag = (e: PointerEvent) => {
         putPiecesIn(snappedPlacement.target, snappedPlacement.layout);
     }
 
-    // Once the drop has settled, the host hears of it. When the host refuses the drop, the piece goes back to its start, and a piece that it replaced or moved
-    // goes back where it was.
+    // Once the drop has settled, the host hears of it. When the host refuses the drop, or the drop is a wrong answer on a page
+    // without Check, the piece goes back to its start, and a piece that it replaced or moved goes back where it was.
+    const targetOfDrop = snapped ? snappedTarget : undefined;
     if (
-        reportPieceDropped(dragTarget, snapped ? snappedTarget : undefined) ===
-            false
+        reportPieceDropped(dragTarget, targetOfDrop) === false ||
+        (targetOfDrop && !answerByDrop(dragTarget, targetOfDrop))
     ) {
         putPieceBackAtItsStart(dragTarget);
         movedByDrop.forEach(({ elt, left, top, onTarget, laidOut }) => {
@@ -1515,6 +1537,89 @@ export const performCheck = (e: MouseEvent) => {
     reportScore(1, allCorrect ? 1 : 0);
 
     return allCorrect;
+};
+
+// Whether the page has no Check button, so that each tap on a choice, or each piece dropped on a target, is an answer that
+// is judged at once. A page whose settings cannot be read has Check, as everywhere. So has Order Words, where a word is right
+// or wrong only beside the others. A script decides about its own page.
+const isEachAnswerJudgedAtOnce = (page: HTMLElement): boolean => {
+    if (
+        page.hasAttribute(kGameScriptAttribute) ||
+        page.getAttribute("data-activity") === "drag-sort-sentence" ||
+        !(
+            isMultipleChoicePage(page) ||
+            page.querySelector("[data-draggable-id]")
+        )
+    ) {
+        return false;
+    }
+    try {
+        return !readGamePageSettings(page).showCheckButton;
+    } catch {
+        return false;
+    }
+};
+
+// The reader tapped a choice on a page without Check: it says at once whether that one is right. The reader
+// can go on after a wrong one. The page is finished when every right one is found, or its tries run out.
+const answerByTap = (page: HTMLElement, choice: HTMLElement) => {
+    if (isPlayingPageFinished(page)) return;
+    const { isRight, isRepeated, areAllFound } = markTappedChoice(page, choice);
+    showResultOfAnswer(page, isRight, isRight ? areAllFound : !isRepeated);
+};
+
+// The reader dropped a piece on a target. On a page without Check, that is an answer: a right piece stays, and a wrong one
+// goes back, so that the reader can go on. The page is finished when all is right, or when its tries run out, and then
+// the last piece stays where it was dropped. Returns whether the piece stays.
+const answerByDrop = (piece: HTMLElement, target: HTMLElement): boolean => {
+    const page = piece.closest(".bloom-page") as HTMLElement;
+    if (!isEachAnswerJudgedAtOnce(page)) return true;
+    const isRight = isPieceRightOn(piece, target);
+    showResultOfAnswer(page, isRight, isRight ? isAnswerRight(page) : true);
+    return isRight || isPlayingPageFinished(page);
+};
+
+// Whether a piece that was just dropped on the target belongs there. A text piece belongs where another with the same words
+// does, and a target that counts its pieces takes no more than that number.
+const isPieceRightOn = (piece: HTMLElement, target: HTMLElement): boolean => {
+    const idOf = (elt: HTMLElement) => elt.getAttribute("data-draggable-id");
+    const wantedId = target.getAttribute("data-target-of");
+    if (idOf(piece) !== wantedId) {
+        return (
+            isTextItem(piece) &&
+            getPiecesOfPageOf(piece).some(
+                (other) =>
+                    idOf(other) === wantedId &&
+                    isTextItem(other) &&
+                    getVisibleText(other) === getVisibleText(piece),
+            )
+        );
+    }
+    return (
+        !target.hasAttribute(kTargetCountAttribute) ||
+        findPiecesOn(target).filter((p) => idOf(p) === wantedId).length <=
+            readNumberAttribute(target, kTargetCountAttribute)
+    );
+};
+
+// On a page without Check, says whether an answer was right. When it counts, because it was wrong or was the last right one, it goes
+// into the score and the tries, which can finish the page.
+const showResultOfAnswer = (
+    page: HTMLElement,
+    isRight: boolean,
+    counts: boolean,
+) => {
+    if (counts) {
+        // The host keeps the first report of a page, so a wrong answer before the last right one counts as wrong.
+        reportScore(1, isRight ? 1 : 0);
+        if (isRight) recordRightAnswer(page);
+        else recordWrongAnswer(page);
+    }
+    if (isPlayingPageFinished(page)) {
+        showCorrectOrWrongItems(page, isRight); // with the sound
+    } else {
+        playCorrectOrWrongSound(page, isRight);
+    }
 };
 
 // Takes back what the player has done: nothing selected on a Multiple Choice page, and on any other
@@ -1652,7 +1757,9 @@ export function preloadSoundsForActivity(page: HTMLElement): void {
         const url = getSoundUrl(soundFile, addPrefix);
         // Avoid duplicate preloads (e.g. if prepareActivity is called more than once)
         const already = Array.from(
-            page.querySelectorAll<HTMLAudioElement>(`audio[${kPreloadSoundAttr}]`),
+            page.querySelectorAll<HTMLAudioElement>(
+                `audio[${kPreloadSoundAttr}]`,
+            ),
         ).find((a) => a.dataset.preloadSound === url);
         if (already) return;
 
@@ -1758,7 +1865,9 @@ function playSound(
     // Reuse a preloaded element if one was prepared by preloadSoundsForActivity.
     // This avoids re-downloading the file and removes the delay before playback starts.
     const preloaded = Array.from(
-        someElt.querySelectorAll<HTMLAudioElement>(`audio[${kPreloadSoundAttr}]`),
+        someElt.querySelectorAll<HTMLAudioElement>(
+            `audio[${kPreloadSoundAttr}]`,
+        ),
     ).find((a) => a.dataset.preloadSound === url);
 
     let audio: HTMLAudioElement;
@@ -1940,9 +2049,7 @@ export function areInterchangeableTargetsRight(
             ? pieces.filter(isTextItem).map(getVisibleText)
             : [];
         const willDo = draggables.filter(
-            (p) =>
-                pieces.includes(p) ||
-                words.includes(getVisibleText(p)),
+            (p) => pieces.includes(p) || words.includes(getVisibleText(p)),
         );
         const targets = getTargetsOfId(pieces[0]).filter((t) => !isHidden(t));
         const uncounted = targets.filter(

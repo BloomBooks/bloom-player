@@ -37,9 +37,16 @@ export type GamePageSettings = {
     // player is then correcting that arrangement. On a page whose play comes from a script, the order is
     // drawn only when the page starts.
     shuffleOptions: boolean;
+    // Whether the page has a Check button. false: each answer is judged at once. On a Multiple Choice page that is
+    // each tap on a choice, as in the older quizzes and choosing games. On a page with pieces to drag, it is each
+    // piece dropped on a target: a right one stays, and a wrong one goes back. With allowTriesPerTask 1, the first wrong
+    // answer ends the page. Order Words always has Check. On a page whose play comes from a script, the script has a say
+    // (scriptedGamePlay.ts).
+    showCheckButton: boolean;
     // Whether the page names any of the settings above, even at its default. A page that names
     // none plays as game pages did before these settings existed: its finished page offers no
-    // Next and no Play again.
+    // Next and no Play again. showCheckButton does not count, nor does shuffleOptions on a page
+    // without Check, because the older games shuffled and offered neither.
     pageSetsAnySetting: boolean;
 };
 
@@ -51,6 +58,7 @@ export const kDefaultGamePageSettings: Readonly<GamePageSettings> = {
     keepPlayerOnPageUntilFinished: false,
     goToPageWhenFinished: undefined,
     shuffleOptions: false,
+    showCheckButton: true,
     pageSetsAnySetting: false,
 };
 
@@ -82,6 +90,7 @@ const kSettingKinds: Record<SettingName, SettingKind> = {
     addScoreTo: kNonEmptyText,
     keepPlayerOnPageUntilFinished: kTrueOrFalse,
     goToPageWhenFinished: kNonEmptyText,
+    showCheckButton: kTrueOrFalse,
     shuffleOptions: kTrueOrFalse,
 };
 
@@ -123,7 +132,10 @@ export function readGamePageSettings(page: HTMLElement): GamePageSettings {
             );
         }
         (settings as Record<SettingName, unknown>)[key] = value;
-        settings.pageSetsAnySetting = true;
+        const isLikeOlderGames =
+            key === "showCheckButton" ||
+            (key === "shuffleOptions" && named.showCheckButton === false);
+        if (!isLikeOlderGames) settings.pageSetsAnySetting = true;
     }
     return settings;
 }

@@ -19,12 +19,16 @@
 //   game-choice-correct;
 // - during play a selected choice has game-choice-selected. Play adds it;
 //   undoPrepareMultipleChoice removes it, and it must never be saved.
+//
+// On a page whose settings have showCheckButton false, there is no Check: each tap on a choice is an answer.
+// A right choice then stays selected, and a wrong one gets game-choice-wrong, which is also only for play.
 
 // The data-activity of a Multiple Choice page.
 import { isResultShowing } from "./resultScreen";
 
 export const kMultipleChoiceActivity = "multiple-choice";
 export const kSelectedChoiceClass = "game-choice-selected";
+export const kWrongChoiceClass = "game-choice-wrong";
 const kChoiceClass = "game-choice";
 const kCorrectChoiceClass = "game-choice-correct";
 
@@ -55,11 +59,26 @@ export function isAnyChoiceSelected(page: HTMLElement): boolean {
     );
 }
 
-/** Deselects every choice on the page. */
+/** Deselects every choice on the page, and takes away the marks of wrong answers. */
 export function clearSelection(page: HTMLElement): void {
     getChoices(page).forEach((choice) =>
-        choice.classList.remove(kSelectedChoiceClass),
+        choice.classList.remove(kSelectedChoiceClass, kWrongChoiceClass),
     );
+}
+
+/**
+ * On a page without Check, marks the choice that the reader tapped as right or wrong. Returns whether it is
+ * right, whether the reader had tapped it before, and whether every right answer has now been found.
+ */
+export function markTappedChoice(
+    page: HTMLElement,
+    choice: HTMLElement,
+): { isRight: boolean; isRepeated: boolean; areAllFound: boolean } {
+    const isRight = choice.classList.contains(kCorrectChoiceClass);
+    const mark = isRight ? kSelectedChoiceClass : kWrongChoiceClass;
+    const isRepeated = choice.classList.contains(mark);
+    choice.classList.add(mark);
+    return { isRight, isRepeated, areAllFound: isSelectionCorrect(page) };
 }
 
 /**
@@ -82,16 +101,23 @@ export function selectRightAnswers(page: HTMLElement): HTMLVideoElement[] {
 
 // Hears whenever the reader selects or deselects a choice.
 let reportSelectionChange: (page: HTMLElement) => void = () => {};
+// On a page without Check, hears of each tap on a choice, which then is an answer and selects nothing.
+let answerWithChoice:
+    | ((page: HTMLElement, choice: HTMLElement) => void)
+    | undefined;
 
 /**
  * Lets the reader select the page's choices, starting with none selected. Does nothing on a page
- * with no choices. selectionChanged hears of each choice that the reader selects or deselects.
+ * with no choices. selectionChanged hears of each choice that the reader selects or deselects. Given
+ * choiceTapped, a tap selects nothing, and choiceTapped answers it.
  */
 export function prepareMultipleChoice(
     page: HTMLElement,
     selectionChanged: (page: HTMLElement) => void = () => {},
+    choiceTapped?: (page: HTMLElement, choice: HTMLElement) => void,
 ): void {
     reportSelectionChange = selectionChanged;
+    answerWithChoice = choiceTapped;
     clearSelection(page);
     getChoices(page).forEach((choice) => {
         choice.addEventListener("pointerdown", handleChoicePointerDown);
@@ -183,7 +209,8 @@ function handleChoiceClickOnTheWayDown(e: MouseEvent): void {
     }
     if (
         isOnPlaybackButton(e) &&
-        choice.classList.contains(kSelectedChoiceClass)
+        (choice.classList.contains(kSelectedChoiceClass) ||
+            choice.classList.contains(kWrongChoiceClass))
     ) {
         return;
     }
@@ -201,6 +228,10 @@ function isOnPlaybackButton(e: Event): boolean {
 function selectOrDeselect(choice: HTMLElement): void {
     const page = getPageOf(choice);
     if (isResultShowing(page)) return;
+    if (answerWithChoice) {
+        answerWithChoice(page, choice);
+        return;
+    }
     tapChoice(page, choice);
     reportSelectionChange(page);
 }

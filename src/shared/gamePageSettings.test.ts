@@ -20,11 +20,12 @@ describe("readGamePageSettings", () => {
             keepPlayerOnPageUntilFinished: false,
             goToPageWhenFinished: undefined,
             shuffleOptions: false,
+            showCheckButton: true,
             pageSetsAnySetting: false,
         });
     });
 
-    test("each of the seven settings is read", () => {
+    test("each of the eight settings is read", () => {
         const settings = readGamePageSettings(
             pageWithSettings(
                 JSON.stringify({
@@ -35,6 +36,7 @@ describe("readGamePageSettings", () => {
                     keepPlayerOnPageUntilFinished: true,
                     goToPageWhenFinished: "menu-page",
                     shuffleOptions: true,
+                    showCheckButton: false,
                 }),
             ),
         );
@@ -46,6 +48,7 @@ describe("readGamePageSettings", () => {
             keepPlayerOnPageUntilFinished: true,
             goToPageWhenFinished: "menu-page",
             shuffleOptions: true,
+            showCheckButton: false,
             pageSetsAnySetting: true,
         });
     });
@@ -55,6 +58,15 @@ describe("readGamePageSettings", () => {
             readGamePageSettings(pageWithSettings('{"offerShowAnswer": true}'))
                 .pageSetsAnySetting,
         ).toBe(true);
+    });
+
+    test("a page without Check that only shuffles its choices sets nothing, like the older games", () => {
+        const sets = (json: string) =>
+            readGamePageSettings(pageWithSettings(json)).pageSetsAnySetting;
+        expect(sets('{"showCheckButton": false, "shuffleOptions": true}')).toBe(
+            false,
+        );
+        expect(sets('{"shuffleOptions": true}')).toBe(true);
     });
 
     test("an empty object, or only settings of later work, sets nothing", () => {

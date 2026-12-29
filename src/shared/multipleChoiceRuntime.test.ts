@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import {
     prepareActivity,
     setReportScore,
@@ -12,6 +12,7 @@ import {
 import {
     isSelectionCorrect,
     kSelectedChoiceClass,
+    kWrongChoiceClass,
 } from "./multipleChoiceRuntime";
 
 // Playing a Multiple Choice game page, as Bloom Player and Bloom desktop's Play tab do it:
@@ -582,5 +583,102 @@ describe("page settings", () => {
             tasksRight: 1,
         });
         forgetGameScores();
+    });
+});
+
+describe("a page without a Check button", () => {
+    const wrong = () =>
+        choices
+            .map((c, i) => (c.classList.contains(kWrongChoiceClass) ? i : -1))
+            .filter((i) => i >= 0);
+    function makeTapPage(
+        mode: string,
+        correctIndexes: number[],
+        moreSettings = {},
+    ) {
+        makePage(mode, correctIndexes);
+        page.setAttribute(
+            "data-game-settings",
+            JSON.stringify({ showCheckButton: false, ...moreSettings }),
+        );
+    }
+    const nextButton = () => page.querySelector(".game-next-button");
+
+    it("says at each tap whether the choice is right, and finishes with the right one", () => {
+        makeTapPage("single", [2]);
+        play();
+        expect(pageParent.classList.contains("game-page-hides-check")).toBe(
+            true,
+        );
+        tap(choices[1]);
+        expect(wrong()).toEqual([1]);
+        expect(selected()).toEqual([]);
+        expect(state(), "the reader can go on").toEqual([]);
+        tap(choices[2]);
+        expect(selected()).toEqual([2]);
+        expect(wrong(), "the wrong one stays marked").toEqual([1]);
+        expect(state()).toEqual(["drag-activity-correct"]);
+        expect(nextButton(), "as on the older pages").toBeNull();
+        tap(choices[3]);
+        expect(wrong(), "a finished page takes no answer").toEqual([1]);
+        // The host keeps the first of these.
+        expect(scores).toEqual([
+            [1, 0],
+            [1, 1],
+        ]);
+    });
+
+    it("with several right answers, finishes when all of them are found", () => {
+        makeTapPage("multiple", [0, 3]);
+        play();
+        tap(choices[0]);
+        expect(selected()).toEqual([0]);
+        expect(state()).toEqual([]);
+        expect(scores).toEqual([]);
+        tap(choices[0]);
+        expect(selected(), "a right answer is never taken back").toEqual([0]);
+        tap(choices[3]);
+        expect(state()).toEqual(["drag-activity-correct"]);
+        expect(scores).toEqual([[1, 1]]);
+    });
+
+    it("counts each wrong choice as one try, and offers Next when the tries run out", () => {
+        makeTapPage("single", [0], { allowTriesPerTask: 2 });
+        play();
+        tap(choices[1]);
+        tap(choices[1]);
+        expect(state()).toEqual([]);
+        tap(choices[2]);
+        expect(state()).toEqual(["drag-activity-wrong"]);
+        expect(nextButton()).not.toBeNull();
+        tap(page.querySelector(".game-play-again-button")!);
+        expect(state()).toEqual([]);
+        expect(wrong(), "Play again starts afresh").toEqual([]);
+    });
+
+    it("leaves nothing of play on the page", () => {
+        makeTapPage("single", [2]);
+        play();
+        tap(choices[1]);
+        const copy = page.cloneNode(true) as HTMLElement;
+        undoPrepareActivity(copy);
+        expect(copy.querySelector(`.${kWrongChoiceClass}`)).toBeNull();
+        expect(wrong(), "play of the live page goes on").toEqual([1]);
+        undoPrepareActivity(page);
+        expect(wrong()).toEqual([]);
+        expect(pageParent.classList.contains("game-page-hides-check")).toBe(
+            false,
+        );
+    });
+
+    it("has Check when its settings cannot be read", () => {
+        makeTapPage("single", [2], { showCheckButton: "no" });
+        const error = vi.spyOn(console, "error").mockImplementation(() => {});
+        play();
+        error.mockRestore();
+        tap(choices[1]);
+        expect(selected()).toEqual([1]);
+        clickButton("check-button");
+        expect(state()).toEqual(["drag-activity-wrong"]);
     });
 });

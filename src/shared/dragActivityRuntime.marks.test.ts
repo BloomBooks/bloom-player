@@ -211,6 +211,126 @@ describe("a page with none of the marks", () => {
     });
 });
 
+describe("a page without a Check button", () => {
+    const has = (className: string) =>
+        page.parentElement!.classList.contains(className);
+    // Pieces a, b and c, and a target for each of these ids.
+    function makeDropPage(
+        targets: string[],
+        settings = {},
+        attributes: Record<string, string> = {},
+    ): HTMLElement[] {
+        const pieces: HTMLElement[] = [];
+        makePage(
+            (add) => {
+                for (const [name, value] of Object.entries(attributes))
+                    page.setAttribute(name, value);
+                targets.forEach((id, i) => add(target(id, 120 * i, 200)));
+                ["a", "b", "c"].forEach((id, i) =>
+                    pieces.push(add(piece(id, 10 + 60 * i, 10))),
+                );
+            },
+            { showCheckButton: false, ...settings },
+        );
+        return pieces;
+    }
+
+    test("one place: a wrong piece goes back and the reader can go on, and the right one finishes the page", () => {
+        const [a, b] = makeDropPage(["a"]);
+        expect(has("game-page-hides-check")).toBe(true);
+
+        dragPieceTo(b, 40, 240);
+        expect(positionOf(b)).toEqual([70, 10]);
+        expect(has("drag-activity-wrong")).toBe(false);
+
+        dragPieceTo(a, 40, 240);
+        expect(positionOf(a)).toEqual([40, 240]);
+        expect(has("drag-activity-correct")).toBe(true);
+
+        dragPieceTo(b, 40, 240);
+        expect(positionOf(b), "the page is over").toEqual([70, 10]);
+    });
+
+    test("one place and one try: the first piece dropped there ends the page", () => {
+        const [a, b] = makeDropPage(["a"], { allowTriesPerTask: 1 });
+        dragPieceTo(b, 300, 400);
+        expect(
+            has("drag-activity-wrong"),
+            "a piece let go elsewhere is no answer",
+        ).toBe(false);
+
+        dragPieceTo(b, 40, 240);
+        expect(has("drag-activity-wrong")).toBe(true);
+        expect(positionOf(b), "the reader's answer shows").toEqual([40, 240]);
+        dragPieceTo(a, 40, 240);
+        expect(positionOf(a)).toEqual([10, 10]);
+
+        clickButton("game-play-again-button");
+        expect(positionOf(b)).toEqual([70, 10]);
+        dragPieceTo(a, 40, 240);
+        expect(has("drag-activity-correct")).toBe(true);
+    });
+
+    test("several places: each right piece stays, and the last one finishes the page", () => {
+        const [a, b] = makeDropPage(["a", "b"]);
+        dragPieceTo(a, 40, 240);
+        expect(has("drag-activity-correct")).toBe(false);
+
+        dragPieceTo(a, 300, 20);
+        expect(positionOf(a), "a right piece stays").toEqual([40, 240]);
+        dragPieceTo(b, 40, 240);
+        expect(positionOf(b), "a wrong one goes back").toEqual([70, 10]);
+        expect(positionOf(a), "and does not push out the right one").toEqual([
+            40, 240,
+        ]);
+
+        dragPieceTo(b, 160, 240);
+        expect(has("drag-activity-correct")).toBe(true);
+    });
+
+    test("a text piece is right where another with the same words belongs", () => {
+        const pieces = makeDropPage(["a", "b"]);
+        ["T", "T", "s"].forEach((words, i) => {
+            pieces[i].innerHTML =
+                `<div class="bloom-translationGroup"><div class="bloom-editable bloom-visibility-code-on">${words}</div></div>`;
+        });
+        dragPieceTo(pieces[2], 40, 240);
+        expect(positionOf(pieces[2])).toEqual([130, 10]);
+        dragPieceTo(pieces[1], 40, 240);
+        dragPieceTo(pieces[0], 160, 240);
+        expect(has("drag-activity-correct")).toBe(true);
+    });
+
+    test("a target that counts its pieces takes that many, and is then right", () => {
+        const beans: HTMLElement[] = [];
+        makePage(
+            (add) => {
+                const marks = {
+                    "data-target-holds": "any",
+                    "data-target-count": "2",
+                };
+                add(target("bean", 200, 200, marks));
+                add(target("a", 350, 200));
+                for (let i = 0; i < 3; i++)
+                    beans.push(add(piece("bean", 10, 10 + 30 * i)));
+                add(piece("a", 400, 10));
+            },
+            { showCheckButton: false },
+        );
+        beans.forEach((bean) => dragPieceTo(bean, 250, 250));
+        expect(beans.map(positionOf)).toEqual([
+            [200, 200],
+            [220, 200],
+            [10, 70],
+        ]);
+    });
+
+    test("Order Words keeps its Check button", () => {
+        makeDropPage(["a"], {}, { "data-activity": "drag-sort-sentence" });
+        expect(has("game-page-hides-check")).toBe(false);
+    });
+});
+
 describe("data-target-holds", () => {
     test("each piece dropped on the target goes to its next free place, and none goes back", () => {
         const beans: HTMLElement[] = [];

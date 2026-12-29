@@ -81,19 +81,33 @@ export function buttonsOfShownPage(page: Page) {
 // On the Drag Images to Targets page, drags the first piece onto the target of another with the real
 // mouse, and presses Check.
 export async function giveWrongAnswer(page: Page): Promise<void> {
+    await dragPieceToTarget(page, 0, "wrong");
+    await buttonsOfShownPage(page).check.click();
+}
+
+// Drags one of the pieces of the page that the player shows onto its own target, or onto that of another
+// piece, with the real mouse.
+export async function dragPieceToTarget(
+    page: Page,
+    index: number,
+    which: "right" | "wrong",
+): Promise<void> {
     const shownPage = page.locator(".swiper-slide-active .bloom-page");
-    const piece = shownPage.locator("[data-draggable-id]").first();
+    const piece = shownPage.locator("[data-draggable-id]").nth(index);
     const id = await piece.getAttribute("data-draggable-id");
-    const wrongTarget = shownPage
-        .locator(`[data-target-of]:not([data-target-of="${id}"])`)
+    const target = shownPage
+        .locator(
+            which === "right"
+                ? `[data-target-of="${id}"]`
+                : `[data-target-of]:not([data-target-of="${id}"])`,
+        )
         .first();
     const from = (await piece.boundingBox())!;
-    const to = (await wrongTarget.boundingBox())!;
+    const to = (await target.boundingBox())!;
     await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
     await page.mouse.down();
     await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, {
         steps: 8,
     });
     await page.mouse.up();
-    await shownPage.locator(".check-button").click();
 }

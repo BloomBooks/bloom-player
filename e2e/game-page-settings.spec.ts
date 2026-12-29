@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import {
     buttonsOfShownPage,
+    dragPieceToTarget,
     giveWrongAnswer,
     kDragLettersPageId,
     openDragImagesPageWithSettings,
@@ -83,4 +84,54 @@ test("a page whose settings do not offer Show Answer shows only Try Again on a w
 
     await expect(buttons.tryAgain).toBeVisible();
     await expect(buttons.showAnswer).toBeHidden();
+});
+
+test("without Check, a wrong piece goes back, right ones stay, and the last one finishes the page", async ({
+    page,
+}, testInfo) => {
+    await openDragImagesPageWithSettings(page, { showCheckButton: false });
+    const { check } = buttonsOfShownPage(page);
+    const shownPage = page.locator(".swiper-slide-active .bloom-page");
+    const pieces = shownPage.locator("[data-draggable-id]");
+    const wrapper = shownPage.locator("..");
+    await expect(check).toBeHidden();
+
+    const start = (await pieces.first().boundingBox())!;
+    await dragPieceToTarget(page, 0, "wrong");
+    // The player puts a piece back to the nearest pixel.
+    const back = (await pieces.first().boundingBox())!;
+    expect(Math.abs(back.x - start.x)).toBeLessThan(2);
+    expect(Math.abs(back.y - start.y)).toBeLessThan(2);
+    await expect(wrapper).not.toHaveClass(/drag-activity-wrong/);
+
+    const count = await pieces.count();
+    for (let i = 0; i < count; i++) {
+        await expect(wrapper).not.toHaveClass(/drag-activity-correct/);
+        await dragPieceToTarget(page, i, "right");
+        if (i === 0)
+            await page.screenshot({
+                path: testInfo.outputPath("one-placed.png"),
+            });
+    }
+    await expect(wrapper).toHaveClass(/drag-activity-correct/);
+    await page.screenshot({ path: testInfo.outputPath("finished.png") });
+});
+
+test("without Check and with one try, the first wrong piece ends the page", async ({
+    page,
+}, testInfo) => {
+    await openDragImagesPageWithSettings(page, {
+        showCheckButton: false,
+        allowTriesPerTask: 1,
+    });
+    const buttons = buttonsOfShownPage(page);
+
+    await dragPieceToTarget(page, 0, "wrong");
+
+    await expect(buttons.next).toBeVisible();
+    await expect(buttons.tryAgain).toBeHidden();
+    await page.screenshot({ path: testInfo.outputPath("over.png") });
+    await buttons.playAgain.click();
+    await expect(buttons.next).toHaveCount(0);
+    await expect(buttons.check).toBeHidden();
 });
