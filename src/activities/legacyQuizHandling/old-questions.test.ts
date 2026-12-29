@@ -1,4 +1,5 @@
 import { OldQuestionsConverter } from "./old-questions";
+import { LocalizationManager } from "../../l10n/localizationManager";
 
 test("no questions, no pages", () => {
     expect(OldQuestionsConverter.convert("", "")).toEqual([]);
@@ -191,4 +192,21 @@ test("script", () => {
     const script = firstQuiz.lastElementChild as HTMLElement;
     expect(script).toBeInstanceOf(HTMLScriptElement);
     expect(script.getAttribute("src")).toBe("simpleComprehensionQuiz.js");
+});
+
+test("the page localization leaves the header marked with its question's language", () => {
+    // A legacy quiz in a language that Bloom Player has no translation for, in a book whose
+    // other language is Spanish. Language visibility shows the header with the questions of the
+    // language it is marked with, so it must stay "xyz".
+    LocalizationManager.setUp();
+    const [page] = OldQuestionsConverter.convert(
+        `[{"questions":[{"question":"Q","answers":[{"text":"A","correct":true}]}],"lang":"xyz"}]`,
+        "Device16x9Portrait",
+    );
+    const wrapper = document.createElement("div");
+    wrapper.appendChild(page);
+    LocalizationManager.localizePages(wrapper, ["xyz", "es"]);
+    const header = page.querySelector(".QuizHeader-style") as HTMLElement;
+    expect(header.getAttribute("lang")).toBe("xyz");
+    expect(header.textContent).toBe("Check Your Understanding");
 });

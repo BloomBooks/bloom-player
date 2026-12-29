@@ -56,8 +56,10 @@ export class OldQuestionsConverter {
                     quiz,
                     checkYourUnderstandingString,
                     "QuizHeader-style",
-                    lang, // Regardless of whether the string is actually this lang or a fallback, we need to put something and mark it down for {lang}
-                    "Quiz.CheckYourUnderstanding",
+                    // Marked {lang} whatever language the string is in: language visibility shows or hides it
+                    // with that language's question. So the page localization must not change it, and it has no
+                    // data-i18n.
+                    lang,
                 );
 
                 this.appendTranslationGroup(
@@ -129,7 +131,6 @@ export class OldQuestionsConverter {
         text: string,
         className: string,
         lang: string,
-        l10nId?: string,
     ) {
         const group = this.appendElementWithClass(
             "div",
@@ -145,9 +146,6 @@ export class OldQuestionsConverter {
         editable.classList.add("bloom-visibility-code-on");
         editable.classList.add(className);
         editable.setAttribute("lang", lang);
-        if (l10nId) {
-            editable.setAttribute("data-i18n", "Quiz.CheckYourUnderstanding");
-        }
 
         const para = this.appendElementWithClass("p", "", editable);
         para.textContent = text;
