@@ -1,10 +1,12 @@
-// This file exists to import everything else (and define the module exports).
-// It is the root for building the bundle.
+// The root of the bundle: it sets the window.BloomPlayer global that native hosts call, and
+// starts the player.
 import { InitBloomPlayerControls } from "./bloom-player-controls";
+import { receiveMessage } from "./externalContext";
 
-// receiveMessage is used by parent windows (currently native Android code using WebView)
-// that can't set up a message to be received using window.addEventListener("message"...).
-export { receiveMessage } from "./externalContext";
+// Native hosts that can't post a message to the page call window.BloomPlayer.receiveMessage(json):
+// Bloom Reader does in ReaderActivity.postMessageToPlayer. The bundle is a plain script, so a
+// global is the only thing such a host can reach.
+(window as any).BloomPlayer = { receiveMessage };
 
 // When the module is loaded we call this to kick everything off.
 InitBloomPlayerControls();

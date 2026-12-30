@@ -72,9 +72,6 @@ export default defineConfig(({ command, mode }) => {
                 },
                 output: {
                     entryFileNames: "bloomPlayer.[hash].js",
-                    globals: {
-                        BloomPlayer: "window.BloomPlayer",
-                    },
                     // avoid the /assets folder in order to match what webpack was doing
                     assetFileNames: "[name]-[hash].[ext]",
                 },
