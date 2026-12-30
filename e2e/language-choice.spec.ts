@@ -366,10 +366,7 @@ test.describe("the control bar's labels", () => {
 
     test.describe("in an English browser", () => {
         test.use({ locale: "en-US" });
-        // BL-17616: the player's dictionary has no English strings (English
-        // is each label's default), so it passes over "en" and takes the
-        // book's French.
-        test.fail("are in English in a French book", async ({ page }) => {
+        test("are in English in a French book", async ({ page }) => {
             const player = await openFrenchBook(page);
             await expect(languageButtonTooltip(player)).toHaveText(
                 "Choose Language",
