@@ -163,6 +163,78 @@ describe("the table of tasks", () => {
         expect(script.started).toEqual([{ count: 3 }, { count: 6 }]);
     });
 
+    // Plays the page to its finish, answering every task right. Returns the values of the tasks played.
+    async function playToFinish(attributes: Record<string, string>) {
+        const page = makePage(attributes);
+        const script = makeScript(needsCheck, () => ({
+            isPlayersAnswerRight: () => true,
+        }));
+        startPlay(page, script.module);
+        for (let i = 0; i < 20; i++) {
+            script.host().enableCheckButton(true);
+            click(button(page, "check-button"));
+            await new Promise((resolve) => setTimeout(resolve));
+            const tasksSoFar = script.started.length;
+            const next = page.querySelector(".game-next-button");
+            // The finished page has Play again beside its Next, which leaves the page.
+            if (page.querySelector(".game-play-again-button")) break;
+            click(next);
+            expect(script.started.length).toBe(tasksSoFar + 1);
+        }
+        return script.started;
+    }
+    const fourTasks = [1, 2, 3, 4].map((n) => ({ values: { n } }));
+
+    test("a skipped row is not played", async () => {
+        const tasks = fourTasks.map((row) => ({
+            ...row,
+            skip: row.values.n % 2 === 0,
+        }));
+        expect(
+            await playToFinish({ "data-game-tasks": JSON.stringify(tasks) }),
+        ).toEqual([{ n: 1 }, { n: 3 }]);
+    });
+
+    test("stopAfterTasks finishes the page after that many of the rows that are not skipped", async () => {
+        const tasks = [{ ...fourTasks[0], skip: true }, ...fourTasks.slice(1)];
+        expect(
+            await playToFinish({
+                "data-game-tasks": JSON.stringify(tasks),
+                "data-game-settings": '{"stopAfterTasks":2}',
+            }),
+        ).toEqual([{ n: 2 }, { n: 3 }]);
+    });
+
+    test("stopAfterTasks of more rows than there are plays them all", async () => {
+        expect(
+            await playToFinish({
+                "data-game-tasks": JSON.stringify(fourTasks),
+                "data-game-settings": '{"stopAfterTasks":9}',
+            }),
+        ).toHaveLength(4);
+    });
+
+    test.each([
+        ["every row skipped", '[{"skip":true}]', "{}"],
+        ["a limit of no tasks", "[{}]", '{"stopAfterTasks":0}'],
+    ])("%s cannot be played", (_, tasks, settings) => {
+        const page = makePage({
+            "data-game-tasks": tasks,
+            "data-game-settings": settings,
+        });
+        const { module } = makeScript(needsCheck);
+        const result = makeScriptedPagePlay(
+            page,
+            module,
+            needsCheck,
+            () => {},
+            playOptions,
+        );
+        expect((result as ReasonToRefuse).id).toBe(
+            "EditTab.Toolbox.DragActivity.RefuseUnreadable",
+        );
+    });
+
     test("a page with no table plays one task with no values", () => {
         const page = makePage();
         const script = makeScript(needsCheck);
@@ -228,6 +300,21 @@ describe("refusing a page", () => {
         );
         expect(findReasonToRefuse(page, needsCheck, [{}])).toBeDefined();
         expect(findReasonToRefuse(page, noCheck, [{}])).toBeUndefined();
+    });
+
+    test("a choice is a word, and choices are a list of words", () => {
+        const page = makePage();
+        const needs: WhatGameNeeds = {
+            ...needsCheck,
+            expectTaskValues: { sign: "choice", moves: "choices" },
+        };
+        const reasonFor = (values: TaskValues) =>
+            findReasonToRefuse(page, needs, [{ values }])?.detail;
+        expect(reasonFor({ sign: "+", moves: ["up", "up"] })).toBeUndefined();
+        expect(reasonFor({ sign: 1, moves: [] })).toBe("1 (sign: choice)");
+        expect(reasonFor({ sign: "+", moves: "up" })).toBe(
+            "1 (moves: choices)",
+        );
     });
 
     test("a script that does its own dragging refuses a page with a Draggable element", () => {

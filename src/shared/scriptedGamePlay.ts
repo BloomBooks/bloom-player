@@ -71,6 +71,11 @@ export type TaskValues = Record<
     number | number[] | boolean | string | string[]
 >;
 
+// A value of the kind "text", as the page has it: its text in each language, by tag. The script gets the
+// text in the language that is being shown.
+type TextByLanguage = Record<string, string>;
+type AuthoredValues = Record<string, TaskValues[string] | TextByLanguage>;
+
 // The kinds of value that a task can hold (design §3.1).
 export type ValueKind =
     | "number"
@@ -78,7 +83,12 @@ export type ValueKind =
     | "boolean"
     | "elementId"
     | "elementIds"
-    | "thingValue";
+    | "thingValue"
+    // One of the choices that the script offers the author, or a list of them, such as the moves of a robot.
+    | "choice"
+    | "choices"
+    // Text that the reader sees. A row that lacks it in the language being shown is not played.
+    | "text";
 
 // What a script's declareWhatGameNeeds returns (design §3.1), limited to what is decided.
 export type WhatGameNeeds = {
@@ -130,6 +140,8 @@ export type GameHost = {
     playRecordingOf(textBox: HTMLElement): Promise<void>;
     readTextOf(textBox: HTMLElement): string;
     keepAcrossTasks(): Record<string, unknown>;
+    // The tag of the language of the task's texts, for the lang of the element that shows one.
+    languageOfText(): string;
 };
 
 // What the module named by data-game-script exports (design §3.1).
@@ -140,9 +152,11 @@ export type GameScriptModule = {
 
 // One row of the page's table of tasks (design §2.2).
 export type TaskRow = {
-    values?: TaskValues;
+    values?: AuthoredValues;
     // Replaces the page's allowTriesPerTask for this row.
     allowTries?: number;
+    // true: the row stays in the author's table, but is not played.
+    skip?: boolean;
 };
 
 export const kGameTasksAttribute = "data-game-tasks";
@@ -183,8 +197,19 @@ function isValueOfKind(value: unknown, kind: ValueKind): boolean {
         case "boolean":
             return typeof value === "boolean";
         case "elementId":
+        case "choice":
             return isString(value);
+        case "text":
+            return (
+                typeof value === "object" &&
+                value !== null &&
+                !Array.isArray(value) &&
+                Object.keys(value).every((tag) =>
+                    isString((value as TextByLanguage)[tag]),
+                )
+            );
         case "elementIds":
+        case "choices":
             return isList(isString);
         default:
             // A thing's value may be any single value.
@@ -324,6 +349,8 @@ const isHidden = (elt: HTMLElement) =>
 // in gamePagePlay.ts).
 export type ScriptedPageOptions = {
     goToContentsPage: () => void;
+    // The language in which the page is shown. Without it, that of the first text that shows on the page.
+    getLanguage?: () => string;
     // The script threw an error, so the page cannot be played on.
     scriptFailed: (error: unknown) => void;
 };
@@ -360,6 +387,18 @@ export function makeScriptedPagePlay(
 ): ScriptedPagePlay | ReasonToRefuse {
     try {
         const rows = readTaskRows(page);
+        if (rows.every((row) => row.skip)) {
+            throw new Error(`${kGameTasksAttribute} skips every task`);
+        }
+        const limit = readSettingsObject(page).stopAfterTasks;
+        if (
+            limit !== undefined &&
+            !(Number.isInteger(limit) && (limit as number) >= 1)
+        ) {
+            throw new Error(
+                `stopAfterTasks must be a whole number of 1 or more, not ${JSON.stringify(limit)}`,
+            );
+        }
         return (
             findReasonToRefuse(page, needs, rows) ??
             new ScriptedPagePlay(
@@ -400,7 +439,7 @@ export class ScriptedPagePlay {
     private readonly rawSettings: Record<string, unknown>;
     private readonly judgesAnswers: boolean;
     private readonly showCheckButton: boolean;
-    // The order in which the rows play, after any shuffle.
+    // The rows that play, by their numbers in the table, in the order in which they do.
     private order: number[] = [];
     private taskNumber = 0;
     private triesUsed = 0;
@@ -469,7 +508,33 @@ export class ScriptedPagePlay {
             markGamePageFinished(this.page);
         }
         this.orderRows();
+        if (this.order.length === 0) {
+            this.options.scriptFailed(
+                new Error(`No round has its text in "${this.language()}".`),
+            );
+            return;
+        }
         this.startTask(0);
+    }
+
+    private language(): string {
+        return (
+            this.options.getLanguage?.() ??
+            this.page
+                .querySelector(".bloom-editable.bloom-visibility-code-on[lang]")
+                ?.getAttribute("lang") ??
+            ""
+        );
+    }
+
+    private textNames(): string[] {
+        const kinds = this.needs.expectTaskValues ?? {};
+        return Object.keys(kinds).filter((name) => kinds[name] === "text");
+    }
+
+    private textOf(row: TaskRow, name: string): string {
+        const texts = row.values![name] as TextByLanguage;
+        return (texts[this.language()] ?? "").trim();
     }
 
     // Ends play: the script stops, and the page is as the author made it.
@@ -583,10 +648,24 @@ export class ScriptedPagePlay {
         }
     }
 
+    // Leaves out the rows that the author skips. With both a shuffle and a limit, each time the page
+    // is played draws other rows.
     private orderRows(): void {
-        const order = this.rows.map((_, i) => i);
-        this.order =
-            this.rawSettings.shuffleTasks === true ? shuffle(order) : order;
+        const played = this.rows
+            .map((_, i) => i)
+            .filter(
+                (i) =>
+                    !this.rows[i].skip &&
+                    this.textNames().every((name) =>
+                        this.textOf(this.rows[i], name),
+                    ),
+            );
+        const order =
+            this.rawSettings.shuffleTasks === true ? shuffle(played) : played;
+        this.order = order.slice(
+            0,
+            this.rawSettings.stopAfterTasks as number | undefined,
+        );
     }
 
     private get row(): TaskRow {
@@ -604,7 +683,10 @@ export class ScriptedPagePlay {
         this.state = "playing";
         this.setUpButtonsForPlaying();
         this.restartVideos();
-        const values = this.row.values ?? {};
+        const values = { ...this.row.values } as TaskValues;
+        this.textNames().forEach((name) => {
+            values[name] = this.textOf(this.row, name);
+        });
         const generation = ++this.generation;
         const host = this.makeHost(generation);
         let task: PlayingTask;
@@ -1052,6 +1134,7 @@ export class ScriptedPagePlay {
                 live() ? this.playRecordingOf(textBox) : Promise.resolve(),
             readTextOf: (textBox) => readTextOf(textBox),
             keepAcrossTasks: () => this.kept,
+            languageOfText: () => this.language(),
         };
     }
 
