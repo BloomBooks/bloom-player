@@ -1,4 +1,5 @@
 import { expect, Locator, Page, test } from "@playwright/test";
+import { insertAtStartOfJustTextPage, serveChangedBook } from "./justTextPage";
 import { PlayerPage } from "./playerPage";
 
 // Test Case 576, "Toggle Descriptions In BR": the "eye" button beside the
@@ -24,22 +25,10 @@ const kDescriptionSentenceId = "tc576-description-sentence";
 const kImageWithDescription = `<div class="bloom-imageContainer"><img src="placeHolder.png" alt=""></img><div class="bloom-translationGroup bloom-imageDescription bloom-trailingElement" data-default-languages="auto"><div class="bloom-editable ImageDescriptionEdit-style bloom-content1 bloom-visibility-code-on" data-audiorecordingmode="Sentence" lang="en"><p><span id="${kDescriptionSentenceId}" class="audio-sentence" data-audio-src="${kDescriptionSentenceId}.opus" data-duration="4.350453">A lamp shines in the dark.</span></p></div></div></div>`;
 
 async function giveTheTextPageARecordedImageDescription(page: Page) {
-    await page.route(
+    await serveChangedBook(
+        page,
         "**/opus-talking-book/opus-talking-book.htm",
-        async (route) => {
-            const response = await route.fetch();
-            const original = await response.text();
-            // The "Just Text" page's text box sits in the first
-            // split-pane-component-inner after the page's id.
-            const textPageStart =
-                /(id="c377a798-4397-427d-8d8b-79ed96a3119b"[\s\S]*?<div class="split-pane-component-inner">)/;
-            expect(original).toMatch(textPageStart);
-            const html = original.replace(
-                textPageStart,
-                (start) => start + kImageWithDescription,
-            );
-            await route.fulfill({ response, body: html });
-        },
+        (html) => insertAtStartOfJustTextPage(html, kImageWithDescription),
     );
     await page.route(`**/audio/${kDescriptionSentenceId}.opus`, async (route) =>
         route.fulfill({

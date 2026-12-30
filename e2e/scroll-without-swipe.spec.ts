@@ -1,4 +1,5 @@
 import { expect, Locator, Page, test } from "@playwright/test";
+import { overfillTextBox, serveChangedBook } from "./justTextPage";
 import { PlayerPage } from "./playerPage";
 
 // [Test Case ID 721] Pages Don't Slide While Scrolling: on a talking-book
@@ -19,25 +20,10 @@ const kFirstSentence = "This is the English sentence.";
 const kLastParagraph = "This is the last paragraph of the long page.";
 
 async function serveLongPage(page: Page): Promise<void> {
-    await page.route("**/two-language-talking-book.htm", async (route) => {
-        const response = await route.fetch();
-        let html = await response.text();
-        const extraParagraphs: string[] = [];
-        for (let i = 1; i <= 40; i++) {
-            extraParagraphs.push(
-                `<p>Paragraph ${i} of extra text that makes this page much too long for its text box.</p>`,
-            );
-        }
-        extraParagraphs.push(`<p>${kLastParagraph}</p>`);
-        const narrated = `<p><span id="en-sentence-1" class="audio-sentence">${kFirstSentence}</span></p>`;
-        if (!html.includes(narrated)) {
-            throw new Error(
-                "test setup: the fixture's narrated English paragraph has changed",
-            );
-        }
-        html = html.replace(narrated, narrated + extraParagraphs.join(""));
-        await route.fulfill({ response, body: html });
-    });
+    const narrated = `<p><span id="en-sentence-1" class="audio-sentence">${kFirstSentence}</span></p>`;
+    await serveChangedBook(page, "**/two-language-talking-book.htm", (html) =>
+        overfillTextBox(html, narrated, kLastParagraph),
+    );
 }
 
 function contentPage(page: Page): Locator {

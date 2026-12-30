@@ -59,9 +59,8 @@ export function addScrollbarsToPage(
                     return;
                 }
 
-                // We need to know the scale of the page, because nicescroll doesn't handle
-                // scaling when it comes to the padding that we add to the top and left of
-                // the translationGroup element.  See BL-13796.
+                // We need to know the scale of the page, because nicescroll doesn't scale
+                // its scrollbar when it puts it under the body (see ComputeNiceScrollOffsets).
                 let scale = 1;
                 // bloom-player approach to setting the scale
                 const scaleStyle = document.querySelector(
@@ -242,6 +241,9 @@ export function addScrollbarsToPage(
                                     cursoropacitymax: 0.1,
                                     cursorborderradius: thumbWidth, // Make the corner more rounded than the 5px default.
                                 });
+                                scrollBlocks.forEach((block) =>
+                                    placeRailAsScaled(niceScrollOf(block)),
+                                );
                                 setupSpecialMouseTrackingForNiceScroll(
                                     bloomPage,
                                     pointerEventHandler,
@@ -296,60 +298,89 @@ function getNiceScrollParent(elt: HTMLElement): HTMLElement | null {
     return null;
 }
 
-// nicescroll doesn't properly scale the padding at the top and left of the
-// scrollable area of the languageGroup divs when the page is scaled.  This
-// method computes offset values to correct for this.  See BL-13796.
-// nicescroll also doesn't scale at all when nicescroll cannot find a scrollable
-// area containing the element under the scaling div.  See BL-14112.
+// nicescroll doesn't scale at all when nicescroll cannot find a scrollable area containing the
+// element under the scaling div, and puts its scrollbar directly under the body. This method
+// computes offset values to correct for that.  See BL-14112. When nicescroll does find such an
+// area, placeRailAsScaled corrects the position instead, and this returns no offsets.
 function ComputeNiceScrollOffsets(
     scale: number,
     elt: HTMLElement,
 ): { topAdjust: number; leftAdjust: number; thumbWidth: string } {
-    let topAdjust = 0;
-    let leftAdjust = 0;
-    let thumbWidth = "12px"; // nicescroll calls the thumb a "cursor", but it's really a thumb
-    if (scale !== 1) {
-        const translationGroupDiv = elt.parentElement;
-        if (
-            !translationGroupDiv ||
-            !translationGroupDiv.classList.contains("bloom-translationGroup")
-        ) {
-            // We don't know how to deal with this case, so we'll just return the default values.
-            return { topAdjust, leftAdjust, thumbWidth };
-        }
-        const whereToPutTheScrollbars = getNiceScrollParent(elt);
-        if (whereToPutTheScrollbars) {
-            // The nicescroll elements are added somewhere in the DOM that is presumably inside
-            // the element that sets the scaling.
-            const compStyles = window.getComputedStyle(translationGroupDiv);
-            const topPadding =
-                compStyles.getPropertyValue("padding-top") || "0";
-            const leftPadding =
-                compStyles.getPropertyValue("padding-left") || "0";
-            topAdjust = parseFloat(topPadding) * (scale - 1);
-            leftAdjust = parseFloat(leftPadding) * (scale - 1);
-        } else {
-            // The nicescroll elements are added directly under the body element, which is presumably
-            // outside the element that sets the scaling.  We need to adjust for the scaling of the
-            // scrollbar position and size ourselves. See BL-14112.
-            const splitPageComponentInner = translationGroupDiv.parentElement;
-            if (!splitPageComponentInner) {
-                // This should never happen, but if it does, we'll just return the default values.
-                return { topAdjust, leftAdjust, thumbWidth };
-            }
-            // This seems to apply only to text-only pages which don't have any additional padding
-            // to worry about: only the basic page dimensions given by the splitPageComponentInner
-            // element.
-            thumbWidth = `${12 * scale}px`;
-            const top = splitPageComponentInner?.offsetTop;
-            const right =
-                splitPageComponentInner.offsetLeft +
-                splitPageComponentInner.offsetWidth;
-            topAdjust = -(top * (scale - 1));
-            leftAdjust = -(right * (scale - 1));
-        }
-    }
-    return { topAdjust, leftAdjust, thumbWidth };
+    // nicescroll calls the thumb a "cursor", but it's really a thumb
+    const noAdjustment = { topAdjust: 0, leftAdjust: 0, thumbWidth: "12px" };
+    const translationGroupDiv = elt.parentElement;
+    // The split-pane-component-inner, when the box is an ordinary text box. If we don't know how
+    // to deal with the box, it is null and the box gets the default values.
+    const splitPageComponentInner = translationGroupDiv?.classList.contains(
+        "bloom-translationGroup",
+    )
+        ? translationGroupDiv.parentElement
+        : null;
+    if (scale === 1 || !splitPageComponentInner || getNiceScrollParent(elt))
+        return noAdjustment;
+    // The nicescroll elements are added directly under the body element, which is presumably
+    // outside the element that sets the scaling.  We need to adjust for the scaling of the
+    // scrollbar position and size ourselves. See BL-14112.
+    // This seems to apply only to text-only pages which don't have any additional padding
+    // to worry about: only the basic page dimensions given by the splitPageComponentInner
+    // element.
+    const right =
+        splitPageComponentInner.offsetLeft +
+        splitPageComponentInner.offsetWidth;
+    return {
+        topAdjust: -(splitPageComponentInner.offsetTop * (scale - 1)),
+        leftAdjust: -(right * (scale - 1)),
+        thumbWidth: `${12 * scale}px`,
+    };
+}
+
+// When nicescroll finds an element around the box to put its scrollbar ("rail") in, its viewport,
+// it places the rail at the box's distance from the viewport as measured on screen. When the page
+// is scaled, as Bloom Desktop's zoom and bloom-player's fit to the window scale it, that distance
+// is already scaled, and the scaling then scales the rail's position again, so the rail lands too
+// far from the viewport's corner: by a translation group's padding for most boxes, by much more
+// for a box in a table cell (BL-17458). nicescroll measures the distance each time it places the
+// rail, so this makes each measurement come out in the viewport's own, unscaled pixels.
+function placeRailAsScaled(scroller: INiceScrollInstance | undefined) {
+    if (!scroller || !scroller.viewport || scroller.bloomPlacesRailAsScaled)
+        return;
+    scroller.bloomPlacesRailAsScaled = true;
+    const viewport = scroller.viewport[0];
+    const screenOffset = scroller.getOffset;
+    scroller.getOffset = () => {
+        const offset = screenOffset();
+        const scale =
+            viewport.getBoundingClientRect().width / viewport.offsetWidth || 1;
+        return { top: offset.top / scale, left: offset.left / scale };
+    };
+    // Not resize(), which places nothing when the box has not moved since it last looked.
+    scroller.updateScrollBar(scroller.view);
+}
+
+// The parts of the object that nicescroll makes for each scrolling box that this file uses.
+// nicescroll has no type definition for this object.
+interface INiceScrollInstance {
+    // The element that holds the rail; false when nicescroll puts the rail under the body
+    // (or the box itself has position: fixed).
+    viewport: JQuery<HTMLElement> | false;
+    // The box's visible size, which updateScrollBar uses to size the rail.
+    view: { w: number; h: number };
+    // The options the box's scrollbar was made with.
+    opt: { railoffset: { top: number; left: number }; cursorwidth: string };
+    // The box's offset from the viewport, which updateScrollBar uses to place the rail.
+    getOffset: () => { top: number; left: number };
+    // Places and sizes the rail.
+    updateScrollBar: (view: { w: number; h: number }) => void;
+    // Places and sizes the rail again, if the box has moved or changed size.
+    resize: () => void;
+    // Set by placeRailAsScaled so that it wraps getOffset only once.
+    bloomPlacesRailAsScaled?: boolean;
+}
+
+// The nicescroll object for the box, if it has a scrollbar.
+function niceScrollOf(box: Element): INiceScrollInstance | undefined {
+    // The type definition is not correct for getNiceScroll; it returns an array.
+    return ($(box).getNiceScroll() as unknown as INiceScrollInstance[])[0];
 }
 
 export function setupSpecialMouseTrackingForNiceScroll(
@@ -380,23 +411,21 @@ export function setupSpecialMouseTrackingForNiceScroll(
     }
 }
 
-// nicescroll doesn't properly scale the padding at the top and left of the
-// scrollable area of the languageGroup divs when the page is scaled.  This
-// method sets offset values to correct for this.  It is called whenever the
-// entire window resizes, which also scales the page before this is called.
-// See BL-13796.
+// Updates each scrollbar's offsets and thumb width from ComputeNiceScrollOffsets for the
+// page's new scale, then has nicescroll place it again. It is called whenever the entire
+// window resizes, which also scales the page before this is called. (A scrollbar that
+// placeRailAsScaled corrects follows the new scale by itself; this only has it placed again.)
 export function fixNiceScrollOffsets(page: HTMLElement, scale: number) {
     page.querySelectorAll(kSelectorForPotentialNiceScrollElements).forEach(
         (group) => {
-            // The type definition is not correct for getNiceScroll; we expect it to return an array.
-            const groupNiceScroll = $(group).getNiceScroll() as any;
-            if (groupNiceScroll && groupNiceScroll.length > 0) {
-                let { topAdjust, leftAdjust, thumbWidth } =
+            const scroller = niceScrollOf(group);
+            if (scroller) {
+                const { topAdjust, leftAdjust, thumbWidth } =
                     ComputeNiceScrollOffsets(scale, group as HTMLElement);
-                groupNiceScroll[0].opt.railoffset.top = -topAdjust;
-                groupNiceScroll[0].opt.railoffset.left = -leftAdjust;
-                groupNiceScroll[0].opt.cursorwidth = thumbWidth;
-                groupNiceScroll[0].resize();
+                scroller.opt.railoffset.top = -topAdjust;
+                scroller.opt.railoffset.left = -leftAdjust;
+                scroller.opt.cursorwidth = thumbWidth;
+                scroller.resize();
             }
         },
     );
