@@ -8,7 +8,7 @@
 import { classSetter } from "./dragActivityRuntime";
 import { stopPlayingGamePage } from "./gamePagePlay";
 import { stopDragHint } from "./dragHint";
-import { kGameScriptAttribute } from "./gamePageSettings";
+import { kGameScriptAttribute } from "./gamesOfBook";
 import {
     blockPagePlay,
     GameScriptModule,
@@ -30,6 +30,8 @@ export type GameScriptHost = {
     getRefusalWords: (reason: ReasonToRefuse) => Promise<string>;
     // Turns to the book's contents page.
     goToContentsPage: () => void;
+    // The language that the reader chose, if that is known (ScriptedPageOptions).
+    getLanguage?: () => string | undefined;
 };
 
 // The page whose script is loading or playing, and how its play stands.
@@ -109,6 +111,7 @@ function playScript(game: ScriptedGame, module: GameScriptModule): void {
         game.restoreAuthoredState,
         {
             goToContentsPage: game.host.goToContentsPage,
+            getLanguage: game.host.getLanguage,
             scriptFailed: (error) => refuseBecauseOfError(game, error),
         },
     );

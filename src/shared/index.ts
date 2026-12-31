@@ -19,9 +19,12 @@ export * from "./scrolling";
 //Re-export from animation.ts
 export * from "./animation";
 
-// Re-export from gamePageSettings.ts, gamePagePlay.ts and gameScoreDisplay.ts
+// Re-export from gamesOfBook.ts, and what the pages of a game share
+export * from "./gamesOfBook";
 export * from "./gamePageSettings";
 export * from "./gamePagePlay";
+export * from "./gameValues";
+export * from "./gameExitButton";
 export * from "./gameScoreDisplay";
 
 // Re-export from checkButton.ts
@@ -37,7 +40,7 @@ export * from "./gameDrawer";
 export * from "./drawerView";
 export * from "./gameDrawerPlay";
 export * from "./getAttention";
-export * from "./finishedAttention";
+export * from "./nextButtonAnimation";
 export * from "./gameButtonsPlace";
 
 // Re-export from gameScript.ts and scriptedGamePlay.ts, which play a page with data-game-script

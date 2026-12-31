@@ -22,9 +22,11 @@ import {
     stopGameScript,
 } from "../../shared/gameScript";
 import { canLoadDynamically, loadDynamically } from "../loadDynamically";
+import { getCurrentPlayer } from "../../currentPlayer";
 import { LocalizationManager } from "../../l10n/localizationManager";
 
 const gameScriptHost: GameScriptHost = {
+    getLanguage: () => getCurrentPlayer()?.getLanguage(),
     importScript: (url) =>
         canLoadDynamically()
             ? loadDynamically(url)

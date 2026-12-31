@@ -8,6 +8,8 @@
 export interface ICurrentPlayer {
     // The page currently being shown, if any.
     getCurrentPage(): HTMLElement | null;
+    // The language in which the reader sees the book, if that is known.
+    getLanguage(): string | undefined;
     // Record that some video was watched, for the book-progress analytics report.
     storeVideoAnalytics(duration: number): void;
 }

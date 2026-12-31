@@ -517,6 +517,24 @@ describe("the score", () => {
 
         expect(reported.mock.calls).toEqual([[2, 1]]);
     });
+
+    test("the host's statistics count an answer that is right on a later try, also when the score does not", async () => {
+        const reported = vi.fn();
+        setReportScore(reported);
+        const page = makePage({
+            "data-game-settings": JSON.stringify({
+                addScoreTo: "level 1",
+                scoring: "firstTry",
+            }),
+        });
+        const { module, host } = makeScript();
+        await showPage(page, () => Promise.resolve(module));
+        host().playerMovedWrong();
+        host().playerAnsweredRight();
+
+        expect(getTotalsOfScore("level 1").tasksRight).toBe(0);
+        expect(reported.mock.calls).toEqual([[1, 1]]);
+    });
 });
 
 describe("withScriptedGameChangesUndone", () => {

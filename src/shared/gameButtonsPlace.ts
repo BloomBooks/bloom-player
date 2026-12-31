@@ -6,11 +6,10 @@
 
 import { getDirectionOfPage } from "./gamePageDirection";
 import {
-    GamePageSettings,
-    kDefaultGamePageSettings,
-    kGameScriptAttribute,
-    readGamePageSettings,
+    goesOnInGame,
+    readGamePageSettingsOrDefaults,
 } from "./gamePageSettings";
+import { kGameScriptAttribute, kGameScriptUsesAttribute } from "./gamesOfBook";
 
 // The states of a game page in which its buttons can have a place of their own. They are also three of the tabs of Bloom's editor.
 export type ButtonsState = "start" | "wrong" | "correct";
@@ -146,16 +145,27 @@ export type GameButton =
 // In data-game-script-uses: the script of the page judges no answers, so that the page has no game buttons.
 export const kJudgesNothing = "judges-nothing";
 
+/** The buttons of a finished page that has any. */
+export const getFinishedButtonsOf = (page: Element): ("playAgain" | "next")[] =>
+    // Only the end of a game, or of a level, offers to start it again.
+    goesOnInGame(page) ? ["next"] : ["playAgain", "next"];
+
+/** Whether the page has a Next of its own once it is finished. The older games that set nothing have none. */
+export const offersNext = (page: Element): boolean =>
+    getButtonsOf(page, "correct").includes("next");
+
 // The buttons that a reader can get in this state of the page, by its settings, in the order in which they are read. Where a page has a limit of more than one
 // try, a wrong answer brings Try Again, until the last one.
 export function getButtonsOf(page: Element, state: ButtonsState): GameButton[] {
-    const uses = page.getAttribute("data-game-script-uses") ?? "";
+    const uses = page.getAttribute(kGameScriptUsesAttribute) ?? "";
     if (uses.split(/\s+/).includes(kJudgesNothing)) return [];
     const { allowTriesPerTask, offerShowAnswer, showCheckButton, ...others } =
-        readSettingsOrDefaults(page);
+        readGamePageSettingsOrDefaults(page);
     const isScripted = page.hasAttribute(kGameScriptAttribute);
     const finished: GameButton[] =
-        others.pageSetsAnySetting || isScripted ? ["playAgain", "next"] : [];
+        others.pageSetsAnySetting || isScripted
+            ? getFinishedButtonsOf(page)
+            : [];
     if (state === "start") return showCheckButton ? ["check"] : [];
     if (state === "correct") return finished;
     // A script that shows no Wrong screen offers no Try Again. Its Next stands where the Correct tab has it, after a wrong answer too.
@@ -180,15 +190,6 @@ function showsResultScreens(page: Element): boolean {
     }
 }
 
-// A page whose settings can't be read is played as one that has none.
-function readSettingsOrDefaults(page: Element): GamePageSettings {
-    try {
-        return readGamePageSettings(page as HTMLElement);
-    } catch {
-        return { ...kDefaultGamePageSettings };
-    }
-}
-
 // ---------- the buttons of the page's HTML ----------
 
 const kClasses = {
@@ -202,9 +203,10 @@ export const findGameButton = (
     page: Element,
     button: keyof typeof kClasses,
 ): HTMLElement | null =>
-    page.querySelector<HTMLElement>(
-        `.game-button.${kClasses[button]}:not(.bloom-ui *)`,
-    );
+    // Not `:not(.bloom-ui *)`, which Chrome before 88 cannot read.
+    Array.from(
+        page.querySelectorAll<HTMLElement>(`.game-button.${kClasses[button]}`),
+    ).find((elt) => !elt.parentElement?.closest(".bloom-ui")) ?? null;
 
 export const canButtonsMove = (page: Element): boolean =>
     !!findGameButton(page, "check");

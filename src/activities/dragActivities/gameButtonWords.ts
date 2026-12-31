@@ -27,6 +27,11 @@ export function getGameButtonWordsForPage(page: HTMLElement): GameButtonWords {
             languages,
             "Play again",
         ),
+        leave: LocalizationManager.getTranslation(
+            "Game.Leave",
+            languages,
+            "Leave this game",
+        ),
     };
 }
 

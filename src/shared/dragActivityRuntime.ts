@@ -66,7 +66,8 @@ import {
     markDirectionOfGamePage,
     removeDirectionMarks,
 } from "./gamePageDirection";
-import { kGameScriptAttribute, readGamePageSettings } from "./gamePageSettings";
+import { readGamePageSettings } from "./gamePageSettings";
+import { kGameScriptAttribute } from "./gamesOfBook";
 import { getDrawerOf, getDrawerOptions } from "./gameDrawer";
 import {
     holdGameButtons,

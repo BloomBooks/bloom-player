@@ -8,7 +8,7 @@ import {
     pressButton,
 } from "./gameBook";
 
-// Next asks for attention when it is the next thing to press (src/shared/finishedAttention.ts). The unit tests cover when. Here the page has real sounds.
+// Next asks for attention when it is the next thing to press (src/shared/nextButtonAnimation.ts). The unit tests cover when. Here the page has real sounds.
 
 const isMoving = (button: Locator) =>
     button.evaluate((elt) =>
@@ -21,7 +21,7 @@ test("Next pulses once the page is finished and its sound has ended, and nothing
     await openDragImagesPage(page, [
         [
             `id="${kDragImagesPageId}"`,
-            `id="${kDragImagesPageId}" data-game-buttons-attention="gentle-pulse" data-game-settings='{"allowTriesPerTask":3}'`,
+            `id="${kDragImagesPageId}" data-next-button-animation="gentle-pulse" data-game-settings='{"allowTriesPerTask":3}'`,
         ],
     ]);
     const { check, tryAgain, showAnswer, next, playAgain } =

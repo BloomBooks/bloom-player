@@ -7,6 +7,7 @@ import {
     recordShowAnswer,
     recordWrongAnswer,
     startScoreAgainForLinkTo,
+    startScoreOfGameAgain,
     setReportGamePageChange,
     showNextButton,
     startPlayingGamePage,
@@ -320,7 +321,7 @@ describe("addScoreTo", () => {
     });
 });
 
-describe("startScoreAgainForLinkTo", () => {
+describe("starting a score again from another page", () => {
     // Two pages of one score, with a page of another between them, and the score 1 of 2.
     function playTwoPages() {
         forgetGameScores();
@@ -342,6 +343,15 @@ describe("startScoreAgainForLinkTo", () => {
         return { pages, play };
     }
     const quiz = () => getTotalsOfScore("quiz Z");
+
+    test("Play again beside the game starts the score again, also from a later page", () => {
+        const { pages, play } = playTwoPages();
+        startScoreOfGameAgain("z2", pages);
+        expect(getTotalsOfScore("another quiz").tasksPlayed).toBe(1);
+
+        play(pages[3], recordRightAnswer);
+        expect(quiz()).toEqual({ tasksPlayed: 1, tasksRight: 1 });
+    });
 
     test("a link to the first page of a score starts that score again, and its pages count again", () => {
         const { pages, play } = playTwoPages();

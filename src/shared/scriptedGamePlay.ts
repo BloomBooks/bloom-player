@@ -1,3 +1,6 @@
+import { getOwnText, showValuesOnPage } from "./gameValues";
+import { kGameExitButtonClass } from "./gameExitButton";
+import { getLanguageOfTextIn } from "./gamePageDirection";
 import {
     areInterchangeableTargetsRight,
     classSetter,
@@ -22,10 +25,15 @@ import {
     kGamePageHidesCheckClass,
     kGamePageHidesShowAnswerClass,
     markGamePageFinished,
+    getPointsFor,
+    getValuesOfScore,
+    OwnValues,
+    noteGameNotYetAnswered,
     recordScoreOfPage,
     removeWhatFinishingAdded,
     showNextAndPlayAgain,
     showNextButton,
+    ScoreOfPage,
     startPlayingGamePage,
 } from "./gamePagePlay";
 import {
@@ -33,10 +41,11 @@ import {
     scrollDrawersToStart,
     setReportItemChosen,
 } from "./gameDrawerPlay";
+import { getLevelOfPage, kGameButtonAttribute } from "./gamesOfBook";
 import {
     GamePageSettings,
-    kGameSettingsAttribute,
     readGamePageSettings,
+    readSettingsObject,
 } from "./gamePageSettings";
 import {
     cancelVideoFirstFramePriming,
@@ -58,10 +67,11 @@ import {
 // and starts and stops this.
 //
 // The page holds the table of tasks (data-game-tasks, §2.2) and the settings (data-game-settings,
-// §2.1). Bloom imports the script, asks it what the page must supply (declareWhatGameNeeds), refuses
-// a page that lacks it, and then runs the tasks in turn: it calls startGame for each with the row's
-// values, counts the tries, and shows Bloom's Check, Try Again, Show Answer, Next and Play again
-// buttons and the author's Correct and Wrong screens. gamePagePlay.ts adds the page's tasks to its score,
+// §2.1), or, when it is in a game of the book, the game holds the rounds and some of the settings (gamesOfBook.ts).
+// Bloom imports the script, asks it what the page must supply (declareWhatGameNeeds), refuses a page that lacks it,
+// and then runs the tasks in turn: it calls startGame for each with the row's values, counts the tries, and shows
+// Bloom's Check, Try Again, Show Answer, Next and Play again buttons and the author's Correct and Wrong screens.
+// gamePagePlay.ts adds the page's tasks to its score,
 // carries out keepPlayerOnPageUntilFinished, and makes the Next and Play again buttons, as on every
 // game page.
 
@@ -71,6 +81,11 @@ export type TaskValues = Record<
     number | number[] | boolean | string | string[]
 >;
 
+// A value of the kind "text", as the page has it: its text in each language, by tag. The script gets the
+// text in the language that is being shown.
+type TextByLanguage = Record<string, string>;
+type AuthoredValues = Record<string, TaskValues[string] | TextByLanguage>;
+
 // The kinds of value that a task can hold (design §3.1).
 export type ValueKind =
     | "number"
@@ -78,7 +93,12 @@ export type ValueKind =
     | "boolean"
     | "elementId"
     | "elementIds"
-    | "thingValue";
+    | "thingValue"
+    // One of the choices that the script offers the author, or a list of them, such as the moves of a robot.
+    | "choice"
+    | "choices"
+    // Text that the reader sees. A row that lacks it in the language being shown is not played.
+    | "text";
 
 // What a script's declareWhatGameNeeds returns (design §3.1), limited to what is decided.
 export type WhatGameNeeds = {
@@ -88,6 +108,9 @@ export type WhatGameNeeds = {
     canPlayWithoutCheckButton: boolean;
     // false: the script judges no answers (design §4.17). Default true.
     judgesAnswers?: boolean;
+    // true: a right answer gives no point by itself. The script gives them all, with addPoints, and says how many there
+    // are to get with setValue("mostPoints", …).
+    scoresItself?: boolean;
     // true: the script drags its own pieces, and no element of the page may be a piece of Bloom's
     // dragging. Default false.
     doesOwnDragging?: boolean;
@@ -116,8 +139,12 @@ export type GameHost = {
     playerAnsweredRight(): void;
     playerAnsweredWrong(): void;
     playerMovedRight(): void;
+    // A wrong move counts as a wrong try for the score, and leaves the tries that the page allows as they are.
     playerMovedWrong(): void;
     addPoints(points: number): void;
+    // A value of the script's own, such as coins, that the texts and repeated pictures of this page, and of a page
+    // after the game, can show (gameValues.ts).
+    setValue(name: string, value: string | number): void;
     finishPage(): void;
     goToNextPage(): void;
     goToContentsPage(): void;
@@ -130,6 +157,8 @@ export type GameHost = {
     playRecordingOf(textBox: HTMLElement): Promise<void>;
     readTextOf(textBox: HTMLElement): string;
     keepAcrossTasks(): Record<string, unknown>;
+    // The tag of the language of the task's texts, for the lang of the element that shows one.
+    languageOfText(): string;
 };
 
 // What the module named by data-game-script exports (design §3.1).
@@ -140,9 +169,13 @@ export type GameScriptModule = {
 
 // One row of the page's table of tasks (design §2.2).
 export type TaskRow = {
-    values?: TaskValues;
+    // Bloom's editor gives each row one, which stays with it when the author changes it or moves it. Play does not use it.
+    id?: string;
+    values?: AuthoredValues;
     // Replaces the page's allowTriesPerTask for this row.
     allowTries?: number;
+    // true: the row stays in the author's table, but is not played.
+    skip?: boolean;
 };
 
 export const kGameTasksAttribute = "data-game-tasks";
@@ -155,6 +188,9 @@ export const kGamePageJudgesNothingClass = "game-page-judges-nothing";
 // The page's rows. A page with no table has one task with no values (design §2.2). Throws when the
 // attribute is not a JSON array.
 export function readTaskRows(page: HTMLElement): TaskRow[] {
+    // A page of a game has none of its own. A page from before there were games does.
+    const level = getLevelOfPage(page);
+    if (level) return level.rounds.length ? level.rounds : [{}];
     const json = page.getAttribute(kGameTasksAttribute);
     if (!json) {
         return [{}];
@@ -183,20 +219,24 @@ function isValueOfKind(value: unknown, kind: ValueKind): boolean {
         case "boolean":
             return typeof value === "boolean";
         case "elementId":
+        case "choice":
             return isString(value);
+        case "text":
+            return (
+                typeof value === "object" &&
+                value !== null &&
+                !Array.isArray(value) &&
+                Object.keys(value).every((tag) =>
+                    isString((value as TextByLanguage)[tag]),
+                )
+            );
         case "elementIds":
+        case "choices":
             return isList(isString);
         default:
             // A thing's value may be any single value.
             return isNumber(value) || isString(value);
     }
-}
-
-// The page's settings as the JSON object it carries, including those that readGamePageSettings does
-// not know (showCheckButton, shuffleTasks and the like).
-function readSettingsObject(page: HTMLElement): Record<string, unknown> {
-    const json = page.getAttribute(kGameSettingsAttribute);
-    return json ? JSON.parse(json) : {};
 }
 
 // Why Bloom cannot play the page with this script, or undefined when it can (design §3.1, §2.7
@@ -210,7 +250,9 @@ export function findReasonToRefuse(
     rows: TaskRow[],
 ): ReasonToRefuse | undefined {
     for (const [name, kind] of Object.entries(needs.expectTaskValues ?? {})) {
-        const missing = rows.findIndex((row) => !(name in (row.values ?? {})));
+        const missing = rows.findIndex(
+            (row) => !row.skip && !(name in (row.values ?? {})),
+        );
         if (missing >= 0) {
             return {
                 id: "EditTab.Toolbox.DragActivity.RefuseMissingValue",
@@ -220,7 +262,7 @@ export function findReasonToRefuse(
             };
         }
         const wrongKind = rows.findIndex(
-            (row) => !isValueOfKind(row.values![name], kind),
+            (row) => !row.skip && !isValueOfKind(row.values![name], kind),
         );
         if (wrongKind >= 0) {
             return {
@@ -324,6 +366,9 @@ const isHidden = (elt: HTMLElement) =>
 // in gamePagePlay.ts).
 export type ScriptedPageOptions = {
     goToContentsPage: () => void;
+    // The language that the reader chose. Without it, or when no round has its texts in that language, the
+    // rounds are in the language of the text that shows on the page.
+    getLanguage?: () => string | undefined;
     // The script threw an error, so the page cannot be played on.
     scriptFailed: (error: unknown) => void;
 };
@@ -360,6 +405,18 @@ export function makeScriptedPagePlay(
 ): ScriptedPagePlay | ReasonToRefuse {
     try {
         const rows = readTaskRows(page);
+        if (rows.every((row) => row.skip)) {
+            throw new Error("every task is skipped");
+        }
+        const limit = readSettingsObject(page).stopAfterTasks;
+        if (
+            limit !== undefined &&
+            !(Number.isInteger(limit) && (limit as number) >= 1)
+        ) {
+            throw new Error(
+                `stopAfterTasks must be a whole number of 1 or more, not ${JSON.stringify(limit)}`,
+            );
+        }
         return (
             findReasonToRefuse(page, needs, rows) ??
             new ScriptedPagePlay(
@@ -400,8 +457,10 @@ export class ScriptedPagePlay {
     private readonly rawSettings: Record<string, unknown>;
     private readonly judgesAnswers: boolean;
     private readonly showCheckButton: boolean;
-    // The order in which the rows play, after any shuffle.
+    // The rows that play, by their numbers in the table, in the order in which they do.
     private order: number[] = [];
+    // The language of the texts of those rows.
+    private language = "";
     private taskNumber = 0;
     private triesUsed = 0;
     private task: PlayingTask = {};
@@ -409,11 +468,15 @@ export class ScriptedPagePlay {
     private checkEnabled = false;
     // What the script keeps across the page's tasks (host.keepAcrossTasks).
     private readonly kept: Record<string, unknown> = {};
-    // The page's score while it is open: tasks that have ended, tasks right, and points (one per task
-    // right, plus addPoints).
-    public tasksPlayed = 0;
+    // The tasks that have ended, and those of them that ended with a right answer, on any try.
+    private tasksPlayed = 0;
+    private tasksAnsweredRight = 0;
+    // The page's score while it is open: the tasks that count as right, and the points, by the page's scoring, plus
+    // what the script added with addPoints.
     public tasksRight = 0;
     public points = 0;
+    private wrongTries = 0;
+    private ownValues: OwnValues = {};
     public movesRight = 0;
     public movesWrong = 0;
     // Counts the tasks started (and play ending), so that a report from a task that has ended, or
@@ -469,7 +532,55 @@ export class ScriptedPagePlay {
             markGamePageFinished(this.page);
         }
         this.orderRows();
+        if (this.judgesAnswers) {
+            noteGameNotYetAnswered(this.page, this.getScore());
+        }
+        if (this.order.length === 0) {
+            this.options.scriptFailed(
+                new Error(`No round has its text in "${this.language}".`),
+            );
+            return;
+        }
         this.startTask(0);
+    }
+
+    private findLanguage(): string {
+        const languages = [
+            this.options.getLanguage?.(),
+            // The reader may have chosen a language that this game lacks. Then the page shows its text in another.
+            getLanguageOfTextIn(this.page),
+            // All the words of this page may be in its rounds. Another page of the book tells.
+            getLanguageOfTextIn(this.page.ownerDocument.body),
+        ].filter((language): language is string => !!language);
+        return (
+            languages.find((language) =>
+                this.rows.some((row) => this.canPlay(row, language)),
+            ) ??
+            languages[0] ??
+            ""
+        );
+    }
+
+    // Whether the row is one to play in this language: the author does not skip it, and it has all its texts.
+    private canPlay(row: TaskRow, language = this.language): boolean {
+        return (
+            !row.skip &&
+            this.textNames().every((name) => this.textOf(row, name, language))
+        );
+    }
+
+    private textNames(): string[] {
+        const kinds = this.needs.expectTaskValues ?? {};
+        return Object.keys(kinds).filter((name) => kinds[name] === "text");
+    }
+
+    private textOf(
+        row: TaskRow,
+        name: string,
+        language = this.language,
+    ): string {
+        const texts = row.values![name] as TextByLanguage;
+        return (texts[language] ?? "").trim();
     }
 
     // Ends play: the script stops, and the page is as the author made it.
@@ -557,7 +668,7 @@ export class ScriptedPagePlay {
 
     // The player's moves reach the page only while a task is being played (design §4.16): not while a
     // result or the answer shows, nor on a finished page. What answers a tap there still does: the
-    // game's buttons, links, sounds, videos, and the text of the result screen.
+    // game's buttons, its X, links, sounds, videos, and the text of the result screen.
     private ignoreMove = (e: Event): void => {
         if (this.state === "playing" || !this.judgesAnswers) {
             return;
@@ -565,8 +676,8 @@ export class ScriptedPagePlay {
         const target = e.target as Element;
         if (
             !target.closest(
-                ".game-button, a, [data-href], [data-sound], .bloom-videoContainer, " +
-                    ".drag-item-correct, .drag-item-wrong",
+                `.game-button, .${kGameExitButtonClass}, a, [data-href], [${kGameButtonAttribute}], ` +
+                    "[data-sound], .bloom-videoContainer, .drag-item-correct, .drag-item-wrong",
             )
         ) {
             e.stopImmediatePropagation();
@@ -583,10 +694,19 @@ export class ScriptedPagePlay {
         }
     }
 
+    // Settles the language, and leaves out the rows that cannot be played in it. With both a shuffle and a limit, each time the page
+    // is played draws other rows.
     private orderRows(): void {
-        const order = this.rows.map((_, i) => i);
-        this.order =
-            this.rawSettings.shuffleTasks === true ? shuffle(order) : order;
+        this.language = this.findLanguage();
+        const played = this.rows
+            .map((_, i) => i)
+            .filter((i) => this.canPlay(this.rows[i]));
+        const order =
+            this.rawSettings.shuffleTasks === true ? shuffle(played) : played;
+        this.order = order.slice(
+            0,
+            this.rawSettings.stopAfterTasks as number | undefined,
+        );
     }
 
     private get row(): TaskRow {
@@ -597,14 +717,53 @@ export class ScriptedPagePlay {
     private startTask(taskNumber: number): void {
         this.taskNumber = taskNumber;
         this.triesUsed = 0;
+        this.wrongTries = 0;
         this.startGameOfTask();
+    }
+
+    // What all the tasks of this play can give, not just those that are over.
+    private getMostPoints(): number {
+        return this.needs.scoresItself === true
+            ? Number(this.ownValues.mostPoints) || 0
+            : this.order.length * getPointsFor(this.settings.scoring, 0).most;
+    }
+
+    // The values that the texts and repeated pictures of the page show during this task.
+    private showValues(): void {
+        const values: OwnValues = {
+            round: this.taskNumber + 1,
+            rounds: this.order.length,
+            ...getValuesOfScore(this.getScore(), this.ownValues),
+        };
+        const row = this.row.values ?? {};
+        const texts = this.textNames();
+        showValuesOnPage(this.page, {
+            getText: (name, language) => {
+                if (texts.includes(name)) {
+                    const inLanguage = (row[name] as TextByLanguage)[language];
+                    return inLanguage?.trim() || this.textOf(this.row, name);
+                }
+                return getOwnText(values, name) ?? getOwnText(row, name);
+            },
+            getLargest: (name) => {
+                const numbers = this.rows
+                    .filter((r) => this.canPlay(r))
+                    .map((r) => Number(r.values?.[name]))
+                    .filter((n) => !isNaN(n));
+                return numbers.length ? Math.max(...numbers) : undefined;
+            },
+        });
     }
 
     private startGameOfTask(): void {
         this.state = "playing";
+        this.showValues();
         this.setUpButtonsForPlaying();
         this.restartVideos();
-        const values = this.row.values ?? {};
+        const values = { ...this.row.values } as TaskValues;
+        this.textNames().forEach((name) => {
+            values[name] = this.textOf(this.row, name);
+        });
         const generation = ++this.generation;
         const host = this.makeHost(generation);
         let task: PlayingTask;
@@ -850,11 +1009,9 @@ export class ScriptedPagePlay {
         if (!this.judgesAnswers || !this.isAnswerAwaited()) {
             return;
         }
-        this.tasksRight++;
-        this.points++;
         this.stopVideosUnlessChecked();
         this.showResultScreen(true);
-        this.endTask();
+        this.endTask(true);
     }
 
     // Design §4.6 and §4.9.
@@ -862,6 +1019,7 @@ export class ScriptedPagePlay {
         if (!this.judgesAnswers || !this.isAnswerAwaited()) {
             return;
         }
+        this.countWrongTry();
         this.stopVideosUnlessChecked();
         this.state = "result";
         this.triesUsed++;
@@ -871,7 +1029,7 @@ export class ScriptedPagePlay {
             if (this.rawSettings.showAnswerWhenTriesRunOut === true) {
                 this.callScript(this.task.showRightAnswer);
             }
-            this.endTask();
+            this.endTask(false);
         } else if (this.rawSettings.showResultScreens === false) {
             // The game shows its own feedback, and no Wrong screen offers Try Again, so play goes on.
             this.state = "playing";
@@ -943,13 +1101,22 @@ export class ScriptedPagePlay {
         classSetter(this.page, "drag-activity-solution", true);
         this.stopVideos();
         this.callScript(this.task.showRightAnswer);
-        this.endTask();
+        this.endTask(false);
     }
 
     // The task has been answered right, or counts as wrong: it adds to the score, and Next goes to the
     // next task, or, after the last one, the page is finished.
-    private endTask(): void {
+    private endTask(isRight: boolean): void {
+        const { points } = getPointsFor(this.settings.scoring, this.wrongTries);
+        if (isRight && points > 0) {
+            this.tasksRight++;
+        }
+        if (isRight && this.needs.scoresItself !== true) {
+            this.points += points;
+        }
         this.tasksPlayed++;
+        if (isRight) this.tasksAnsweredRight++;
+        this.showValues();
         this.recordScore();
         if (this.taskNumber + 1 >= this.order.length) {
             this.finishPage();
@@ -966,12 +1133,24 @@ export class ScriptedPagePlay {
         classSetter(this.page, kGamePageHidesCheckClass, true);
     }
 
-    private recordScore(): void {
-        recordScoreOfPage(this.page, {
+    private getScore(): ScoreOfPage {
+        return {
             tasksPlayed: this.tasksPlayed,
+            total: this.order.length,
             tasksRight: this.tasksRight,
             points: this.points,
-        });
+            mostPoints: this.getMostPoints(),
+        };
+    }
+
+    private recordScore(): void {
+        recordScoreOfPage(this.page, this.getScore(), this.ownValues);
+    }
+
+    private countWrongTry(): void {
+        this.wrongTries++;
+        // The player may leave before they get this one right.
+        if (this.judgesAnswers) this.recordScore();
     }
 
     // Design §4.10.
@@ -994,7 +1173,8 @@ export class ScriptedPagePlay {
         // The host's statistics hear of the page once, with its tasks (design §4.20): the host keeps
         // only the first report from each page.
         if (this.tasksPlayed > 0) {
-            reportScoreToHost(this.tasksPlayed, this.tasksRight);
+            // Right on any try, whatever the page's scoring gives the player for it.
+            reportScoreToHost(this.tasksPlayed, this.tasksAnsweredRight);
         }
         showNextAndPlayAgain(this.page);
     }
@@ -1004,9 +1184,11 @@ export class ScriptedPagePlay {
     private playAgain(): void {
         this.stopTask();
         this.restoreAuthoredState();
-        this.tasksPlayed = 0;
         this.tasksRight = 0;
         this.points = 0;
+        this.tasksPlayed = 0;
+        this.tasksAnsweredRight = 0;
+        this.ownValues = {};
         scrollDrawersToStart();
         this.orderRows();
         this.startTask(0);
@@ -1032,6 +1214,12 @@ export class ScriptedPagePlay {
                     this.recordScore();
                 }
             },
+            setValue: (name, value) => {
+                if (!live()) return;
+                this.ownValues[name] = value;
+                this.showValues();
+                this.recordScore();
+            },
             finishPage: () => {
                 if (live() && this.state !== "finished") {
                     this.finishPage();
@@ -1052,6 +1240,7 @@ export class ScriptedPagePlay {
                 live() ? this.playRecordingOf(textBox) : Promise.resolve(),
             readTextOf: (textBox) => readTextOf(textBox),
             keepAcrossTasks: () => this.kept,
+            languageOfText: () => this.language,
         };
     }
 
@@ -1066,6 +1255,7 @@ export class ScriptedPagePlay {
             this.movesRight++;
         } else {
             this.movesWrong++;
+            this.countWrongTry();
         }
         if (this.judgesAnswers) {
             playCorrectOrWrongSound(this.page, isRight, () => {});
