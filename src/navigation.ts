@@ -28,10 +28,6 @@ export function tryPopPlayerHistory(
 // What takes the reader somewhere when it is clicked.
 const kLinks = "[href], [data-href]";
 
-/** All the links in this element. */
-export const findLinksIn = (element: Element): Element[] =>
-    Array.from(element.querySelectorAll(kLinks));
-
 /** The link that this element is, or is in. */
 export const findLinkAround = (element: Element): Element | null =>
     element.closest(kLinks);

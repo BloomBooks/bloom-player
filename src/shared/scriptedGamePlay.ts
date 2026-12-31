@@ -137,11 +137,10 @@ export type PlayingTask = {
 export type GameHost = {
     enableCheckButton(isEnabled: boolean): void;
     playerAnsweredRight(): void;
-    // The answer, in a few words or a number, is for the record of the game.
-    playerAnsweredWrong(answer?: string | number): void;
+    playerAnsweredWrong(): void;
     playerMovedRight(): void;
     // A wrong move counts as a wrong try for the score, and leaves the tries that the page allows as they are.
-    playerMovedWrong(answer?: string | number): void;
+    playerMovedWrong(): void;
     addPoints(points: number): void;
     // A value of the script's own, such as coins, that the texts and repeated pictures of this page, and of a page
     // after the game, can show (gameValues.ts).
@@ -177,19 +176,6 @@ export type TaskRow = {
     allowTries?: number;
     // true: the row stays in the author's table, but is not played.
     skip?: boolean;
-};
-
-// What the player did in one task, with no opinion on it: the page's scoring makes the score from this, and a
-// report to somebody else can count in another way.
-export type TaskRecord = {
-    id?: string;
-    values?: AuthoredValues;
-    // Counts wrong moves too.
-    wrongTries: number;
-    // Those that the script told.
-    wrongAnswers: (string | number)[];
-    isRight: boolean;
-    milliseconds: number;
 };
 
 export const kGameTasksAttribute = "data-game-tasks";
@@ -482,15 +468,14 @@ export class ScriptedPagePlay {
     private checkEnabled = false;
     // What the script keeps across the page's tasks (host.keepAcrossTasks).
     private readonly kept: Record<string, unknown> = {};
-    // The tasks that have ended.
-    public readonly records: TaskRecord[] = [];
+    // The tasks that have ended, and those of them that ended with a right answer, on any try.
+    private tasksPlayed = 0;
+    private tasksAnsweredRight = 0;
     // The page's score while it is open: the tasks that count as right, and the points, by the page's scoring, plus
     // what the script added with addPoints.
     public tasksRight = 0;
     public points = 0;
     private wrongTries = 0;
-    private wrongAnswers: (string | number)[] = [];
-    private taskStarted = 0;
     private ownValues: OwnValues = {};
     public movesRight = 0;
     public movesWrong = 0;
@@ -733,8 +718,6 @@ export class ScriptedPagePlay {
         this.taskNumber = taskNumber;
         this.triesUsed = 0;
         this.wrongTries = 0;
-        this.wrongAnswers = [];
-        this.taskStarted = Date.now();
         this.startGameOfTask();
     }
 
@@ -998,11 +981,7 @@ export class ScriptedPagePlay {
                 if (isRight) {
                     this.answeredRight();
                 } else {
-                    this.answeredWrong(
-                        typeof result === "boolean"
-                            ? undefined
-                            : result.wrongAnswer,
-                    );
+                    this.answeredWrong();
                 }
             })
             // The script's judging failed, or gave something that is no answer.
@@ -1036,11 +1015,11 @@ export class ScriptedPagePlay {
     }
 
     // Design §4.6 and §4.9.
-    private answeredWrong(answer?: string | number): void {
+    private answeredWrong(): void {
         if (!this.judgesAnswers || !this.isAnswerAwaited()) {
             return;
         }
-        this.recordWrongTry(answer);
+        this.countWrongTry();
         this.stopVideosUnlessChecked();
         this.state = "result";
         this.triesUsed++;
@@ -1135,14 +1114,8 @@ export class ScriptedPagePlay {
         if (isRight && this.needs.scoresItself !== true) {
             this.points += points;
         }
-        this.records.push({
-            id: this.row.id,
-            values: this.row.values,
-            wrongTries: this.wrongTries,
-            wrongAnswers: this.wrongAnswers,
-            isRight,
-            milliseconds: Date.now() - this.taskStarted,
-        });
+        this.tasksPlayed++;
+        if (isRight) this.tasksAnsweredRight++;
         this.showValues();
         this.recordScore();
         if (this.taskNumber + 1 >= this.order.length) {
@@ -1162,7 +1135,7 @@ export class ScriptedPagePlay {
 
     private getScore(): ScoreOfPage {
         return {
-            tasksPlayed: this.records.length,
+            tasksPlayed: this.tasksPlayed,
             total: this.order.length,
             tasksRight: this.tasksRight,
             points: this.points,
@@ -1174,11 +1147,8 @@ export class ScriptedPagePlay {
         recordScoreOfPage(this.page, this.getScore(), this.ownValues);
     }
 
-    private recordWrongTry(answer: string | number | undefined): void {
+    private countWrongTry(): void {
         this.wrongTries++;
-        if (answer !== undefined) {
-            this.wrongAnswers.push(answer);
-        }
         // The player may leave before they get this one right.
         if (this.judgesAnswers) this.recordScore();
     }
@@ -1202,12 +1172,9 @@ export class ScriptedPagePlay {
         markGamePageFinished(this.page);
         // The host's statistics hear of the page once, with its tasks (design §4.20): the host keeps
         // only the first report from each page.
-        if (this.records.length > 0) {
+        if (this.tasksPlayed > 0) {
             // Right on any try, whatever the page's scoring gives the player for it.
-            reportScoreToHost(
-                this.records.length,
-                this.records.filter((record) => record.isRight).length,
-            );
+            reportScoreToHost(this.tasksPlayed, this.tasksAnsweredRight);
         }
         showNextAndPlayAgain(this.page);
     }
@@ -1219,7 +1186,8 @@ export class ScriptedPagePlay {
         this.restoreAuthoredState();
         this.tasksRight = 0;
         this.points = 0;
-        this.records.length = 0;
+        this.tasksPlayed = 0;
+        this.tasksAnsweredRight = 0;
         this.ownValues = {};
         scrollDrawersToStart();
         this.orderRows();
@@ -1237,11 +1205,9 @@ export class ScriptedPagePlay {
                 }
             },
             playerAnsweredRight: () => live() && this.answeredRight(),
-            playerAnsweredWrong: (answer) =>
-                live() && this.answeredWrong(answer),
+            playerAnsweredWrong: () => live() && this.answeredWrong(),
             playerMovedRight: () => live() && this.reportMove(true),
-            playerMovedWrong: (answer) =>
-                live() && this.reportMove(false, answer),
+            playerMovedWrong: () => live() && this.reportMove(false),
             addPoints: (points) => {
                 if (live()) {
                     this.points += points;
@@ -1281,7 +1247,7 @@ export class ScriptedPagePlay {
     // Design §4.3: a short sound, and no try used.
     // A move counts only while the player is playing, not while a result shows or after the page
     // is finished.
-    private reportMove(isRight: boolean, answer?: string | number): void {
+    private reportMove(isRight: boolean): void {
         if (this.state !== "playing") {
             return;
         }
@@ -1289,7 +1255,7 @@ export class ScriptedPagePlay {
             this.movesRight++;
         } else {
             this.movesWrong++;
-            this.recordWrongTry(answer);
+            this.countWrongTry();
         }
         if (this.judgesAnswers) {
             playCorrectOrWrongSound(this.page, isRight, () => {});

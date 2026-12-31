@@ -102,11 +102,6 @@ export class GameNavigation {
 
         const menu = this.findMenu(page);
         if (menu) return this.indexOf(menu.id);
-        const index = this.indexOf(page.id);
-        const gameWithMenu = this.gamesWithMenu.find(
-            (g) => g.menu < index && index <= g.last,
-        );
-        if (gameWithMenu) return gameWithMenu.menu;
 
         const pagesOfGame = getPagesOfSameGame(page, this.pages);
         const after = this.indexOf(pagesOfGame[pagesOfGame.length - 1].id) + 1;
