@@ -1,4 +1,33 @@
-import { kGameAttribute, readGamePageSettings } from "./shared/gamePageSettings";
+import { findLinksIn, getTargetOfLink } from "./navigation";
+import {
+    readGamePageSettingsOrDefaults,
+    setPagesOfBook,
+} from "./shared/gamePageSettings";
+import {
+    forgetChosenLevelUnlessOf,
+    kGameAttribute,
+    kKindOfPageAttribute,
+    kMenuPage,
+    kScorePage,
+    numberLevelButtons,
+    readGamesOfBook,
+    setGamesOfBook,
+    writeScriptsOnPages,
+} from "./shared/gamesOfBook";
+
+/** Gives the games of a book that opens to the shared code that plays them, and makes the pages ready for it. */
+export function prepareGamesOfBook(book: HTMLElement, pages: HTMLElement[]) {
+    forgetChosenLevelUnlessOf(null);
+    setGamesOfBook(readGamesOfBook(book));
+    setPagesOfBook(
+        pages.map((page) => ({
+            id: page.id,
+            isScorePage: page.getAttribute(kKindOfPageAttribute) === kScorePage,
+        })),
+    );
+    pages.forEach(numberLevelButtons);
+    writeScriptsOnPages(pages);
+}
 
 // A menu page with the pages of the game right after it: its levels, and the pages that these go on to, such as
 // one for the score. Turning the page from the menu goes past them all, and leaving the game goes to the menu.
@@ -16,12 +45,11 @@ export function findGamesWithMenu(pages: HTMLElement[]): GameWithMenu[] {
         if (isGame(page)) return;
         const game = page.getAttribute(kGameAttribute);
         if (game) {
-            const isInGame = (i: number) =>
-                pages[i]?.getAttribute(kGameAttribute) === game;
-            // The first page of the game is its menu. A page of it that comes later, such as the score, is not.
-            if (pages.some((_, i) => i < menu && isInGame(i))) return;
+            if (findMenuOfGame(game, pages) !== page) return;
             let last = menu;
-            while (isInGame(last + 1)) last++;
+            while (pages[last + 1]?.getAttribute(kGameAttribute) === game) {
+                last++;
+            }
             if (last > menu) games.push({ menu, last });
             return;
         }
@@ -55,33 +83,44 @@ export function findGamesWithMenu(pages: HTMLElement[]): GameWithMenu[] {
     return games;
 }
 
-const isGame = (page: HTMLElement) => !!page.getAttribute("data-activity");
+/** Whether the page is itself played. A menu, or a page with the score, is not. */
+export const isGame = (page: HTMLElement) =>
+    !!page.getAttribute("data-activity");
 
-function readSettings(page: HTMLElement | undefined) {
-    try {
-        return page && isGame(page) ? readGamePageSettings(page) : undefined;
-    } catch {
-        // Playing the page reports this.
-        return undefined;
-    }
+/**
+ * The page from which the reader starts this game, of the pages that say that they are in it: the one that says that it
+ * is the menu, or else the first, unless that one is played or is for something else.
+ */
+export function findMenuOfGame(
+    game: string,
+    pages: HTMLElement[],
+): HTMLElement | undefined {
+    const getKind = (page: HTMLElement) =>
+        page.getAttribute(kKindOfPageAttribute);
+    const pagesOfGame = pages.filter(
+        (page) => page.getAttribute(kGameAttribute) === game,
+    );
+    const marked = pagesOfGame.find((page) => getKind(page) === kMenuPage);
+    if (marked) return marked;
+    const first = pagesOfGame[0];
+    return first && !isGame(first) && !getKind(first) ? first : undefined;
 }
 
 const keepsPlayer = (page: HTMLElement | undefined) =>
-    !!readSettings(page)?.keepPlayerOnPageUntilFinished;
+    !!page &&
+    isGame(page) &&
+    readGamePageSettingsOrDefaults(page).keepPlayerOnPageUntilFinished;
 
 const getNextPageId = (page: HTMLElement) =>
-    readSettings(page)?.goToPageWhenFinished;
+    readGamePageSettingsOrDefaults(page).goToPageWhenFinished;
 
 function getLinkedPages(
     page: HTMLElement,
     indexes: Map<string, number>,
 ): number[] {
-    return Array.from(page.querySelectorAll("[href^='#'], [data-href^='#']"))
-        .map((link) =>
-            indexes.get(
-                (link.getAttribute("href") ||
-                    link.getAttribute("data-href"))!.slice(1),
-            ),
-        )
+    return findLinksIn(page)
+        .map((link) => getTargetOfLink(link) ?? "")
+        .filter((target) => target.startsWith("#"))
+        .map((target) => indexes.get(target.slice(1)))
         .filter((i): i is number => i !== undefined);
 }

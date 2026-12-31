@@ -1,5 +1,5 @@
 import { getDirectionOfPage } from "./gamePageDirection";
-import { readGamePageSettings } from "./gamePageSettings";
+import { readGamePageSettingsOrDefaults } from "./gamePageSettings";
 import { makeSvgIcon } from "./svgIcon";
 
 // The X in the corner of a game page that keeps the reader until the game is finished. It leaves the game, and
@@ -19,7 +19,7 @@ export function updateGameExitButton(
     leave: () => void,
 ): void {
     const existing = page.querySelector(`:scope > .${kGameExitButtonClass}`);
-    if (!doesPageKeepPlayer(page)) {
+    if (!readGamePageSettingsOrDefaults(page).keepPlayerOnPageUntilFinished) {
         existing?.remove();
         return;
     }
@@ -34,10 +34,8 @@ export function updateGameExitButton(
     const start = getDirectionOfPage(page) === "rtl" ? "right" : "left";
     button.style.cssText =
         `position:absolute;top:8px;${start}:8px;width:44px;height:44px;padding:0;margin:0;` +
-        "border:none;border-radius:50%;background:rgba(255,255,255,0.75);cursor:pointer;z-index:20000;";
-    button.style.setProperty("display", "flex", "important");
-    button.style.alignItems = "center";
-    button.style.justifyContent = "center";
+        "border:none;border-radius:50%;background:rgba(255,255,255,0.75);cursor:pointer;z-index:20000;" +
+        "display:flex !important;align-items:center;justify-content:center;";
     const icon = makeSvgIcon(page.ownerDocument, kExitIcon, 30);
     icon.setAttribute("aria-hidden", "true");
     icon.style.fill = "#6b6b6b";
@@ -49,13 +47,4 @@ export function updateGameExitButton(
         leave();
     });
     page.appendChild(button);
-}
-
-function doesPageKeepPlayer(page: HTMLElement): boolean {
-    try {
-        return readGamePageSettings(page).keepPlayerOnPageUntilFinished;
-    } catch {
-        // Whoever plays the page reports settings that cannot be read.
-        return false;
-    }
 }

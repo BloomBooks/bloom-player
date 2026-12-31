@@ -109,16 +109,22 @@ export function showRepeatedPicture(
             `[${kRepeatAttribute}] > .bloom-imageContainer { opacity: 0; }` +
             `.${kPicturesClass} { position: absolute; top: 0; right: 0; bottom: 0; left: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; }` +
             `.${kPicturesClass} > div { display: flex; flex-wrap: wrap; justify-content: center; }` +
-            `.${kPicturesClass} > div > div { background: center / 88% 88% no-repeat; background-size: contain; background-origin: content-box; box-sizing: border-box; }` +
+            `.${kPicturesClass} > div > div { background: center / contain no-repeat content-box; box-sizing: border-box; }` +
             // The shape of the picture in white with an outline: still to be earned. The first rule is for older browsers.
             `.${kPicturesClass} .faded { filter: grayscale(1) opacity(0.25); }` +
             `.${kPicturesClass} .faded { filter: brightness(0) invert(1) ${["1px 0", "-1px 0", "0 1px", "0 -1px"].map((offset) => `drop-shadow(${offset} 0 color-mix(in srgb, var(--game-text-color, #666) 45%, white))`).join(" ")}; }`;
         doc.head.appendChild(style);
     }
-    element.querySelector(`:scope > .${kPicturesClass}`)?.remove();
     const width = element.clientWidth;
     const height = element.clientHeight;
     const picture = findPicture(element);
+    const shown = element.querySelector<HTMLElement>(
+        `:scope > .${kPicturesClass}`,
+    );
+    // Another value of the page may be the one that changed.
+    const isShowing = [count, whole, largest, width, height, picture].join();
+    if (shown?.dataset.isShowing === isShowing) return;
+    shown?.remove();
     if (!picture || !width || !height || largest < 1) return;
 
     let size = 0;
@@ -132,6 +138,7 @@ export function showRepeatedPicture(
     }
     const pictures = doc.createElement("div");
     pictures.className = `${kPicturesClass} bloom-ui`;
+    pictures.dataset.isShowing = isShowing;
     const rows = doc.createElement("div");
     // A little more than the pictures, so that rounding does not push one to the next row.
     rows.style.width = `${columns * size + 0.5}px`;

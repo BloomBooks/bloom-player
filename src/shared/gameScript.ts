@@ -8,7 +8,7 @@
 import { classSetter } from "./dragActivityRuntime";
 import { stopPlayingGamePage } from "./gamePagePlay";
 import { stopDragHint } from "./dragHint";
-import { kGameScriptAttribute } from "./gamePageSettings";
+import { kGameScriptAttribute } from "./gamesOfBook";
 import {
     blockPagePlay,
     GameScriptModule,

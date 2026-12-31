@@ -255,10 +255,11 @@
     }
 }
 // The other buttons, on any page (kButtonsOfReader in pressFeedback.ts). A big one goes down farther.
-.bloom-canvas-element,
+// What is in a drawer, or can be dragged, is itself moved with translate (setTranslation in gameDrawer.ts), so a transition
+// would make it lag behind the finger.
+.bloom-canvas-element:not([data-in-drawer]):not([data-draggable-id]),
 .bloom-page button,
 .bloom-change-page-button,
-.game-exit-button,
 .swiper-button-prev > .nav-button,
 .swiper-button-next > .nav-button {
     transition:
@@ -273,8 +274,10 @@
 .swiper-button-prev[data-pressed] > .nav-button,
 .swiper-button-next[data-pressed] > .nav-button {
     transition: none;
-    translate: 0 max(3px, 4%);
     filter: brightness(0.92);
+    @media (prefers-reduced-motion: no-preference) {
+        translate: 0 max(3px, 4%);
+    }
 }
 @supports (color: color-mix(in srgb, red, blue)) {
     // Menu, Play again and the levels take a shade between their two colors, as the buttons of a game do.
@@ -293,18 +296,6 @@
             var(--game-control-button-color, white) 70%,
             var(--game-control-button-bg-color, #2c3e50)
         );
-    }
-}
-@media (prefers-reduced-motion: reduce) {
-    .bloom-canvas-element[data-pressed],
-    .bloom-change-page-button[data-pressed],
-    .bloom-page
-        button[data-pressed]:not(.game-button):not(.game-drawer-control),
-    .game-choice[data-pressed],
-    [data-game-role][data-pressed],
-    .swiper-button-prev[data-pressed] > .nav-button,
-    .swiper-button-next[data-pressed] > .nav-button {
-        translate: none;
     }
 }
 // On a page that reads from right to left (src/shared/gamePageDirection.ts), Try Again and Show Answer

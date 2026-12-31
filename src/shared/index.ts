@@ -19,7 +19,8 @@ export * from "./scrolling";
 //Re-export from animation.ts
 export * from "./animation";
 
-// Re-export from gamePageSettings.ts, gamePagePlay.ts and gameScoreDisplay.ts
+// Re-export from gamesOfBook.ts, and what the pages of a game share
+export * from "./gamesOfBook";
 export * from "./gamePageSettings";
 export * from "./gamePagePlay";
 export * from "./gameValues";

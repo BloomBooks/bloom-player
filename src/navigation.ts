@@ -25,22 +25,32 @@ export function tryPopPlayerHistory(
     return undefined;
 }
 
+// What takes the reader somewhere when it is clicked.
+const kLinks = "[href], [data-href]";
+
+/** All the links in this element. */
+export const findLinksIn = (element: Element): Element[] =>
+    Array.from(element.querySelectorAll(kLinks));
+
+/** The link that this element is, or is in. */
+export const findLinkAround = (element: Element): Element | null =>
+    element.closest(kLinks);
+
+/** Where the link goes: a url, "#" and the id of a page, or "back". */
+export const getTargetOfLink = (link: Element): string | undefined =>
+    link.getAttribute("href") || link.getAttribute("data-href") || undefined;
+
 export function checkClickForBookOrPageJump(
     event: MouseEvent,
     currentBookInstanceId: string,
     getCurrentPageId: () => string,
 ): ILocation | undefined {
-    const linkElement = (event.target as HTMLElement).closest(
-        "[href], [data-href]",
-    ) as HTMLElement;
+    const linkElement = findLinkAround(event.target as Element);
     if (!linkElement) return undefined;
     event.preventDefault(); // don't let a link click become a drag
     event.stopPropagation();
 
-    const href: string | undefined =
-        (linkElement.getAttribute("href") ||
-            linkElement.getAttribute("data-href")) ??
-        undefined;
+    const href = getTargetOfLink(linkElement);
     if (!href) return undefined;
     if (href.startsWith("http://") || href.startsWith("https://")) {
         // This is a generic external link. We open it in a new window or tab.

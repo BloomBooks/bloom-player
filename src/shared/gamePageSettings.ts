@@ -7,51 +7,9 @@
 // the settings goes through readGamePageSettings, and Bloom writes them through one function of its
 // own; a change of form then touches those two places.
 
+import { getGameOfPage, getLevelOfPage } from "./gamesOfBook";
+
 export const kGameSettingsAttribute = "data-game-settings";
-
-// On every page of a game: the id of the game. The book holds what belongs to the whole game, once.
-export const kGameAttribute = "data-game";
-
-// On a page that the script of its game plays.
-export const kPlayedByScriptAttribute = "data-played-by-script";
-
-// On a page of a game that is not itself played: what it is for. "score" shows the score of the game, and "menu" has a
-// button for each of its levels.
-export const kKindOfPageAttribute = "data-game-page";
-export const kScorePage = "score";
-export const kMenuPage = "menu";
-
-// On a button that starts a level: the number to show on it, which is the place of the level in the game.
-export const kLevelNumberAttribute = "data-level-number";
-
-// On a button of a game: what it does, for one that does not lead to a page that the author chose. "menu" goes to the page
-// that sent the reader to the game, and "playAgain" starts the same level again.
-export const kGameButtonAttribute = "data-game-button";
-
-export type GameOfBook = {
-    name?: string;
-    settings?: Record<string, unknown>;
-    // The file in the book's folder that plays those of its pages that have kPlayedByScriptAttribute. Any other page plays
-    // as its own kind of game does.
-    script?: string;
-    // What the Game Tool can offer because the script uses it, with spaces between.
-    scriptUses?: string;
-    // The part of the pages' theme class after "game-theme-". Bloom writes the class on the pages.
-    theme?: string;
-    levels?: LevelOfGame[];
-};
-
-// A level is a list of rounds. It knows nothing of pages: a button or a page says which level it starts.
-export type LevelOfGame = {
-    id: string;
-    // A row of values for each round (TaskRow in scriptedGamePlay.ts).
-    rounds: object[];
-    shuffleRounds?: boolean;
-    // Undefined: all rounds are played.
-    stopAfterRounds?: number;
-};
-// By the ids of the games.
-export type GamesOfBook = Record<string, GameOfBook>;
 
 // The settings that belong to the game. On a page that is in a game, what the page itself says of them does not
 // count. All others are the page's own.
@@ -62,117 +20,6 @@ export const kSettingsOfGame = [
     "offerShowAnswer",
     "keepPlayerOnPageUntilFinished",
 ];
-
-let gamesOfBook: GamesOfBook = {};
-
-// The host gives the games of the book that it shows, before it plays or draws a page.
-export function setGamesOfBook(games: GamesOfBook) {
-    gamesOfBook = games;
-}
-
-// The pages of the book, in order. Bloom's editor has one page at a time, so the pages are not to be found in the document.
-let pagesOfBook: { id: string; isScorePage: boolean }[] = [];
-
-export function setPagesOfBook(pages: { id: string; isScorePage: boolean }[]) {
-    pagesOfBook = pages;
-}
-
-/** Whether the reader comes to a page with the score when this page is finished. */
-export function goesOnToScorePage(page: Element): boolean {
-    const index = pagesOfBook.findIndex((one) => one.id === page.id);
-    if (index < 0) return false;
-    let named: string | undefined;
-    try {
-        named = readGamePageSettings(page as HTMLElement).goToPageWhenFinished;
-    } catch {
-        // Playing the page reports this.
-    }
-    const next =
-        pagesOfBook.find((one) => one.id === named) ?? pagesOfBook[index + 1];
-    return !!next?.isScorePage;
-}
-
-// On a page: the id of the level that it plays when no button has chosen another. On a button that leads to such a page:
-// the id of the level that it starts there. Without it, or when the level is gone, a page plays the first of the game.
-export const kLevelAttribute = "data-game-level";
-
-// The level that a button has chosen for a page, by the page's id, for as long as the page shows.
-const chosenLevels = new Map<string, string>();
-
-/** The level that this page plays. Undefined for a page that has no levels to play. */
-export function getLevelOfPage(page: Element): LevelOfGame | undefined {
-    if (!page.hasAttribute(kPlayedByScriptAttribute)) return undefined;
-    const levels = gamesOfBook[page.getAttribute(kGameAttribute) ?? ""]?.levels;
-    const find = (id: string | null | undefined) =>
-        levels?.find((level) => level.id === id);
-    return (
-        find(chosenLevels.get(page.id)) ??
-        find(page.getAttribute(kLevelAttribute)) ??
-        levels?.[0]
-    );
-}
-
-/** Put the numbers of their levels on the buttons that show them. The levels can have changed places since. */
-export function numberLevelButtons(page: Element) {
-    const levels =
-        gamesOfBook[page.getAttribute(kGameAttribute) ?? ""]?.levels ?? [];
-    page.querySelectorAll(`[${kLevelNumberAttribute}]`).forEach((button) => {
-        const id = button.getAttribute(kLevelAttribute);
-        // A button whose level is gone starts the first.
-        const index = Math.max(
-            levels.findIndex((level) => level.id === id),
-            0,
-        );
-        const number = String(index + 1);
-        if (button.getAttribute(kLevelNumberAttribute) !== number) {
-            button.setAttribute(kLevelNumberAttribute, number);
-        }
-    });
-}
-
-/** A button leads to this page, and starts this level there, or, if it names none, the page's own. */
-export function chooseLevel(pageId: string, levelId: string | null) {
-    if (levelId) chosenLevels.set(pageId, levelId);
-    else chosenLevels.delete(pageId);
-}
-
-/** This page shows now. What a button chose for any other page no longer counts. */
-export function forgetChosenLevelsExceptOf(pageId: string | null) {
-    Array.from(chosenLevels.keys()).forEach((id) => {
-        if (id !== pageId) chosenLevels.delete(id);
-    });
-}
-
-/**
- * Write on the pages of a book that is to be played what the code that plays a page looks for on it: the script of its
- * game. Not for pages that will be saved: there, the game has it.
- */
-export function writeScriptsOnPages(pages: Iterable<Element>) {
-    for (const page of Array.from(pages)) {
-        const game = gamesOfBook[page.getAttribute(kGameAttribute) ?? ""];
-        if (game?.script && page.hasAttribute(kPlayedByScriptAttribute)) {
-            page.setAttribute(kGameScriptAttribute, game.script);
-            page.setAttribute("data-game-script-uses", game.scriptUses ?? "");
-        }
-    }
-}
-
-// The games that a book's HTML holds, as Bloom writes them (GamesOfBook.cs).
-export function readGamesOfBook(book: ParentNode): GamesOfBook {
-    const json = book.querySelector(
-        "#bloomDataDiv > [data-book='games']",
-    )?.textContent;
-    if (!json) return {};
-    const games: GamesOfBook = {};
-    try {
-        (JSON.parse(json) as (GameOfBook & { id: string })[]).forEach(
-            ({ id, ...game }) => (games[id] = game),
-        );
-    } catch (e) {
-        console.error(e);
-    }
-    return games;
-}
 
 // The settings for a page as a JSON object: its own, and those of its game. Throws when the page's are not one.
 export function readSettingsObject(page: Element): Record<string, unknown> {
@@ -193,7 +40,7 @@ export function readSettingsObject(page: Element): Record<string, unknown> {
         }
     }
     const settings = { ...(own as Record<string, unknown>) };
-    const game = gamesOfBook[page.getAttribute(kGameAttribute) ?? ""];
+    const game = getGameOfPage(page);
     if (game) {
         kSettingsOfGame.forEach((name) => {
             const value = game.settings?.[name];
@@ -208,10 +55,6 @@ export function readSettingsObject(page: Element): Record<string, unknown> {
     }
     return settings;
 }
-
-// On a game page whose play comes from a script: the name of the script, a file in the book's folder
-// (gameScript.ts).
-export const kGameScriptAttribute = "data-game-script";
 
 export type Scoring = "anyTry" | "firstTry" | "fewerEachTry";
 
@@ -332,4 +175,32 @@ export function readGamePageSettings(page: HTMLElement): GamePageSettings {
         if (!isLikeOlderGames) settings.pageSetsAnySetting = true;
     }
     return settings;
+}
+
+/** The same, but the defaults for a page whose settings cannot be read. Playing that page reports it. */
+export function readGamePageSettingsOrDefaults(
+    page: Element,
+): GamePageSettings {
+    try {
+        return readGamePageSettings(page as HTMLElement);
+    } catch {
+        return { ...kDefaultGamePageSettings };
+    }
+}
+
+// The pages of the book, in order. Bloom's editor has one page at a time, so the pages are not to be found in the document.
+let pagesOfBook: { id: string; isScorePage: boolean }[] = [];
+
+export function setPagesOfBook(pages: { id: string; isScorePage: boolean }[]) {
+    pagesOfBook = pages;
+}
+
+/** Whether the reader comes to a page with the score when this page is finished. */
+export function goesOnToScorePage(page: Element): boolean {
+    const index = pagesOfBook.findIndex((one) => one.id === page.id);
+    if (index < 0) return false;
+    const named = readGamePageSettingsOrDefaults(page).goToPageWhenFinished;
+    const next =
+        pagesOfBook.find((one) => one.id === named) ?? pagesOfBook[index + 1];
+    return !!next?.isScorePage;
 }

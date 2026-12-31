@@ -1,7 +1,8 @@
 // Shows at once that the reader has pressed a button of a game page: Check, Try Again, Show Answer, Next or Play again, or an arrow or a stack of cards of a drawer
-// (that also in Bloom's editor). The stylesheet of the games says how that looks, by data-pressed. This is shared with Bloom.
+// (that also in Bloom's editor). In bloom-player, also any other button of a book (kButtonsOfReader). The stylesheets say how that looks, by data-pressed. This is shared with Bloom.
 
 import { kDrawerControlClass } from "./gameDrawer";
+import { kGameExitButtonClass } from "./gameExitButton";
 import { kWaitingAttribute } from "./doubleTap";
 import { kTouchSlop } from "./drawerGesture";
 
@@ -25,7 +26,7 @@ export const kButtonsOfReader = [
     ".bloom-change-page-button",
     ".game-choice",
     kPartsOfScript,
-    ".game-exit-button",
+    `.${kGameExitButtonClass}`,
     ".swiper-button-prev",
     ".swiper-button-next",
 ].join(",");

@@ -102,22 +102,15 @@ import {
     startScoreAgainForLinkTo,
 } from "./shared/gamePagePlay";
 import { showValuesOnPage } from "./shared/gameValues";
-import { findGamesWithMenu, GameWithMenu } from "./gamesInBook";
+import { prepareGamesOfBook } from "./gamesInBook";
+import { GameNavigation } from "./gameNavigation";
 import {
     chooseLevel,
-    forgetChosenLevelsExceptOf,
-    kGameAttribute,
+    forgetChosenLevelUnlessOf,
     kGameButtonAttribute,
-    kKindOfPageAttribute,
-    kScorePage,
-    numberLevelButtons,
-    setPagesOfBook,
     kGameScriptAttribute,
     kLevelAttribute,
-    readGamesOfBook,
-    setGamesOfBook,
-    writeScriptsOnPages,
-} from "./shared/gamePageSettings";
+} from "./shared/gamesOfBook";
 import { setScriptedPageMediaPaused } from "./shared/scriptedGamePlay";
 import { assembleStyleSheets } from "./stylesheets";
 import {
@@ -140,6 +133,8 @@ import {
     canGoBack,
     checkClickForBookOrPageJump,
     tryPopPlayerHistory,
+    findLinkAround,
+    getTargetOfLink,
 } from "./navigation";
 import { getBloomPlayerVersion } from "./diagnostic-info-control";
 import { compareVersions } from "compare-versions";
@@ -450,7 +445,10 @@ export class BloomPlayerCore extends React.Component<IProps, IPlayerState> {
         this.pageTurnButtonPressed = null;
         if (
             // anything with a link
-            (event.target as HTMLElement).closest("[href], [data-href]") ||
+            findLinkAround(event.target as Element) ||
+            (event.target as HTMLElement).closest(
+                `[${kGameButtonAttribute}]`,
+            ) ||
             // video too, unless intended to be draggable (BL-14599)
             ((event.target as HTMLElement).closest(".bloom-videoContainer") &&
                 !(event.target as HTMLElement).closest("[data-draggable-id]"))
@@ -997,19 +995,9 @@ export class BloomPlayerCore extends React.Component<IProps, IPlayerState> {
         Video.setAllVideoPostersTo1x1TransparentPNG(this.htmlElement);
         const pages = this.htmlElement.getElementsByClassName("bloom-page");
         const swiperContent: string[] = [];
+        const pagesInSwiper: HTMLElement[] = [];
         if (isNewBook) {
-            forgetChosenLevelsExceptOf(null);
-            setGamesOfBook(readGamesOfBook(this.htmlElement));
-            Array.from(pages).forEach(numberLevelButtons);
-            this.gamesStarted.clear();
-            setPagesOfBook(
-                Array.from(pages, (page) => ({
-                    id: page.id,
-                    isScorePage:
-                        page.getAttribute(kKindOfPageAttribute) === kScorePage,
-                })),
-            );
-            writeScriptsOnPages(pages);
+            prepareGamesOfBook(this.htmlElement, this.getPagesOfBook());
             this.bookInfo.totalNumberedPages = 0;
             this.bookInfo.questionCount = 0;
             this.activityManager.collectActivityContextForBook(pages);
@@ -1118,6 +1106,7 @@ export class BloomPlayerCore extends React.Component<IProps, IPlayerState> {
                 !isActivity
             ) {
                 swiperContent.push(page.outerHTML);
+                pagesInSwiper.push(page);
             }
         }
         if (isNewBook) {
@@ -1155,14 +1144,7 @@ export class BloomPlayerCore extends React.Component<IProps, IPlayerState> {
         // Make sure you only set state.styleRules once per book.
         // Otherwise, it wreaks havoc on scoped styles. See BL-9504.
         if (isNewBook) {
-            this.menusUsed.clear();
-            this.gamesWithMenu = findGamesWithMenu(
-                swiperContent.map(
-                    (html) =>
-                        new DOMParser().parseFromString(html, "text/html").body
-                            .firstElementChild as HTMLElement,
-                ),
-            );
+            this.gameNavigation = new GameNavigation(pagesInSwiper);
             var combinedStyle;
             try {
                 combinedStyle = await assembleStyleSheets(
@@ -1601,82 +1583,33 @@ export class BloomPlayerCore extends React.Component<IProps, IPlayerState> {
         this.slideToExactly(index);
     }
 
-    // True while a page turn goes to the page it names, also when that is one of a game's (goPastGames).
-    private isSlidingExactly = false;
+    // Goes to the page with this index, also when that is one of a game's (makePageTurnsGoPastGames). Does nothing while
+    // there is no swiper.
+    private slideToExactly: (index: number) => void = () => {};
 
-    private slideToExactly(index: number) {
-        this.isSlidingExactly = true;
-        try {
-            this.swiperInstance?.slideTo(index);
-        } finally {
-            this.isSlidingExactly = false;
-        }
+    // Where the reader goes from the games of the book.
+    private gameNavigation = new GameNavigation([]);
+
+    // The page-turn buttons, the keyboard and a swipe all end in swiper's slideTo.
+    private makePageTurnsGoPastGames(swiper: SwiperInstance) {
+        const slideTo = swiper.slideTo.bind(swiper);
+        this.slideToExactly = (index) => slideTo(index);
+        swiper.slideTo = (index = 0, ...rest) =>
+            slideTo(
+                this.startingUpSwiper
+                    ? index
+                    : this.gameNavigation.getPageAfterTurn(
+                          swiper.activeIndex,
+                          index,
+                      ),
+                ...rest,
+            );
     }
 
-    private gamesWithMenu: GameWithMenu[] = [];
-
-    // Makes turning the page from the menu of a game go past the whole game, and turning back from the page after
-    // the game go to the menu. The page-turn buttons, the keyboard and a swipe all end in swiper's slideTo.
-    private goPastGames(swiper: SwiperInstance) {
-        const slideTo = swiper.slideTo;
-        swiper.slideTo = (index = 0, ...rest) => {
-            const from = swiper.activeIndex;
-            let to = index;
-            if (!this.isSlidingExactly && !this.startingUpSwiper) {
-                const game = this.gamesWithMenu.find((g) =>
-                    index === from + 1
-                        ? g.menu === from
-                        : index === from - 1 && g.last === index,
-                );
-                if (game && index > from) {
-                    // At the end of the book there is nothing to go on to.
-                    to =
-                        game.last + 1 < swiper.slides.length
-                            ? game.last + 1
-                            : from;
-                } else if (game) {
-                    to = game.menu;
-                }
-            }
-            return slideTo.call(swiper, to, ...rest);
-        };
-    }
-
-    // The page with the menu, by the id of the game page to which it sent the reader.
-    private menusUsed = new Map<string, string>();
-
-    // The X of a game page: back to the page that sent the reader here, or else to the menu of the game. A game with
-    // no menu, such as one in the middle of a story, is left for the page after it.
+    // For the X of a game page, and the Menu button.
     private leaveGame = (page: HTMLElement) => {
-        const map = this.state.pageIdToIndexMap;
-        const index = map[page.id];
-        const menu =
-            map[this.menusUsed.get(page.id) ?? ""] ??
-            this.gamesWithMenu.find((g) => g.menu < index && index <= g.last)
-                ?.menu;
-        const isLast = index + 1 >= (this.swiperInstance?.slides.length ?? 0);
-        this.slideToExactly(menu ?? (isLast ? index - 1 : index + 1));
+        this.slideToExactly(this.gameNavigation.getPageAfterLeaving(page));
     };
-
-    // Where the reader started each game, by the game's id: the page, and the level that a button chose there, if any.
-    private gamesStarted = new Map<
-        string,
-        { pageId: string; levelId: string | null }
-    >();
-
-    // The reader has come to this page without a button that starts a game.
-    private noteStartOfGame(page: HTMLElement) {
-        const game = page.getAttribute(kGameAttribute);
-        if (!game || page.getAttribute(kKindOfPageAttribute) === kScorePage) {
-            return;
-        }
-        if (!page.getAttribute("data-activity")) {
-            // The menu: the reader starts anew from here.
-            this.gamesStarted.delete(game);
-        } else if (!this.gamesStarted.has(game)) {
-            this.gamesStarted.set(game, { pageId: page.id, levelId: null });
-        }
-    }
 
     private getPagesOfBook(): HTMLElement[] {
         return Array.from(
@@ -1687,39 +1620,16 @@ export class BloomPlayerCore extends React.Component<IProps, IPlayerState> {
 
     // The reader pressed a button of a game that names no page: Menu or Play again.
     private pressGameButton(button: Element) {
-        const page = button.closest(".bloom-page")!;
-        const game = page.getAttribute(kGameAttribute);
-        const pagesOfGame = this.getPagesOfBook().filter(
-            (one) => !!game && one.getAttribute(kGameAttribute) === game,
-        );
-        const start = this.gamesStarted.get(game ?? "") ?? {
-            // A reader who has not played yet starts at the beginning.
-            pageId: pagesOfGame.find((one) => one.getAttribute("data-activity"))
-                ?.id,
-            levelId: null,
-        };
-        if (button.getAttribute(kGameButtonAttribute) === "playAgain") {
-            if (start.pageId) this.startGame(start.pageId, start.levelId);
+        const page = button.closest<HTMLElement>(".bloom-page")!;
+        if (button.getAttribute(kGameButtonAttribute) !== "playAgain") {
+            this.leaveGame(page);
             return;
         }
-        const map = this.state.pageIdToIndexMap;
-        const menu =
-            this.menusUsed.get(start.pageId ?? "") ??
-            pagesOfGame.find(
-                (one) =>
-                    !one.getAttribute("data-activity") &&
-                    one.getAttribute(kKindOfPageAttribute) !== kScorePage,
-            )?.id;
-        // A game without a menu is left for the page after it, as with its X, or at the end of the book for the first one.
-        const last = map[pagesOfGame[pagesOfGame.length - 1]?.id ?? page.id];
-        const after = last + 1 < (this.swiperInstance?.slides.length ?? 0);
-        this.slideToExactly(map[menu ?? ""] ?? (after ? last + 1 : 0));
-    }
-
-    private startGame(pageId: string, levelId: string | null) {
-        chooseLevel(pageId, levelId);
-        startScoreAgainForLinkTo(pageId, this.getPagesOfBook());
-        this.navigate(undefined, pageId);
+        const start = this.gameNavigation.getStartOfGame(page);
+        if (!start) return;
+        chooseLevel(start.pageId, start.levelId);
+        startScoreAgainForLinkTo(start.pageId, this.getPagesOfBook());
+        this.navigate(undefined, start.pageId);
     }
 
     private swiperInstance: SwiperInstance | null;
@@ -1875,7 +1785,9 @@ export class BloomPlayerCore extends React.Component<IProps, IPlayerState> {
             //     prevEl: ".swiper-button-prev"
             // },
             getSwiper: (s) => {
-                if (s && s !== this.swiperInstance) this.goPastGames(s);
+                if (!s) this.slideToExactly = () => {};
+                else if (s !== this.swiperInstance)
+                    this.makePageTurnsGoPastGames(s);
                 this.swiperInstance = s;
                 if (this.metaDataObject?.isRtl && this.swiperInstance) {
                     // These kluges cause swiper to display the pages in reverse order.
@@ -2367,8 +2279,8 @@ export class BloomPlayerCore extends React.Component<IProps, IPlayerState> {
             }
             return; // nothing more we can do until the page we want really exists.
         }
-        forgetChosenLevelsExceptOf(bloomPage.id);
-        this.noteStartOfGame(bloomPage);
+        forgetChosenLevelUnlessOf(bloomPage.id);
+        this.gameNavigation.notePageShown(bloomPage);
         // We will pass options on how to deal with the current page to BP via the
         // 'data-player-options' json.
         const options = this.getPlayerOptionsForPage(bloomPage);
@@ -2693,24 +2605,19 @@ export class BloomPlayerCore extends React.Component<IProps, IPlayerState> {
         return result;
     }
 
-    // A link to the first page of a score starts the score again. Not one that goes back, nor one to the
-    // page that shows, which goes nowhere.
-    private startScoreAgainIfLinked(
-        clicked: HTMLElement,
-        { bookUrl, pageId }: { bookUrl?: string; pageId?: string },
-    ) {
-        const link = clicked.closest("[href], [data-href]");
-        const href =
-            link?.getAttribute("href") || link?.getAttribute("data-href");
-        if (
-            bookUrl || // another book has scores of its own
-            !pageId ||
-            href === "back" ||
-            pageId === this.getPageIdFromIndex(this.state.currentSwiperIndex)
-        ) {
-            return;
+    // The reader followed a link to a page of this book, which can be a button that starts a level of a game.
+    private noteLinkFollowed(link: Element, pageId: string) {
+        const levelId = link.getAttribute(kLevelAttribute);
+        const shownPageId = this.getPageIdFromIndex(
+            this.state.currentSwiperIndex,
+        );
+        chooseLevel(pageId, levelId);
+        this.gameNavigation.noteLinkFollowed(shownPageId, pageId, levelId);
+        // A link to the first page of a score starts the score again. Not one that goes back, nor one to the
+        // page that shows, which goes nowhere.
+        if (getTargetOfLink(link) !== "back" && pageId !== shownPageId) {
+            startScoreAgainForLinkTo(pageId, this.getPagesOfBook());
         }
-        startScoreAgainForLinkTo(pageId, this.getPagesOfBook());
     }
 
     // On a page with things to press, a page-turn button that lies over the page takes only the
@@ -2793,7 +2700,7 @@ export class BloomPlayerCore extends React.Component<IProps, IPlayerState> {
             !(e.target as HTMLElement).closest(".bloom-videoContainer")
         ) {
             if (
-                (e.target as HTMLElement).closest("[href], [data-href]") &&
+                findLinkAround(e.target as Element) &&
                 this.shownPageKeepsPlayer()
             ) {
                 // A link goes nowhere, and adds nothing to the history, while the page keeps
@@ -2819,28 +2726,11 @@ export class BloomPlayerCore extends React.Component<IProps, IPlayerState> {
                 () => this.getPageIdFromIndex(this.state.currentSwiperIndex),
             );
             if (newLocation) {
+                // Another book has games and scores of its own.
                 if (newLocation.pageId && !newLocation.bookUrl) {
-                    const { pageId } = newLocation;
-                    const levelId = (e.target as HTMLElement)
-                        .closest("[href], [data-href]")!
-                        .getAttribute(kLevelAttribute);
-                    chooseLevel(pageId, levelId);
-                    const page = this.getPagesOfBook().find(
-                        (one) => one.id === pageId,
-                    );
-                    const game = page?.getAttribute(kGameAttribute);
-                    if (game && page!.getAttribute("data-activity")) {
-                        this.gamesStarted.set(game, { pageId, levelId });
-                    }
-                }
-                this.startScoreAgainIfLinked(
-                    e.target as HTMLElement,
-                    newLocation,
-                );
-                if (newLocation.pageId && !newLocation.bookUrl) {
-                    this.menusUsed.set(
+                    this.noteLinkFollowed(
+                        findLinkAround(e.target as Element)!,
                         newLocation.pageId,
-                        this.getPageIdFromIndex(this.state.currentSwiperIndex),
                     );
                 }
                 this.navigate(newLocation.bookUrl, newLocation.pageId);
