@@ -1,32 +1,41 @@
 import { expect, test } from "vitest";
 import { GameNavigation } from "./gameNavigation";
 
-// Makes a page from its id and what it is. A page of the game "g" is its menu, a level or its score.
-function makePage(id: string, kind: string): HTMLElement {
+// Makes a page from its id and what it is. A page of the game "g" is its menu, a level, an older game that has no Next
+// button, or a page that is only looked at, such as its score. `links` are the ids of the pages to which it has buttons.
+function makePage(id: string, kind: string, links = ""): HTMLElement {
     const page = document.createElement("div");
     page.id = id;
-    if (["menu", "level", "score"].includes(kind)) {
+    if (["menu", "level", "older level", "unplayed"].includes(kind)) {
         page.setAttribute("data-game", "g");
     }
-    if (kind === "level" || kind === "unnamed game") {
+    if (kind.endsWith("level") || kind === "unnamed game") {
         page.setAttribute("data-activity", "drag");
     }
-    if (kind === "score") page.setAttribute("data-game-page", "score");
+    if (kind === "level") {
+        page.setAttribute("data-game-settings", '{"offerShowAnswer":true}');
+    }
+    for (const link of links.split(" ").filter((one) => one)) {
+        const button = document.createElement("div");
+        button.setAttribute("data-href", "#" + link);
+        if (kind === "menu") button.setAttribute("data-level-number", "1");
+        page.appendChild(button);
+    }
     return page;
 }
 
 const withMenu = [
     ["cover", "story"],
-    ["menu", "menu"],
+    ["menu", "menu", "one two"],
     ["one", "level"],
     ["two", "level"],
-    ["score", "score"],
+    ["score", "unplayed", "one"],
     ["after", "story"],
 ];
 
 // The names of the pages take the place of their indexes here.
 function openBook(kinds: string[][] = withMenu) {
-    const pages = kinds.map(([id, kind]) => makePage(id, kind));
+    const pages = kinds.map(([id, kind, links]) => makePage(id, kind, links));
     const navigation = new GameNavigation(pages);
     const indexOf = (id: string) => pages.findIndex((page) => page.id === id);
     return {
@@ -44,9 +53,58 @@ test.each([
     ["on from the menu goes past the game", "menu", "one", "after"],
     ["back from after the game goes to the menu", "after", "score", "menu"],
     ["to the menu goes there", "cover", "menu", "menu"],
-    ["between pages of the game goes there", "one", "two", "two"],
+    ["on from a level goes past the game", "one", "two", "after"],
+    ["on from the score goes past the game", "score", "after", "after"],
+    ["back from a level goes to the page before it", "two", "one", "one"],
 ])("turning the page %s", (_, from, to, expected) => {
     expect(openBook().turn(from, to)).toBe(expected);
+});
+
+test.each([
+    ["an explanation with no button", ["how", "unplayed"], "one"],
+    ["an explanation with a Start button", ["how", "unplayed", "one"], "after"],
+    ["an older game page, which has no Next", ["how", "older level"], "one"],
+])("turning on from %s", (_, start, expected) => {
+    const book = openBook([
+        ["cover", "story"],
+        start,
+        ["one", "level"],
+        ["two", "level"],
+        ["after", "story"],
+    ]);
+    expect(book.turn("how", "one")).toBe(expected);
+});
+
+test("turning on from a teaching page between two pages of a quiz goes to the second", () => {
+    const book = openBook([
+        ["one", "level"],
+        ["teaching", "unplayed", "one"],
+        ["two", "level"],
+        ["after", "story"],
+    ]);
+    expect(book.turn("teaching", "two")).toBe("two");
+});
+
+test("an explanation leads to the menu, and turning back from after the game goes to the menu", () => {
+    const book = openBook([
+        ["cover", "story"],
+        ["how", "unplayed"],
+        ...withMenu.slice(1),
+    ]);
+    expect(book.turn("how", "menu")).toBe("menu");
+    expect(book.turn("menu", "one")).toBe("after");
+    expect(book.turn("after", "score")).toBe("menu");
+});
+
+test("turning the page goes into the next game, and not past that one too", () => {
+    const pages = openBook([
+        ["one", "level"],
+        ["two", "level"],
+        ["other", "unnamed game"],
+        ["after", "story"],
+    ]);
+    pages.getPage("other").setAttribute("data-game", "h");
+    expect(pages.turn("one", "two")).toBe("other");
 });
 
 test("turning on from the menu of a game at the end of the book stays there", () => {
@@ -99,12 +157,12 @@ test("Play again starts what a button started, until the reader comes to the men
     expect(getStart()).toEqual({ pageId: "one", levelId: null });
 });
 
-test("a page of the game that does not say that it shows the score is no menu, unless it comes first", () => {
+test("a page after the levels that has no button for a level is no menu", () => {
     const { navigation, getPage, show, leave } = openBook([
         ["menu", "menu"],
         ["one", "level"],
         ["two", "level"],
-        ["unmarked", "menu"],
+        ["unmarked", "unplayed"],
     ]);
     navigation.noteLinkFollowed("menu", "two", "hard");
     show("unmarked");
@@ -116,13 +174,12 @@ test("a page of the game that does not say that it shows the score is no menu, u
     expect(leave("one")).toBe("menu");
 });
 
-test("the page that says that it is the menu is the menu, also when it is not the first", () => {
+test("the page with a button for a level is the menu, also when it is not the first", () => {
     const kinds = [
-        ["instructions", "menu"],
-        ["menu", "menu"],
+        ["instructions", "unplayed"],
+        ["menu", "menu", "one"],
         ["one", "level"],
     ];
     const { navigation, getPage } = openBook(kinds);
-    getPage("menu").setAttribute("data-game-page", "menu");
     expect(navigation.getPageAfterLeaving(getPage("one"))).toBe(1);
 });

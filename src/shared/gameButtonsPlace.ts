@@ -6,7 +6,7 @@
 
 import { getDirectionOfPage } from "./gamePageDirection";
 import {
-    goesOnToScorePage,
+    goesOnInGame,
     readGamePageSettingsOrDefaults,
 } from "./gamePageSettings";
 import { kGameScriptAttribute, kGameScriptUsesAttribute } from "./gamesOfBook";
@@ -147,8 +147,12 @@ export const kJudgesNothing = "judges-nothing";
 
 /** The buttons of a finished page that has any. */
 export const getFinishedButtonsOf = (page: Element): ("playAgain" | "next")[] =>
-    // The page with the score has its own Play again.
-    goesOnToScorePage(page) ? ["next"] : ["playAgain", "next"];
+    // Only the end of a game, or of a level, offers to start it again.
+    goesOnInGame(page) ? ["next"] : ["playAgain", "next"];
+
+/** Whether the page has a Next of its own once it is finished. The older games that set nothing have none. */
+export const offersNext = (page: Element): boolean =>
+    getButtonsOf(page, "correct").includes("next");
 
 // The buttons that a reader can get in this state of the page, by its settings, in the order in which they are read. Where a page has a limit of more than one
 // try, a wrong answer brings Try Again, until the last one.

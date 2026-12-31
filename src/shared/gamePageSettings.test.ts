@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "vitest";
 import {
-    goesOnToScorePage,
+    goesOnInGame,
     readGamePageSettings,
     setPagesOfBook,
 } from "./gamePageSettings";
@@ -138,31 +138,39 @@ describe("the settings of the game that a page is in", () => {
     });
 });
 
-describe("goesOnToScorePage", () => {
+describe("goesOnInGame", () => {
     const page = (settings: object) => {
         const it = pageWithSettings(JSON.stringify(settings));
         it.id = "one";
         return it;
     };
     test.each([
-        ["the next page", {}, ["one", "score"], true],
-        ["the next page, no score", {}, ["one", "two", "score"], false],
+        ["the next page of the game", {}, ["one", "g2"], true],
+        ["the next page, outside the game", {}, ["one", "story", "g2"], false],
         [
-            "the named page",
-            { goToPageWhenFinished: "score" },
-            ["one", "two", "score"],
+            "a named page of the game",
+            { goToPageWhenFinished: "g2" },
+            ["one", "story", "g2"],
             true,
         ],
         [
-            "another named page",
-            { goToPageWhenFinished: "two" },
-            ["one", "score", "two"],
+            "a named page outside the game",
+            { goToPageWhenFinished: "story" },
+            ["one", "g2", "story"],
+            false,
+        ],
+        [
+            "back to the menu of the game",
+            { goToPageWhenFinished: "gMenu" },
+            ["gMenu", "one", "g2"],
             false,
         ],
         ["nothing at the end of the book", {}, ["one"], false],
     ])("%s", (_, settings, ids, expected) => {
-        setPagesOfBook(ids.map((id) => ({ id, isScorePage: id === "score" })));
-        expect(goesOnToScorePage(page(settings))).toBe(expected);
+        setPagesOfBook(
+            ids.map((id) => ({ id, game: id === "story" ? "" : "g" })),
+        );
+        expect(goesOnInGame(page(settings))).toBe(expected);
         setPagesOfBook([]);
     });
 });

@@ -412,7 +412,7 @@ export const BloomPlayerControls: React.FunctionComponent<BloomPlayerProps> = (
         switch (messageName) {
             case "navigate-to-next-page":
                 if (coreRef && coreRef.current) {
-                    coreRef.current.slideNext();
+                    coreRef.current.goToNextPage();
                 }
                 break;
             case "navigate-to-previous-page":

@@ -1662,7 +1662,15 @@ export class BloomPlayerCore extends React.Component<IProps, IPlayerState> {
         console.warn(
             `No page has the id ${pageId}; going to the next page instead.`,
         );
-        this.slideNext();
+        this.goToNextPage();
+    }
+
+    // Goes to the page right after this one, for the Next of a game page. Turning the page goes past the game instead
+    // (makePageTurnsGoPastGames).
+    public goToNextPage(): void {
+        if (this.swiperInstance && !this.shownPageKeepsPlayer()) {
+            this.slideToExactly(this.swiperInstance.activeIndex + 1);
+        }
     }
 
     public slidePrevious(): void {
@@ -1673,7 +1681,7 @@ export class BloomPlayerCore extends React.Component<IProps, IPlayerState> {
 
     // A game page whose settings ask for keepPlayerOnPageUntilFinished keeps the player on it until
     // it is finished (src/shared/gamePagePlay.ts). While it does, no page turn happens:
-    // slideToIndex, slideNext, slidePrevious and navigate refuse to turn (they serve the page-turn
+    // slideToIndex, slideNext, goToNextPage, slidePrevious and navigate refuse to turn (they serve the page-turn
     // buttons, links, Back, Home, End and autoplay), swiper's keyboard is off (updateKeyboard), and
     // the page-turn buttons show as disabled. A swipe already turns no page, since a game page takes
     // the pointer. Only the page chooser still turns pages, so that someone who wants to look

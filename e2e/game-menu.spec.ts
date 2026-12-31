@@ -1,5 +1,7 @@
 import { expect, Page, test } from "@playwright/test";
 import {
+    buttonsOfShownPage,
+    pressButton,
     kDragImagesPageId,
     kDragLettersPageId,
     kGameBook,
@@ -26,7 +28,7 @@ async function openGameWithMenu(
     const button = (id: string, attributes: string) =>
         `<div id="${id}" class="bloom-canvas-element bloom-canvas-button" ${attributes} style="position:absolute;z-index:9999;top:200px;left:100px;width:60px;height:60px"></div>`;
     await serveBookWithChanges(page, kGameBook, [
-        inGame(kMenuPageId, `data-game-page="menu"`),
+        inGame(kMenuPageId, ""),
         inGame(kDragLettersPageId, settings),
         inGame(kSortSentencePageId, settings),
         inGame(kDragImagesPageId, settings),
@@ -35,10 +37,7 @@ async function openGameWithMenu(
             `class="marginBox">`,
             `class="marginBox">${button("play", `data-href="#${kDragImagesPageId}"`)}`,
         ],
-        [
-            `id="${kPageAfterGameId}"`,
-            `id="${kPageAfterGameId}" data-game="g" data-game-page="score"`,
-        ],
+        [`id="${kPageAfterGameId}"`, `id="${kPageAfterGameId}" data-game="g"`],
     ]);
     const player = new PlayerPage(page);
     await player.gotoBook(kGameBook, {
@@ -67,6 +66,39 @@ test("turning the page from the menu goes past the whole game, and turning back 
     await expect(player.activePage()).toHaveAttribute("data-index", "5");
     await player.prevButton().click();
     await expect(player.activePage()).toHaveAttribute("id", kMenuPageId);
+});
+
+test("the arrow of a finished level goes past the game, and its own Next goes to the next page of the game", async ({
+    page,
+}) => {
+    const player = await openGameWithMenu(page);
+    for (const useArrow of [true, false]) {
+        await player.activePage().locator("#play").click();
+        const level = player.activePage();
+        await expect(level).toHaveAttribute("id", kDragImagesPageId);
+        await pressButton(buttonsOfShownPage(page).check);
+        await pressButton(buttonsOfShownPage(page).showAnswer);
+        const next = level.locator(".game-next-button");
+        await expect(next).toBeVisible();
+        if (useArrow) {
+            await player.nextButton().click();
+            await expect(player.activePage()).toHaveAttribute(
+                "data-index",
+                "5",
+            );
+            await player.prevButton().click();
+            await expect(player.activePage()).toHaveAttribute(
+                "id",
+                kMenuPageId,
+            );
+        } else {
+            await pressButton(next);
+            await expect(player.activePage()).toHaveAttribute(
+                "id",
+                kPageAfterGameId,
+            );
+        }
+    }
 });
 
 test("the Menu button goes to the menu, and a press on it that moves turns no page", async ({

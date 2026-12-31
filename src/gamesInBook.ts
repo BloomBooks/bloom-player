@@ -2,9 +2,8 @@ import { setPagesOfBook } from "./shared/gamePageSettings";
 import {
     forgetChosenLevelUnlessOf,
     kGameAttribute,
-    kKindOfPageAttribute,
-    kMenuPage,
-    kScorePage,
+    kLevelAttribute,
+    kLevelNumberAttribute,
     numberLevelButtons,
     readGamesOfBook,
     setGamesOfBook,
@@ -18,51 +17,36 @@ export function prepareGamesOfBook(book: HTMLElement, pages: HTMLElement[]) {
     setPagesOfBook(
         pages.map((page) => ({
             id: page.id,
-            isScorePage: isScorePage(page),
+            game: page.getAttribute(kGameAttribute) ?? "",
         })),
     );
     pages.forEach(numberLevelButtons);
     writeScriptsOnPages(pages);
 }
 
-// A menu page with the pages of its game right after it. Turning the page from the menu goes past them all.
-export type GameWithMenu = { menu: number; last: number };
-
-/** Finds the games with a menu, by the indexes of the pages. The pages say which game they are in. */
-export function findGamesWithMenu(pages: HTMLElement[]): GameWithMenu[] {
-    const games: GameWithMenu[] = [];
-    pages.forEach((page, menu) => {
-        const game = page.getAttribute(kGameAttribute);
-        if (!game || findMenuOfGame(game, pages) !== page) return;
-        let last = menu;
-        while (pages[last + 1]?.getAttribute(kGameAttribute) === game) last++;
-        if (last > menu) games.push({ menu, last });
-    });
-    return games;
-}
-
-const isScorePage = (page: HTMLElement) =>
-    page.getAttribute(kKindOfPageAttribute) === kScorePage;
-
-/** Whether the page is itself played. A menu, or a page with the score, is not. */
+/** Whether the page is itself played. A menu, an explanation, or a page with the score is not. */
 export const isGame = (page: HTMLElement) =>
     !!page.getAttribute("data-activity");
 
 /**
- * The page from which the reader starts this game, of the pages that say that they are in it: the one that says that it
- * is the menu, or else the first, unless that one is played or is for something else.
+ * The page from which the reader starts this game, of the pages that say that they are in it: the one with a button for
+ * a level, or else the first of them. A page that is played is never it.
  */
 export function findMenuOfGame(
     game: string,
     pages: HTMLElement[],
 ): HTMLElement | undefined {
-    const getKind = (page: HTMLElement) =>
-        page.getAttribute(kKindOfPageAttribute);
     const pagesOfGame = pages.filter(
         (page) => page.getAttribute(kGameAttribute) === game,
     );
-    const marked = pagesOfGame.find((page) => getKind(page) === kMenuPage);
-    if (marked) return marked;
+    const withLevels = pagesOfGame.find(
+        (page) =>
+            !isGame(page) &&
+            page.querySelector(
+                `[${kLevelAttribute}], [${kLevelNumberAttribute}]`,
+            ),
+    );
+    if (withLevels) return withLevels;
     const first = pagesOfGame[0];
-    return first && !isGame(first) && !getKind(first) ? first : undefined;
+    return first && !isGame(first) ? first : undefined;
 }

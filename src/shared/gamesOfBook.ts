@@ -14,12 +14,6 @@ export const kGameScriptAttribute = "data-game-script";
 // On the same page: what the game's scriptUses says.
 export const kGameScriptUsesAttribute = "data-game-script-uses";
 
-// On a page of a game that is not itself played: what it is for. "score" shows the score of the game, and "menu" has a
-// button for each of its levels.
-export const kKindOfPageAttribute = "data-game-page";
-export const kScorePage = "score";
-export const kMenuPage = "menu";
-
 // On a button that starts a level: the number to show on it, which is the place of the level in the game.
 export const kLevelNumberAttribute = "data-level-number";
 

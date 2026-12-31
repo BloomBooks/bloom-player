@@ -1,9 +1,5 @@
-import {
-    findGamesWithMenu,
-    findMenuOfGame,
-    GameWithMenu,
-    isGame,
-} from "./gamesInBook";
+import { findMenuOfGame, isGame } from "./gamesInBook";
+import { offersNext } from "./shared/gameButtonsPlace";
 import {
     getKeyOfGame,
     getPagesOfSameGame,
@@ -23,30 +19,64 @@ type StartOfGame = {
  * they came to each game. Pages are known by their ids, and by their indexes in the order in which the book shows them.
  */
 export class GameNavigation {
-    private readonly gamesWithMenu: GameWithMenu[];
     // By the id of the game, or that of the page for a page that does not say which game it is in.
     private readonly starts = new Map<string, StartOfGame>();
 
     // The pages of the book that can be shown, in order.
-    public constructor(private readonly pages: HTMLElement[]) {
-        this.gamesWithMenu = findGamesWithMenu(pages);
-    }
+    public constructor(private readonly pages: HTMLElement[]) {}
 
     /**
-     * Where turning the page ends. From the menu of a game it goes past the whole game, and turning back from the page
-     * after the game goes to the menu.
+     * Where turning the page ends. It goes past the rest of the game that the page is in, but from a page with no button
+     * that leads further into the game it goes to the next page, because the reader has no other way to that one.
+     * Turning back from the page after a game goes to the first page from which turning on would have come here.
      */
     public getPageAfterTurn(from: number, to: number): number {
-        if (to === from + 1) {
-            const game = this.gamesWithMenu.find((g) => g.menu === from);
-            if (!game) return to;
-            // At the end of the book there is nothing to go on to.
-            return game.last + 1 < this.pages.length ? game.last + 1 : from;
-        }
-        if (to === from - 1) {
-            return this.gamesWithMenu.find((g) => g.last === to)?.menu ?? to;
+        if (to === from + 1) return this.getPageAfterTurnOn(from);
+        if (to === from - 1 && this.getGame(to) !== this.getGame(from)) {
+            for (let page = this.getFirstOfRun(to); page < to; page++) {
+                if (this.getPageAfterTurnOn(page) === from) return page;
+            }
         }
         return to;
+    }
+
+    private getPageAfterTurnOn(from: number): number {
+        const last = this.getLastOfRun(from);
+        if (last === from || !this.leadsFurther(from, last)) return from + 1;
+        // At the end of the book there is nothing to go on to.
+        return last + 1 < this.pages.length ? last + 1 : from;
+    }
+
+    // Whether the page has a button that leads to a later page of its game, up to the one with the index `last`.
+    private leadsFurther(index: number, last: number): boolean {
+        const page = this.pages[index];
+        if (isGame(page)) return offersNext(page);
+        const later = this.pages.slice(index + 1, last + 1);
+        return Array.from(
+            page.querySelectorAll('[data-href^="#"], [href^="#"]'),
+        ).some((link) => {
+            const id = (link.getAttribute("data-href") ??
+                link.getAttribute("href"))!.slice(1);
+            return later.some((one) => one.id === id);
+        });
+    }
+
+    private getGame(index: number): string {
+        return this.pages[index]?.getAttribute(kGameAttribute) ?? "";
+    }
+
+    // The first and the last of the pages around this one that are in its game, with no other page between. A page in no
+    // game is both.
+    private getFirstOfRun(index: number): number {
+        const game = this.getGame(index);
+        while (game && this.getGame(index - 1) === game) index--;
+        return index;
+    }
+
+    private getLastOfRun(index: number): number {
+        const game = this.getGame(index);
+        while (game && this.getGame(index + 1) === game) index++;
+        return index;
     }
 
     /** The reader pressed a button or a link, on the page `from`, that leads to a page. */

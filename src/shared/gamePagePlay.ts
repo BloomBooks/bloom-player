@@ -5,7 +5,7 @@
 //
 // A page's task is finished when the answer is right, when Show Answer has been pressed, or when
 // its tries have run out. A finished page that names any setting shows Next, and Play again unless
-// the page after it has that (goesOnToScorePage); one that names none shows neither, as game pages did before these
+// the game goes on after it (goesOnInGame); one that names none shows neither, as game pages did before these
 // settings existed.
 //
 // Pages whose settings name the same addScoreTo add to one score while the book is open, and Play
