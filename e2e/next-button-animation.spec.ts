@@ -8,7 +8,7 @@ import {
     pressButton,
 } from "./gameBook";
 
-// Next asks for attention when it is the next thing to press (src/shared/finishedAttention.ts). The unit tests cover when. Here the page has real sounds.
+// Next asks for attention when it is the next thing to press (src/shared/nextButtonAnimation.ts). The unit tests cover when. Here the page has real sounds.
 
 const isMoving = (button: Locator) =>
     button.evaluate((elt) =>

@@ -40,7 +40,7 @@ export * from "./gameDrawer";
 export * from "./drawerView";
 export * from "./gameDrawerPlay";
 export * from "./getAttention";
-export * from "./finishedAttention";
+export * from "./nextButtonAnimation";
 export * from "./gameButtonsPlace";
 
 // Re-export from gameScript.ts and scriptedGamePlay.ts, which play a page with data-game-script

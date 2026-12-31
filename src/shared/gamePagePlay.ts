@@ -24,7 +24,7 @@ import {
 } from "./gamePageSettings";
 import { getPagesOfSameGame, kGameAttribute } from "./gamesOfBook";
 import { holdGameButtons } from "./doubleTap";
-import { getAttentionWhenQuiet } from "./finishedAttention";
+import { getAttentionWhenQuiet } from "./nextButtonAnimation";
 import {
     ButtonsState,
     getFinishedButtonsOf,

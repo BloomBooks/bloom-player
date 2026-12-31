@@ -8,7 +8,7 @@ import {
     stopPlayingGamePage,
 } from "./gamePagePlay";
 
-// When Next, or Play again, asks for attention. e2e/game-finished-attention.spec.ts sees it move.
+// When Next, or Play again, asks for attention. e2e/next-button-animation.spec.ts sees it move.
 
 let page: HTMLElement;
 // The buttons that move now.

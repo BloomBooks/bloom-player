@@ -6,7 +6,7 @@
 
 import { startMoving } from "./getAttention";
 
-export const kButtonsAttentionAttribute = "data-next-button-animation";
+export const kNextButtonAnimationAttribute = "data-next-button-animation";
 
 // How often it looks whether something plays, and how long there must be silence. (Narration starts a moment after the sound of a right answer.)
 const kLookMs = 200;
@@ -20,7 +20,7 @@ const isAnythingPlaying = (doc: Document): boolean =>
 
 // Moves the button when it is time, until it is pressed or goes away.
 export function getAttentionWhenQuiet(page: HTMLElement, button: HTMLElement) {
-    const way = page.getAttribute(kButtonsAttentionAttribute);
+    const way = page.getAttribute(kNextButtonAnimationAttribute);
     if (!way) return;
     let silence = 0;
     const timer = setInterval(() => {
