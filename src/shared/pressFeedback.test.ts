@@ -68,3 +68,27 @@ test("a button that a script made does, until the script takes its hand cursor a
     press(button);
     expect(button.hasAttribute(kPressedAttribute)).toBe(false);
 });
+
+test.each([
+    ["where the button was", 12, 1],
+    ["beside the button", 5, 0],
+])("a click %s, on what is behind it", (_, y, expected) => {
+    document.body.innerHTML = `<div class="behind"><div class="bloom-canvas-element" data-href="#p"></div></div>`;
+    const button = document.querySelector<HTMLElement>("[data-href]")!;
+    const place = { left: 10, right: 90, top: 10, bottom: 50 } as DOMRect;
+    vi.spyOn(button, "getBoundingClientRect").mockReturnValue(place);
+    const onClick = vi.fn();
+    button.addEventListener("click", onClick);
+
+    press(button);
+    window.dispatchEvent(new Event("pointerup"));
+    document.querySelector(".behind")!.dispatchEvent(
+        new MouseEvent("click", {
+            bubbles: true,
+            detail: 1,
+            clientX: 20,
+            clientY: y,
+        }),
+    );
+    expect(onClick).toHaveBeenCalledTimes(expected);
+});

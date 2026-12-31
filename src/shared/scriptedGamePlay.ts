@@ -1,4 +1,5 @@
-import { showValuesOnPage } from "./gameValues";
+import { getOwnText, showValuesOnPage } from "./gameValues";
+import { getLanguageOfTextIn } from "./gamePageDirection";
 import {
     areInterchangeableTargetsRight,
     classSetter,
@@ -556,9 +557,9 @@ export class ScriptedPagePlay {
     private language(): string {
         return (
             this.options.getLanguage?.() ??
-            this.page
-                .querySelector(".bloom-editable.bloom-visibility-code-on[lang]")
-                ?.getAttribute("lang") ??
+            getLanguageOfTextIn(this.page) ??
+            // All the words of this page may be in its rounds. Another page of the book tells.
+            getLanguageOfTextIn(this.page.ownerDocument.body) ??
             ""
         );
     }
@@ -744,7 +745,7 @@ export class ScriptedPagePlay {
                     const inLanguage = (row[name] as TextByLanguage)[language];
                     return inLanguage?.trim() || this.textOf(this.row, name);
                 }
-                return (values[name] ?? row[name])?.toString();
+                return getOwnText(values, name) ?? getOwnText(row, name);
             },
             getLargest: (name) => {
                 const numbers = this.rows
@@ -1114,10 +1115,7 @@ export class ScriptedPagePlay {
     // next task, or, after the last one, the page is finished.
     private endTask(): void {
         this.tasksPlayed++;
-        const { points } = getPointsFor(
-            this.settings.scoring,
-            this.wrongTries,
-        );
+        const { points } = getPointsFor(this.settings.scoring, this.wrongTries);
         if (this.isTaskRight && points > 0) {
             this.tasksRight++;
         }

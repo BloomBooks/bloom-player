@@ -30,7 +30,7 @@ import { forgetDragHint, startDragHint, stopDragHint } from "./dragHint";
 import { startGettingAttention } from "./getAttention";
 import { makeSvgIcon } from "./svgIcon";
 import { updateGameExitButton } from "./gameExitButton";
-import type { GameValues } from "./gameValues";
+import { GameValues, getOwnText } from "./gameValues";
 import {
     makeRoomForGameScore,
     removeGameScore,
@@ -170,10 +170,14 @@ function noteScoreOfGame(page: HTMLElement, played: PlayedGame) {
 export type OwnValues = Record<string, string | number>;
 
 // The values that this page, which is not played itself, can show (gameValues.ts): those of its own game, or, when it is in
-// none, of the last one played.
+// none, of the last one played. A page in no game shows none before a game has been played, so that a book without games
+// keeps its braces.
 export function getValuesOfLastGame(page?: Element): GameValues {
     const game = page?.getAttribute(kGameAttribute);
     const played = game ? playedGames.get(game) : lastGame;
+    if (!game && !played) {
+        return { getText: () => undefined, getLargest: () => undefined };
+    }
     const name = played?.scoreName;
     const get = (key: keyof ScoreOfPage) =>
         name === undefined || !pagesOfScore.has(name)
@@ -187,7 +191,7 @@ export function getValuesOfLastGame(page?: Element): GameValues {
         ...played?.ownValues,
     });
     return {
-        getText: (key) => values()[key]?.toString(),
+        getText: (key) => getOwnText(values(), key),
         getLargest: () => undefined,
     };
 }

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
-import { getPointsFor } from "./gamePagePlay";
-import { showValuesOnPage } from "./gameValues";
+import { getPointsFor, getValuesOfLastGame } from "./gamePagePlay";
+import { getOwnText, showValuesOnPage } from "./gameValues";
 
 describe("getPointsFor", () => {
     test.each([
@@ -35,5 +35,22 @@ describe("showValuesOnPage", () => {
         expect(page.textContent).toBe("2 of 5, {smile}");
         showValuesOnPage(page, values({ right: "3", total: "5" }));
         expect(page.textContent).toBe("3 of 5, {smile}");
+    });
+
+    test("a page in no game keeps its braces when no game has been played", () => {
+        const page = makePage(
+            '<div class="bloom-editable" lang="en"><p>{total}</p></div>',
+        );
+        showValuesOnPage(page, getValuesOfLastGame(page));
+        expect(page.textContent).toBe("{total}");
+
+        page.setAttribute("data-game", "a-game");
+        showValuesOnPage(page, getValuesOfLastGame(page));
+        expect(page.textContent).toBe("0");
+    });
+
+    test("what every object has is no value", () => {
+        expect(getOwnText({ right: 2 }, "right")).toBe("2");
+        expect(getOwnText({ right: 2 }, "constructor")).toBeUndefined();
     });
 });

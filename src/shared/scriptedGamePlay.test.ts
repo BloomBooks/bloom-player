@@ -270,6 +270,37 @@ describe("the table of tasks", () => {
     });
 });
 
+describe("the language of the words in the rounds", () => {
+    const box = (lang: string, classes = "") =>
+        `<div class="bloom-editable bloom-visibility-code-on ${classes}" lang="${lang}">x</div>`;
+    const playWord = (htmlOfPage: string) => {
+        const page = makePage({
+            "data-game-tasks": JSON.stringify([
+                { values: { word: { es: "gato" } } },
+            ]),
+        });
+        page.insertAdjacentHTML("beforeend", htmlOfPage);
+        const script = makeScript({
+            ...needsCheck,
+            expectTaskValues: { word: "text" },
+        });
+        startPlay(page, script.module);
+        return script.host().languageOfText();
+    };
+
+    test("is that of the book, also when another language comes first on the page", () => {
+        expect(playWord(box("en") + box("es", "bloom-content1"))).toBe("es");
+    });
+
+    test("comes from another page when this one shows no text", () => {
+        const other = document.createElement("div");
+        other.innerHTML = box("es", "bloom-content1");
+        document.body.appendChild(other);
+        expect(playWord("")).toBe("es");
+        other.remove();
+    });
+});
+
 describe("the score on a later page", () => {
     test("is out of all the tasks when the player leaves after wrong answers only", () => {
         const page = makePage({

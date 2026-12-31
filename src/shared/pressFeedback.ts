@@ -43,8 +43,13 @@ export function listenForPresses(doc: Document, alsoPressable?: string) {
     let pressed:
         | { button: Element; time: number; x: number; y: number }
         | undefined;
+    // The last press, and where its button was before it went down. Not after the pointer has moved on.
+    let lastPress:
+        | { button: Element; target: Element; place: DOMRect }
+        | undefined;
 
     const press = (target: EventTarget | null, x = 0, y = 0) => {
+        lastPress = undefined;
         const button = (target as Element | null)?.closest?.(pressable);
         // An arrow at its end has nothing to give, nor has Check while it waits for an answer.
         if (
@@ -60,6 +65,11 @@ export function listenForPresses(doc: Document, alsoPressable?: string) {
         }
         release();
         pressed = { button, time: performance.now(), x, y };
+        lastPress = {
+            button,
+            target: target as Element,
+            place: button.getBoundingClientRect(),
+        };
         // Again, when it still shows the press before this one.
         button.removeAttribute(kPressedAttribute);
         button.setAttribute(kPressedAttribute, `${pressed.time}`);
@@ -96,8 +106,41 @@ export function listenForPresses(doc: Document, alsoPressable?: string) {
                 Math.hypot(e.clientX - pressed.x, e.clientY - pressed.y) >
                     kTouchSlop
             ) {
+                lastPress = undefined;
                 release();
             }
+        },
+        true,
+    );
+    // A button that goes down leaves its upper edge. The browser sends a click there to what is behind the button, but the reader
+    // meant the button.
+    view.addEventListener(
+        "click",
+        (e) => {
+            const last = lastPress;
+            lastPress = undefined;
+            if (
+                !last ||
+                e.detail === 0 || // made by the keyboard or by code
+                last.button.contains(e.target as Element) ||
+                e.clientX < last.place.left ||
+                e.clientX > last.place.right ||
+                e.clientY < last.place.top ||
+                e.clientY > last.place.bottom
+            ) {
+                return;
+            }
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            last.target.dispatchEvent(
+                new MouseEvent("click", {
+                    bubbles: true,
+                    cancelable: true,
+                    detail: e.detail,
+                    clientX: e.clientX,
+                    clientY: e.clientY,
+                }),
+            );
         },
         true,
     );

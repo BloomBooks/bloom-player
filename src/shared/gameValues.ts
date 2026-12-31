@@ -16,6 +16,15 @@ export type GameValues = {
     getLargest: (name: string) => number | undefined;
 };
 
+/** The value of this name, as text. Not what every object has, such as "constructor". */
+export const getOwnText = (
+    values: Record<string, unknown>,
+    name: string,
+): string | undefined =>
+    Object.prototype.hasOwnProperty.call(values, name)
+        ? values[name]?.toString()
+        : undefined;
+
 export const kRepeatAttribute = "data-repeat";
 export const kRepeatOfAttribute = "data-repeat-of";
 const kPicturesClass = "repeated-pictures";
