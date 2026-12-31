@@ -55,6 +55,16 @@ test("a level of several pages belongs to the game, and the story after it does 
     expect(findGamesWithMenu(pages)).toEqual([{ menu: 0, last: 2 }]);
 });
 
+test("a story page that a game goes on to does not belong to the game", () => {
+    const pages = makePages(
+        { links: "b" },
+        { game: { ...keeps, goToPageWhenFinished: "c" } },
+        {},
+        {},
+    );
+    expect(findGamesWithMenu(pages)).toEqual([{ menu: 0, last: 1 }]);
+});
+
 test.each([
     ["story pages, then a game", [{ links: "bc" }, {}, { game: keeps }]],
     ["a game that lets the reader go on", [{ links: "b" }, { game: {} }]],

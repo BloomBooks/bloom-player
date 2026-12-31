@@ -161,5 +161,8 @@ function findPicture(element: HTMLElement): string | undefined {
     const img = container?.querySelector("img");
     if (img) return `url("${img.src}")`;
     const background = container?.style.backgroundImage;
-    return background && background !== "none" ? background : undefined;
+    if (background && background !== "none") return background;
+    // bloom-player keeps it here until the page is about to show (fixRelativeUrls in bookLoader.ts).
+    const awaited = container?.getAttribute("data-background");
+    return awaited ? `url("${awaited}")` : undefined;
 }

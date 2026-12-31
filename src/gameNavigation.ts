@@ -4,7 +4,11 @@ import {
     GameWithMenu,
     isGame,
 } from "./gamesInBook";
-import { kGameAttribute } from "./shared/gamesOfBook";
+import {
+    getKeyOfGame,
+    getPagesOfSameGame,
+    kGameAttribute,
+} from "./shared/gamesOfBook";
 
 // Where the reader started a game: the page, and the level that a button chose there, if any.
 type StartOfGame = {
@@ -53,12 +57,12 @@ export class GameNavigation {
     ): void {
         const page = this.findPage(pageId);
         if (!page || !isGame(page)) return;
-        const key = keyOf(page);
+        const key = getKeyOfGame(page);
         const fromPage = this.findPage(from);
         // A link from one page of the game to another, such as from the score to a level, is no way out of it.
         const isWithinGame =
             !!fromPage &&
-            keyOf(fromPage) === key &&
+            getKeyOfGame(fromPage) === key &&
             fromPage.id !== this.findMenu(page)?.id;
         const cameFrom = isWithinGame ? this.starts.get(key)?.cameFrom : from;
         this.starts.set(key, { pageId, levelId, cameFrom });
@@ -81,9 +85,9 @@ export class GameNavigation {
      * beginning. Undefined: it has no page to play.
      */
     public getStartOfGame(page: HTMLElement): StartOfGame | undefined {
-        const start = this.starts.get(keyOf(page));
+        const start = this.starts.get(getKeyOfGame(page));
         if (start) return start;
-        const first = this.getPagesOfSameGame(page).find(isGame);
+        const first = getPagesOfSameGame(page, this.pages).find(isGame);
         return first && { pageId: first.id, levelId: null };
     }
 
@@ -93,7 +97,7 @@ export class GameNavigation {
      * the end of the book for the one before it.
      */
     public getPageAfterLeaving(page: HTMLElement): number {
-        const cameFrom = this.starts.get(keyOf(page))?.cameFrom;
+        const cameFrom = this.starts.get(getKeyOfGame(page))?.cameFrom;
         if (cameFrom) return this.indexOf(cameFrom);
 
         const menu = this.findMenu(page);
@@ -104,7 +108,7 @@ export class GameNavigation {
         );
         if (gameWithMenu) return gameWithMenu.menu;
 
-        const pagesOfGame = this.getPagesOfSameGame(page);
+        const pagesOfGame = getPagesOfSameGame(page, this.pages);
         const after = this.indexOf(pagesOfGame[pagesOfGame.length - 1].id) + 1;
         return after < this.pages.length
             ? after
@@ -116,11 +120,6 @@ export class GameNavigation {
         return game ? findMenuOfGame(game, this.pages) : undefined;
     }
 
-    // Only the page itself, when it does not say which game it is in.
-    private getPagesOfSameGame(page: HTMLElement): HTMLElement[] {
-        return this.pages.filter((one) => keyOf(one) === keyOf(page));
-    }
-
     private findPage(id: string): HTMLElement | undefined {
         return this.pages.find((page) => page.id === id);
     }
@@ -129,6 +128,3 @@ export class GameNavigation {
         return this.pages.findIndex((page) => page.id === id);
     }
 }
-
-const keyOf = (page: HTMLElement) =>
-    page.getAttribute(kGameAttribute) || page.id;

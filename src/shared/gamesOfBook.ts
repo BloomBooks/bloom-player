@@ -63,6 +63,17 @@ export function setGamesOfBook(games: GamesOfBook) {
 export const getGameOfPage = (page: Element): GameOfBook | undefined =>
     gamesOfBook[page.getAttribute(kGameAttribute) ?? ""];
 
+/** What tells the game of this page from the others: its id, or that of the page when it does not say which game it is in. */
+export const getKeyOfGame = (page: Element): string =>
+    page.getAttribute(kGameAttribute) || page.id;
+
+/** Those of the pages that are in the same game as this one: only itself when it does not say which game it is in. */
+export const getPagesOfSameGame = (
+    page: Element,
+    pages: HTMLElement[],
+): HTMLElement[] =>
+    pages.filter((one) => getKeyOfGame(one) === getKeyOfGame(page));
+
 // On a page: the id of the level that it plays when no button has chosen another. On a button that leads to such a page:
 // the id of the level that it starts there. Without it, or when the level is gone, a page plays the first of the game.
 export const kLevelAttribute = "data-game-level";
@@ -70,19 +81,22 @@ export const kLevelAttribute = "data-game-level";
 // The level that a button has chosen for the page to which it leads, for as long as that page shows.
 let chosenLevel: { pageId: string; levelId: string } | undefined;
 
+// A level that is gone, or not named, is the first.
+const getIndexOfLevel = (levels: LevelOfGame[], id: string | null) =>
+    Math.max(
+        levels.findIndex((level) => level.id === id),
+        0,
+    );
+
 /** The level that this page plays. Undefined for a page that has no levels to play. */
 export function getLevelOfPage(page: Element): LevelOfGame | undefined {
     if (!page.hasAttribute(kPlayedByScriptAttribute)) return undefined;
     const levels = getGameOfPage(page)?.levels;
-    const find = (id: string | null | undefined) =>
-        levels?.find((level) => level.id === id);
-    return (
-        (chosenLevel?.pageId === page.id
-            ? find(chosenLevel.levelId)
-            : undefined) ??
-        find(page.getAttribute(kLevelAttribute)) ??
-        levels?.[0]
-    );
+    const id =
+        chosenLevel?.pageId === page.id
+            ? chosenLevel.levelId
+            : page.getAttribute(kLevelAttribute);
+    return levels?.[getIndexOfLevel(levels, id)];
 }
 
 /** Put the numbers of their levels on the buttons that show them. The levels can have changed places since. */
@@ -90,12 +104,7 @@ export function numberLevelButtons(page: Element) {
     const levels = getGameOfPage(page)?.levels ?? [];
     page.querySelectorAll(`[${kLevelNumberAttribute}]`).forEach((button) => {
         const id = button.getAttribute(kLevelAttribute);
-        // A button whose level is gone starts the first.
-        const index = Math.max(
-            levels.findIndex((level) => level.id === id),
-            0,
-        );
-        const number = String(index + 1);
+        const number = String(getIndexOfLevel(levels, id) + 1);
         if (button.getAttribute(kLevelNumberAttribute) !== number) {
             button.setAttribute(kLevelNumberAttribute, number);
         }

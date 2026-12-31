@@ -22,7 +22,7 @@ export function prepareGamesOfBook(book: HTMLElement, pages: HTMLElement[]) {
     setPagesOfBook(
         pages.map((page) => ({
             id: page.id,
-            isScorePage: page.getAttribute(kKindOfPageAttribute) === kScorePage,
+            isScorePage: isScorePage(page),
         })),
     );
     pages.forEach(numberLevelButtons);
@@ -65,12 +65,11 @@ export function findGamesWithMenu(pages: HTMLElement[]): GameWithMenu[] {
             belongs.add(i);
             // A page that is no game ends the game: the reader goes back to the menu from there, or reads on.
             if (!isGame(pages[i])) continue;
-            const named = indexes.get(getNextPageId(pages[i]) ?? "");
-            const next = named ?? i + 1;
+            const next = indexes.get(getNextPageId(pages[i]) ?? "") ?? i + 1;
             if (next <= menu || next >= pages.length) continue;
             if (
-                named !== undefined ||
                 isGame(pages[next]) ||
+                isScorePage(pages[next]) ||
                 getLinkedPages(pages[next], indexes).includes(menu)
             ) {
                 toFollow.push(next);
@@ -82,6 +81,9 @@ export function findGamesWithMenu(pages: HTMLElement[]): GameWithMenu[] {
     });
     return games;
 }
+
+const isScorePage = (page: HTMLElement) =>
+    page.getAttribute(kKindOfPageAttribute) === kScorePage;
 
 /** Whether the page is itself played. A menu, or a page with the score, is not. */
 export const isGame = (page: HTMLElement) =>

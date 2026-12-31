@@ -100,6 +100,7 @@ import {
     setLeaveGame,
     setReportGamePageChange,
     startScoreAgainForLinkTo,
+    startScoreOfGameAgain,
 } from "./shared/gamePagePlay";
 import { showValuesOnPage } from "./shared/gameValues";
 import { prepareGamesOfBook } from "./gamesInBook";
@@ -1611,6 +1612,11 @@ export class BloomPlayerCore extends React.Component<IProps, IPlayerState> {
         this.slideToExactly(this.gameNavigation.getPageAfterLeaving(page));
     };
 
+    // For the script of a game (currentPlayer.ts).
+    public getLanguage(): string | undefined {
+        return this.props.activeLanguageCode || undefined;
+    }
+
     private getPagesOfBook(): HTMLElement[] {
         return Array.from(
             this.htmlElement?.querySelectorAll<HTMLElement>(".bloom-page") ??
@@ -1628,7 +1634,7 @@ export class BloomPlayerCore extends React.Component<IProps, IPlayerState> {
         const start = this.gameNavigation.getStartOfGame(page);
         if (!start) return;
         chooseLevel(start.pageId, start.levelId);
-        startScoreAgainForLinkTo(start.pageId, this.getPagesOfBook());
+        startScoreOfGameAgain(start.pageId, this.getPagesOfBook());
         this.navigate(undefined, start.pageId);
     }
 

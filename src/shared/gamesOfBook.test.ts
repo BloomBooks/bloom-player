@@ -51,6 +51,12 @@ describe("the levels of a game", () => {
         expect(getLevelOfPage(page)?.id).toBe("easy");
     });
 
+    test("a button whose level is gone starts the first, which is the number that it shows", () => {
+        page.setAttribute("data-game-level", "hard");
+        chooseLevel("p", "gone");
+        expect(getLevelOfPage(page)?.id).toBe("easy");
+    });
+
     test("a button without a level starts the page's own", () => {
         chooseLevel("p", "hard");
         chooseLevel("p", null);

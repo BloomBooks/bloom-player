@@ -30,8 +30,8 @@ export type GameScriptHost = {
     getRefusalWords: (reason: ReasonToRefuse) => Promise<string>;
     // Turns to the book's contents page.
     goToContentsPage: () => void;
-    // The language in which the page is shown (ScriptedPageOptions).
-    getLanguage?: () => string;
+    // The language that the reader chose, if that is known (ScriptedPageOptions).
+    getLanguage?: () => string | undefined;
 };
 
 // The page whose script is loading or playing, and how its play stands.

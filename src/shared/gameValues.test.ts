@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { getPointsFor, getValuesOfLastGame } from "./gamePagePlay";
 import { getOwnText, showValuesOnPage } from "./gameValues";
 
@@ -47,6 +47,20 @@ describe("showValuesOnPage", () => {
         page.setAttribute("data-game", "a-game");
         showValuesOnPage(page, getValuesOfLastGame(page));
         expect(page.textContent).toBe("0");
+    });
+
+    test("repeats a picture that has not loaded yet", () => {
+        const page = makePage(
+            '<div data-repeat="points"><div class="bloom-imageContainer" data-background="star.svg"></div></div>',
+        );
+        const element = page.firstElementChild as HTMLElement;
+        vi.spyOn(element, "clientWidth", "get").mockReturnValue(90);
+        vi.spyOn(element, "clientHeight", "get").mockReturnValue(30);
+        showValuesOnPage(page, values({ points: "2" }));
+        expect(
+            element.querySelectorAll(".repeated-pictures [style*='star.svg']")
+                .length,
+        ).toBe(2);
     });
 
     test("what every object has is no value", () => {

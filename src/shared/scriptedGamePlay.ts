@@ -1,4 +1,5 @@
 import { getOwnText, showValuesOnPage } from "./gameValues";
+import { kGameExitButtonClass } from "./gameExitButton";
 import { getLanguageOfTextIn } from "./gamePageDirection";
 import {
     areInterchangeableTargetsRight,
@@ -40,7 +41,7 @@ import {
     scrollDrawersToStart,
     setReportItemChosen,
 } from "./gameDrawerPlay";
-import { getLevelOfPage } from "./gamesOfBook";
+import { getLevelOfPage, kGameButtonAttribute } from "./gamesOfBook";
 import {
     GamePageSettings,
     readGamePageSettings,
@@ -263,7 +264,9 @@ export function findReasonToRefuse(
     rows: TaskRow[],
 ): ReasonToRefuse | undefined {
     for (const [name, kind] of Object.entries(needs.expectTaskValues ?? {})) {
-        const missing = rows.findIndex((row) => !(name in (row.values ?? {})));
+        const missing = rows.findIndex(
+            (row) => !row.skip && !(name in (row.values ?? {})),
+        );
         if (missing >= 0) {
             return {
                 id: "EditTab.Toolbox.DragActivity.RefuseMissingValue",
@@ -273,7 +276,7 @@ export function findReasonToRefuse(
             };
         }
         const wrongKind = rows.findIndex(
-            (row) => !isValueOfKind(row.values![name], kind),
+            (row) => !row.skip && !isValueOfKind(row.values![name], kind),
         );
         if (wrongKind >= 0) {
             return {
@@ -377,8 +380,9 @@ const isHidden = (elt: HTMLElement) =>
 // in gamePagePlay.ts).
 export type ScriptedPageOptions = {
     goToContentsPage: () => void;
-    // The language in which the page is shown. Without it, that of the first text that shows on the page.
-    getLanguage?: () => string;
+    // The language that the reader chose. Without it, or when no round has its texts in that language, the
+    // rounds are in the language of the text that shows on the page.
+    getLanguage?: () => string | undefined;
     // The script threw an error, so the page cannot be played on.
     scriptFailed: (error: unknown) => void;
 };
@@ -469,6 +473,8 @@ export class ScriptedPagePlay {
     private readonly showCheckButton: boolean;
     // The rows that play, by their numbers in the table, in the order in which they do.
     private order: number[] = [];
+    // The language of the texts of those rows.
+    private language = "";
     private taskNumber = 0;
     private triesUsed = 0;
     private task: PlayingTask = {};
@@ -546,20 +552,35 @@ export class ScriptedPagePlay {
         }
         if (this.order.length === 0) {
             this.options.scriptFailed(
-                new Error(`No round has its text in "${this.language()}".`),
+                new Error(`No round has its text in "${this.language}".`),
             );
             return;
         }
         this.startTask(0);
     }
 
-    private language(): string {
-        return (
-            this.options.getLanguage?.() ??
-            getLanguageOfTextIn(this.page) ??
+    private findLanguage(): string {
+        const languages = [
+            this.options.getLanguage?.(),
+            // The reader may have chosen a language that this game lacks. Then the page shows its text in another.
+            getLanguageOfTextIn(this.page),
             // All the words of this page may be in its rounds. Another page of the book tells.
-            getLanguageOfTextIn(this.page.ownerDocument.body) ??
+            getLanguageOfTextIn(this.page.ownerDocument.body),
+        ].filter((language): language is string => !!language);
+        return (
+            languages.find((language) =>
+                this.rows.some((row) => this.canPlay(row, language)),
+            ) ??
+            languages[0] ??
             ""
+        );
+    }
+
+    // Whether the row is one to play in this language: the author does not skip it, and it has all its texts.
+    private canPlay(row: TaskRow, language = this.language): boolean {
+        return (
+            !row.skip &&
+            this.textNames().every((name) => this.textOf(row, name, language))
         );
     }
 
@@ -571,7 +592,7 @@ export class ScriptedPagePlay {
     private textOf(
         row: TaskRow,
         name: string,
-        language = this.language(),
+        language = this.language,
     ): string {
         const texts = row.values![name] as TextByLanguage;
         return (texts[language] ?? "").trim();
@@ -662,7 +683,7 @@ export class ScriptedPagePlay {
 
     // The player's moves reach the page only while a task is being played (design §4.16): not while a
     // result or the answer shows, nor on a finished page. What answers a tap there still does: the
-    // game's buttons, links, sounds, videos, and the text of the result screen.
+    // game's buttons, its X, links, sounds, videos, and the text of the result screen.
     private ignoreMove = (e: Event): void => {
         if (this.state === "playing" || !this.judgesAnswers) {
             return;
@@ -670,8 +691,8 @@ export class ScriptedPagePlay {
         const target = e.target as Element;
         if (
             !target.closest(
-                ".game-button, a, [data-href], [data-sound], .bloom-videoContainer, " +
-                    ".drag-item-correct, .drag-item-wrong",
+                `.game-button, .${kGameExitButtonClass}, a, [data-href], [${kGameButtonAttribute}], ` +
+                    "[data-sound], .bloom-videoContainer, .drag-item-correct, .drag-item-wrong",
             )
         ) {
             e.stopImmediatePropagation();
@@ -688,20 +709,13 @@ export class ScriptedPagePlay {
         }
     }
 
-    // Leaves out the rows that the author skips. With both a shuffle and a limit, each time the page
+    // Settles the language, and leaves out the rows that cannot be played in it. With both a shuffle and a limit, each time the page
     // is played draws other rows.
     private orderRows(): void {
-        const names = this.textNames();
-        const language = this.language();
+        this.language = this.findLanguage();
         const played = this.rows
             .map((_, i) => i)
-            .filter(
-                (i) =>
-                    !this.rows[i].skip &&
-                    names.every((name) =>
-                        this.textOf(this.rows[i], name, language),
-                    ),
-            );
+            .filter((i) => this.canPlay(this.rows[i]));
         const order =
             this.rawSettings.shuffleTasks === true ? shuffle(played) : played;
         this.order = order.slice(
@@ -750,7 +764,7 @@ export class ScriptedPagePlay {
             },
             getLargest: (name) => {
                 const numbers = this.rows
-                    .filter((r) => !r.skip)
+                    .filter((r) => this.canPlay(r))
                     .map((r) => Number(r.values?.[name]))
                     .filter((n) => !isNaN(n));
                 return numbers.length ? Math.max(...numbers) : undefined;
@@ -1260,7 +1274,7 @@ export class ScriptedPagePlay {
                 live() ? this.playRecordingOf(textBox) : Promise.resolve(),
             readTextOf: (textBox) => readTextOf(textBox),
             keepAcrossTasks: () => this.kept,
-            languageOfText: () => this.language(),
+            languageOfText: () => this.language,
         };
     }
 

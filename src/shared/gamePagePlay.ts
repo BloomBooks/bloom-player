@@ -22,7 +22,7 @@ import {
     readGamePageSettingsOrDefaults,
     Scoring,
 } from "./gamePageSettings";
-import { kGameAttribute } from "./gamesOfBook";
+import { getPagesOfSameGame, kGameAttribute } from "./gamesOfBook";
 import { holdGameButtons } from "./doubleTap";
 import { getAttentionWhenQuiet } from "./finishedAttention";
 import {
@@ -263,6 +263,9 @@ export function forgetGameScores() {
     playingPagesOfScore.clear();
 }
 
+const getScoreName = (page: HTMLElement) =>
+    readGamePageSettingsOrDefaults(page).addScoreTo;
+
 // The player followed a link to the page with this id. When that is the first page of the book that adds
 // to a score, the score starts again, so that a button that links there plays the whole game again.
 // Following a link is something that the player chose to press; bloom-player does not call this when the
@@ -271,8 +274,6 @@ export function forgetGameScores() {
 export function startScoreAgainForLinkTo(pageId: string, pages: HTMLElement[]) {
     const linkedPage = pages.find((page) => page.getAttribute("id") === pageId);
     if (!linkedPage) return;
-    const getScoreName = (page: HTMLElement) =>
-        readGamePageSettingsOrDefaults(page).addScoreTo;
     const scoreName = getScoreName(linkedPage);
     if (
         scoreName === undefined ||
@@ -281,6 +282,17 @@ export function startScoreAgainForLinkTo(pageId: string, pages: HTMLElement[]) {
         return;
     }
     pagesOfScore.delete(scoreName);
+}
+
+// The player pressed Play again on a page beside the game, such as the one with its score. The game starts at the page with
+// this id, and what its pages add to starts again, wherever in the score that page comes.
+export function startScoreOfGameAgain(pageId: string, pages: HTMLElement[]) {
+    const start = pages.find((page) => page.id === pageId);
+    if (!start) return;
+    getPagesOfSameGame(start, pages).forEach((page) => {
+        const scoreName = getScoreName(page);
+        if (scoreName !== undefined) pagesOfScore.delete(scoreName);
+    });
 }
 
 // Whether the host should keep the player on this page now: the page's settings ask for that, and

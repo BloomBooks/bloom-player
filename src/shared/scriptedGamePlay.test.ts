@@ -114,7 +114,11 @@ const playOptions = {
     },
 };
 
-function startPlay(page: HTMLElement, module: GameScriptModule) {
+function startPlay(
+    page: HTMLElement,
+    module: GameScriptModule,
+    getLanguage?: () => string,
+) {
     const endPlay = vi.fn();
     const restore = recordDomState(page);
     play = new ScriptedPagePlay(
@@ -123,7 +127,7 @@ function startPlay(page: HTMLElement, module: GameScriptModule) {
         module.declareWhatGameNeeds(),
         readTaskRows(page),
         restore,
-        playOptions,
+        { ...playOptions, getLanguage },
     );
     setGoToPage(endPlay);
     play.start();
@@ -189,6 +193,21 @@ describe("the table of tasks", () => {
         return script.started;
     }
     const fourTasks = [1, 2, 3, 4].map((n) => ({ values: { n } }));
+
+    test("a skipped row may lack a value that the game needs", () => {
+        const needs: WhatGameNeeds = {
+            ...needsCheck,
+            expectTaskValues: { n: "number" },
+        };
+        const page = makePage({});
+        const row = { values: { n: 5 } };
+        expect(
+            findReasonToRefuse(page, needs, [row, { skip: true }]),
+        ).toBeUndefined();
+        expect(findReasonToRefuse(page, needs, [row, {}])?.detail).toBe(
+            "2 (n)",
+        );
+    });
 
     test("a skipped row is not played", async () => {
         const tasks = fourTasks.map((row) => ({
@@ -270,10 +289,63 @@ describe("the table of tasks", () => {
     });
 });
 
+test("the X, and Menu, take a click while a wrong answer shows, when the pieces do not", () => {
+    const page = makePage({
+        "data-game-settings": '{"keepPlayerOnPageUntilFinished":true}',
+    });
+    page.insertAdjacentHTML(
+        "beforeend",
+        '<div class="piece"></div><div data-game-button="menu"></div>',
+    );
+    startPlayingGamePage(page, () => {});
+    const script = makeScript({
+        ...needsCheck,
+        canPlayWithCheckButton: false,
+        canPlayWithoutCheckButton: true,
+    });
+    startPlay(page, script.module);
+    const onClick = vi.fn();
+    const x = page.querySelector(".game-exit-button")!;
+    const menu = page.querySelector("[data-game-button]")!;
+    const piece = page.querySelector(".piece")!;
+    [x, menu, piece].forEach((e) => e.addEventListener("click", onClick));
+    script.host().playerAnsweredWrong();
+
+    click(piece);
+    expect(onClick).toHaveBeenCalledTimes(0);
+    click(x);
+    expect(onClick).toHaveBeenCalledTimes(1);
+    click(menu);
+    expect(onClick).toHaveBeenCalledTimes(2);
+});
+
+test("a repeated picture leaves room for the largest number of the rounds that are played", () => {
+    const page = makePage({
+        "data-game-tasks": JSON.stringify([
+            { values: { word: { es: "dos" }, count: 2 } },
+            { values: { word: { en: "nine" }, count: 9 } },
+        ]),
+    });
+    page.insertAdjacentHTML(
+        "beforeend",
+        '<div data-repeat="count"><div class="bloom-imageContainer" data-background="star.svg"></div></div>',
+    );
+    const repeated = page.querySelector<HTMLElement>("[data-repeat]")!;
+    vi.spyOn(repeated, "clientWidth", "get").mockReturnValue(90);
+    vi.spyOn(repeated, "clientHeight", "get").mockReturnValue(45);
+    const needs: WhatGameNeeds = {
+        ...needsCheck,
+        expectTaskValues: { word: "text", count: "number" },
+    };
+    startPlay(page, makeScript(needs).module, () => "es");
+    const picture = repeated.querySelector<HTMLElement>("[style*='star.svg']")!;
+    expect(picture.style.width).toBe("45px");
+});
+
 describe("the language of the words in the rounds", () => {
     const box = (lang: string, classes = "") =>
         `<div class="bloom-editable bloom-visibility-code-on ${classes}" lang="${lang}">x</div>`;
-    const playWord = (htmlOfPage: string) => {
+    const playWord = (htmlOfPage: string, languageOfReader?: string) => {
         const page = makePage({
             "data-game-tasks": JSON.stringify([
                 { values: { word: { es: "gato" } } },
@@ -284,12 +356,21 @@ describe("the language of the words in the rounds", () => {
             ...needsCheck,
             expectTaskValues: { word: "text" },
         });
-        startPlay(page, script.module);
+        startPlay(
+            page,
+            script.module,
+            languageOfReader ? () => languageOfReader : undefined,
+        );
         return script.host().languageOfText();
     };
 
     test("is that of the book, also when another language comes first on the page", () => {
         expect(playWord(box("en") + box("es", "bloom-content1"))).toBe("es");
+    });
+
+    test("is the one that the reader chose, or that of the page when the game lacks it", () => {
+        expect(playWord(box("en"), "es")).toBe("es");
+        expect(playWord(box("es"), "fr")).toBe("es");
     });
 
     test("comes from another page when this one shows no text", () => {
