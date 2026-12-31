@@ -58,7 +58,8 @@ export function findGamesWithMenu(pages: HTMLElement[]): GameWithMenu[] {
         if (!linked.includes(menu + 1)) return;
 
         const belongs = new Set<number>();
-        const toFollow = linked.filter((i) => isGame(pages[i]));
+        const levels = linked.filter((i) => isGame(pages[i]));
+        const toFollow = [...levels];
         while (toFollow.length) {
             const i = toFollow.pop()!;
             if (belongs.has(i)) continue;
@@ -72,7 +73,7 @@ export function findGamesWithMenu(pages: HTMLElement[]): GameWithMenu[] {
                 isScorePage(pages[next]) ||
                 // A page with the score leads back to the menu or to a level.
                 getLinkedPages(pages[next], indexes).some(
-                    (to) => to === menu || linked.includes(to),
+                    (to) => to === menu || levels.includes(to),
                 )
             ) {
                 toFollow.push(next);

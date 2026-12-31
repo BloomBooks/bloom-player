@@ -65,6 +65,16 @@ test("a page after a level that only leads back to a level belongs to the game",
     expect(findGamesWithMenu(pages)).toEqual([{ menu: 0, last: 2 }]);
 });
 
+test("a page after a level that leads to a story page, as the menu does too, does not belong to the game", () => {
+    const pages = makePages(
+        { links: "bd" },
+        { game: keeps },
+        { links: "d" },
+        {},
+    );
+    expect(findGamesWithMenu(pages)).toEqual([{ menu: 0, last: 1 }]);
+});
+
 test("a story page that a game goes on to does not belong to the game", () => {
     const pages = makePages(
         { links: "b" },
