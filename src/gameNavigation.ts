@@ -88,7 +88,7 @@ export class GameNavigation {
         const isWithinGame =
             !!fromPage &&
             getKeyOfGame(fromPage) === key &&
-            fromPage.id !== this.findMenu(page)?.id;
+            !this.isBeforeGame(fromPage);
         const cameFrom = isWithinGame ? this.starts.get(key)?.cameFrom : from;
         this.starts.set(key, { pageId, levelId, cameFrom });
     }
@@ -133,6 +133,12 @@ export class GameNavigation {
         return after < this.pages.length
             ? after
             : Math.max(this.indexOf(pagesOfGame[0].id) - 1, 0);
+    }
+
+    // Whether the page of a game comes before the first one that is played, as a menu or an explanation does.
+    private isBeforeGame(page: HTMLElement): boolean {
+        const pagesOfGame = getPagesOfSameGame(page, this.pages);
+        return pagesOfGame.indexOf(page) < pagesOfGame.findIndex(isGame);
     }
 
     private findMenu(page: HTMLElement): HTMLElement | undefined {

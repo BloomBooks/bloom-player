@@ -4,7 +4,7 @@ import {
     readGamePageSettings,
     setPagesOfBook,
 } from "./gamePageSettings";
-import { setGamesOfBook } from "./gamesOfBook";
+import { chooseLevel, setGamesOfBook } from "./gamesOfBook";
 
 function pageWithSettings(json?: string): HTMLElement {
     const page = document.createElement("div");
@@ -178,6 +178,24 @@ describe("goesOnInGame", () => {
             })),
         );
         expect(goesOnInGame(page(settings))).toBe(expected);
+        setPagesOfBook([]);
+    });
+
+    test("the level that a button chose for this page counts, not its own", () => {
+        const levels = ["a", "b"].map((id) => ({ id, rounds: [] }));
+        setGamesOfBook({ g: { levels } });
+        const one = page({});
+        one.setAttribute("data-game", "g");
+        one.setAttribute("data-played-by-script", "true");
+        setPagesOfBook([
+            { id: "one", game: "g", level: "a" },
+            { id: "b1", game: "g", level: "b" },
+        ]);
+        expect(goesOnInGame(one)).toBe(false);
+        chooseLevel("one", "b");
+        expect(goesOnInGame(one)).toBe(true);
+        chooseLevel("one", null);
+        setGamesOfBook({});
         setPagesOfBook([]);
     });
 });

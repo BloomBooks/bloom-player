@@ -207,8 +207,8 @@ export function goesOnInGame(page: Element): boolean {
     const next = namedIndex < 0 ? index + 1 : namedIndex;
     // A page that goes back, such as to the menu, is the end of its level.
     if (next <= index || pagesOfBook[next]?.game !== game) return false;
-    const [level, nextLevel] = [pagesOfBook[index], pagesOfBook[next]].map(
-        (one) => one.level,
-    );
+    // A button can have chosen another level for this page than its own.
+    const level = getLevelOfPage(page)?.id ?? pagesOfBook[index].level;
+    const nextLevel = pagesOfBook[next].level;
     return !level || !nextLevel || level === nextLevel;
 }

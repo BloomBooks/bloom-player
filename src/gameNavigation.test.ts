@@ -117,6 +117,16 @@ test("the X of a game after an explanation without a button goes past the game",
     expect(leave("one")).toBe("after");
 });
 
+test("the X goes to the page before the game whose button the reader pressed, also when a menu follows it", () => {
+    const { navigation, leave, show } = openBook([
+        ["quick start", "menu", "one"],
+        ...withMenu.slice(1),
+    ]);
+    navigation.noteLinkFollowed("quick start", "one", null);
+    show("one");
+    expect(leave("one")).toBe("quick start");
+});
+
 test("a score page with buttons for the levels is not the menu", () => {
     const { navigation, getPage, show, leave } = openBook([
         ["cover", "story"],
