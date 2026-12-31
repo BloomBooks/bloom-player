@@ -254,6 +254,59 @@
         translate: none;
     }
 }
+// The other buttons, on any page (kButtonsOfReader in pressFeedback.ts). A big one goes down farther.
+.bloom-canvas-element,
+.bloom-page button,
+.bloom-change-page-button,
+.game-exit-button,
+.swiper-button-prev > .nav-button,
+.swiper-button-next > .nav-button {
+    transition:
+        filter 0.15s,
+        translate 0.15s;
+}
+.bloom-canvas-element[data-pressed],
+.bloom-change-page-button[data-pressed],
+.bloom-page button[data-pressed]:not(.game-button):not(.game-drawer-control),
+.game-choice[data-pressed],
+[data-game-role][data-pressed],
+.swiper-button-prev[data-pressed] > .nav-button,
+.swiper-button-next[data-pressed] > .nav-button {
+    transition: none;
+    translate: 0 max(3px, 4%);
+    filter: brightness(0.92);
+}
+@supports (color: color-mix(in srgb, red, blue)) {
+    // Menu, Play again and the levels take a shade between their two colors, as the buttons of a game do.
+    .bloom-canvas-element.bloom-canvas-button[data-game-button][data-pressed] {
+        filter: none;
+        background-color: color-mix(
+            in srgb,
+            var(--game-button-disk) 70%,
+            var(--game-button-icon)
+        );
+    }
+    .bloom-canvas-element.bloom-canvas-button[data-level-number][data-pressed] {
+        filter: none;
+        background-color: color-mix(
+            in srgb,
+            var(--game-control-button-color, white) 70%,
+            var(--game-control-button-bg-color, #2c3e50)
+        );
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .bloom-canvas-element[data-pressed],
+    .bloom-change-page-button[data-pressed],
+    .bloom-page
+        button[data-pressed]:not(.game-button):not(.game-drawer-control),
+    .game-choice[data-pressed],
+    [data-game-role][data-pressed],
+    .swiper-button-prev[data-pressed] > .nav-button,
+    .swiper-button-next[data-pressed] > .nav-button {
+        translate: none;
+    }
+}
 // On a page that reads from right to left (src/shared/gamePageDirection.ts), Try Again and Show Answer
 // change places, so that Try Again is the first of the two, as Play again is the first of its row. These
 // are the places that the template gives them the other way round, in their style attributes.

@@ -12,25 +12,49 @@ export const kShortestPress = 140;
 // What it can press. The scrollbar of a drawer is no button: its thumb goes along with the pointer.
 const kPressable = `button.${kDrawerControlClass}, .game-button`;
 
+// What the script of a game makes or works with. It acts as a button only while its cursor is a hand: a script sets another
+// cursor on an answer that has been tried, or on a piece to drag.
+const kPartsOfScript = ".bloom-page button, [data-game-role]";
+
+// What else acts as a button for the reader of a book. Only bloom-player asks for these: in Bloom's editor, a press on one of
+// them selects it. (A button of a grid of books has its own look when pressed. A piece to drag has its own too.)
+export const kButtonsOfReader = [
+    ".bloom-canvas-button",
+    ".bloom-canvas-element[data-href]",
+    ".bloom-canvas-element[data-sound]:not([data-draggable-id])",
+    ".bloom-change-page-button",
+    ".game-choice",
+    kPartsOfScript,
+    ".game-exit-button",
+    ".swiper-button-prev",
+    ".swiper-button-next",
+].join(",");
+
 const pages = new WeakSet<Document>();
 
-// Listens for presses in the whole document, for good. It listens before anything else, because gameDrawerPlay.ts keeps to itself what goes down on a stack.
-export function listenForPresses(doc: Document) {
+// Listens for presses in the whole document, for good. Only the first call for a document counts, and it can add things to press. It listens before anything else, because gameDrawerPlay.ts keeps to itself what goes down on a stack.
+export function listenForPresses(doc: Document, alsoPressable?: string) {
     const view = doc.defaultView;
     if (!view || pages.has(doc)) return;
     pages.add(doc);
+    const pressable = alsoPressable
+        ? `${kPressable},${alsoPressable}`
+        : kPressable;
     let pressed:
         | { button: Element; time: number; x: number; y: number }
         | undefined;
 
     const press = (target: EventTarget | null, x = 0, y = 0) => {
-        const button = (target as Element | null)?.closest?.(kPressable);
+        const button = (target as Element | null)?.closest?.(pressable);
         // An arrow at its end has nothing to give, nor has Check while it waits for an answer.
         if (
             !button ||
             button.getAttribute("aria-disabled") === "true" ||
             button.hasAttribute(kWaitingAttribute) ||
-            (button as HTMLButtonElement).disabled
+            (button as HTMLButtonElement).disabled ||
+            (button.matches(kPartsOfScript) &&
+                !button.matches(kPressable) &&
+                view.getComputedStyle(button).cursor !== "pointer")
         ) {
             return;
         }

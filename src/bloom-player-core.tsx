@@ -11,6 +11,7 @@ import "./scoped-styles-polyfill.js";
 import "swiper/dist/css/swiper.min.css";
 import "./bloom-player-ui.less";
 import "./bloom-player-content.less";
+import { kButtonsOfReader, listenForPresses } from "./shared/pressFeedback";
 import "./bloom-player-pre-appearance-system-book.less";
 import LiteEvent from "./shared/event";
 import { Animation } from "./shared/animation";
@@ -501,6 +502,7 @@ export class BloomPlayerCore extends React.Component<IProps, IPlayerState> {
 
         setReportGamePageChange(this.keepPlayerOnPageWhileItAsks);
         setLeaveGame(this.leaveGame);
+        listenForPresses(document, kButtonsOfReader);
         setStopVideosOfPage((page) => this.video?.stopVideosOfPage(page));
 
         // March 2020 - Andrew/JohnH got confused about this line because 1) we don't actually *know* the
