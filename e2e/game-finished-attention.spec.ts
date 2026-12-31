@@ -21,7 +21,7 @@ test("Next pulses once the page is finished and its sound has ended, and nothing
     await openDragImagesPage(page, [
         [
             `id="${kDragImagesPageId}"`,
-            `id="${kDragImagesPageId}" data-game-buttons-attention="gentle-pulse" data-game-settings='{"allowTriesPerTask":3}'`,
+            `id="${kDragImagesPageId}" data-next-button-animation="gentle-pulse" data-game-settings='{"allowTriesPerTask":3}'`,
         ],
     ]);
     const { check, tryAgain, showAnswer, next, playAgain } =

@@ -1,12 +1,12 @@
 // The button of a finished game page that is the next thing to press can ask for attention: Next, or Play again where there is no page to go on to. The page says so with
-// data-game-buttons-attention, whose value is one of the movements of getAttention.ts. This is shared with Bloom.
+// data-next-button-animation, whose value is one of the movements of getAttention.ts. This is shared with Bloom.
 //
 // It waits until everything has ended that the page plays when it is finished: a sound, narration, a video. gamePagePlay.ts calls it only for a finished page, so nothing
 // asks for attention while the reader still has something to do there.
 
 import { startMoving } from "./getAttention";
 
-export const kButtonsAttentionAttribute = "data-game-buttons-attention";
+export const kButtonsAttentionAttribute = "data-next-button-animation";
 
 // How often it looks whether something plays, and how long there must be silence. (Narration starts a moment after the sound of a right answer.)
 const kLookMs = 200;

@@ -33,7 +33,7 @@ afterEach(() => {
 });
 
 function play({
-    attention = 'data-game-buttons-attention="gentle-pulse"',
+    attention = 'data-next-button-animation="gentle-pulse"',
     settings = {},
     isLast = false,
 } = {}) {
@@ -117,7 +117,7 @@ test("it stops when it is pressed, also when that was before it began", () => {
     expect(movingAfter(5000)).toEqual([]);
 });
 
-test.each(["", 'data-game-buttons-attention="tapping-hand"'])(
+test.each(["", 'data-next-button-animation="tapping-hand"'])(
     "a page with %s has buttons that stand still",
     (attention) => {
         play({ attention });
