@@ -1,45 +1,57 @@
 // The button of a game page that is the next thing to press can ask for attention: Next, after each round and when the page is finished, or Play again where there is no page to go on to. The page says so with
 // data-next-button-animation, whose value is one of the movements of getAttention.ts. This is shared with Bloom.
 //
-// It waits until everything has ended that the page plays after the answer: a sound, narration, a video. gamePagePlay.ts calls it only when a round or the page is finished, so
-// nothing asks for attention while the reader still has something to do there.
+// It starts almost at once, also during the sound of a right or wrong answer. It rests while something speaks or a video plays, so as not to draw the reader
+// away from that. gamePagePlay.ts calls it only when a round or the page is finished, so nothing asks for attention while the reader still has something to do there.
 
 import { startMoving } from "./getAttention";
 
 export const kNextButtonAnimationAttribute = "data-next-button-animation";
 
-// How often it looks whether something plays, and how long there must be silence. (Narration starts a moment after the sound of a right answer.)
+// On an audio element that plays a short sound, such as the one of a right answer: the button moves during it.
+export const kSoundEffectAttribute = "data-sound-effect";
+
 const kLookMs = 200;
+// How long there must be silence after something spoke. There are gaps between the sentences of a narration.
 const kSilenceMs = 800;
 
 // Music goes on for as long as the page shows, and so does a video that starts again at its end.
-const isAnythingPlaying = (doc: Document): boolean =>
+const isAnythingToFollow = (doc: Document): boolean =>
     Array.from(doc.querySelectorAll<HTMLMediaElement>("audio, video")).some(
-        (media) => !media.paused && !media.ended && !media.loop,
+        (media) =>
+            !media.paused &&
+            !media.ended &&
+            !media.loop &&
+            !media.hasAttribute(kSoundEffectAttribute),
     );
 
-// Moves the button when it is time, until it is pressed or goes away.
+// Moves the button whenever there is nothing else to follow, until it is pressed or goes away.
 export function getAttentionWhenQuiet(page: HTMLElement, button: HTMLElement) {
     const way = page.getAttribute(kNextButtonAnimationAttribute);
     if (!way) return;
-    let silence = 0;
+    let silence = kSilenceMs;
+    let stopMoving: (() => void) | undefined;
+    const rest = () => {
+        stopMoving?.();
+        stopMoving = undefined;
+    };
     const timer = setInterval(() => {
         if (!button.isConnected) {
-            clearInterval(timer);
+            end();
             return;
         }
-        silence = isAnythingPlaying(page.ownerDocument) ? 0 : silence + kLookMs;
-        if (silence < kSilenceMs) return;
-        clearInterval(timer);
-        const stop = startMoving(button, way);
-        button.addEventListener("pointerdown", stop, { once: true });
-        button.addEventListener("click", stop, { once: true });
+        if (isAnythingToFollow(page.ownerDocument)) {
+            silence = 0;
+            rest();
+            return;
+        }
+        silence += kLookMs;
+        if (silence >= kSilenceMs) stopMoving ??= startMoving(button, way);
     }, kLookMs);
-    // Pressed before that.
-    button.addEventListener("pointerdown", () => clearInterval(timer), {
-        once: true,
-    });
-    button.addEventListener("click", () => clearInterval(timer), {
-        once: true,
-    });
+    const end = () => {
+        clearInterval(timer);
+        rest();
+    };
+    button.addEventListener("pointerdown", end, { once: true });
+    button.addEventListener("click", end, { once: true });
 }

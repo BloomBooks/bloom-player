@@ -15,7 +15,7 @@ const isMoving = (button: Locator) =>
         elt.getAnimations().some((a) => !(a instanceof CSSTransition)),
     );
 
-test("Next pulses once the page is finished and its sound has ended, and nothing does before", async ({
+test("Next pulses as soon as the page is finished, during the sound of the answer, and nothing does before", async ({
     page,
 }) => {
     await openDragImagesPage(page, [
@@ -61,9 +61,13 @@ test("Next pulses once the page is finished and its sound has ended, and nothing
     await pressButton(check);
     await expect.poll(() => isMoving(next)).toBe(true);
     expect(await isMoving(playAgain)).toBe(false);
-    expect(
-        await page.evaluate(
-            () => (window as unknown as { movedInSound: boolean }).movedInSound,
-        ),
-    ).toBe(false);
+    await expect
+        .poll(() =>
+            page.evaluate(
+                () =>
+                    (window as unknown as { movedInSound: boolean })
+                        .movedInSound,
+            ),
+        )
+        .toBe(true);
 });

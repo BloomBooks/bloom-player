@@ -7,6 +7,7 @@ import {
     startPlayingGamePage,
     stopPlayingGamePage,
 } from "./gamePagePlay";
+import { kSoundEffectAttribute } from "./nextButtonAnimation";
 
 // When Next, or Play again, asks for attention. e2e/next-button-animation.spec.ts sees it move.
 
@@ -57,20 +58,26 @@ const addSound = (isLooping = false) => {
     return () => (isPaused = true);
 };
 
-test("Next moves after a right answer, a moment after everything is quiet", () => {
+test("Next moves soon after a right answer, also during its sound and music", () => {
     play();
     expect(movingAfter(5000)).toEqual([]);
-    const endSound = addSound();
+    addSound(); // the sound of the answer
+    page.querySelector("audio")!.setAttribute(kSoundEffectAttribute, "");
     addSound(true); // music
     recordRightAnswer(page);
-    expect(movingAfter(10000)).toEqual([]);
-    endSound();
-    expect(movingAfter(400)).toEqual([]);
-    // Narration comes after the sound.
+    expect(movingAfter(200)).toEqual(["game-next-button"]);
+});
+
+test("Next rests while something speaks, and moves again a moment after", () => {
+    play();
+    recordRightAnswer(page);
+    expect(movingAfter(200)).toEqual(["game-next-button"]);
     const endNarration = addSound();
-    expect(movingAfter(3000)).toEqual([]);
+    expect(movingAfter(200)).toEqual([]);
+    expect(movingAfter(5000)).toEqual([]);
     endNarration();
-    expect(movingAfter(1000)).toEqual(["game-next-button"]);
+    expect(movingAfter(600)).toEqual([]);
+    expect(movingAfter(200)).toEqual(["game-next-button"]);
 });
 
 test("nothing moves while a try is left, and Next does when the last is used up, or the answer was shown", () => {
