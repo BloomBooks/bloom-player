@@ -70,7 +70,10 @@ export function findGamesWithMenu(pages: HTMLElement[]): GameWithMenu[] {
             if (
                 isGame(pages[next]) ||
                 isScorePage(pages[next]) ||
-                getLinkedPages(pages[next], indexes).includes(menu)
+                // A page with the score leads back to the menu or to a level.
+                getLinkedPages(pages[next], indexes).some(
+                    (to) => to === menu || linked.includes(to),
+                )
             ) {
                 toFollow.push(next);
             }
