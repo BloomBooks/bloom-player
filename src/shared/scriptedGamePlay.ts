@@ -169,7 +169,7 @@ export type GameScriptModule = {
 
 // One row of the page's table of tasks (design §2.2).
 export type TaskRow = {
-    // Stays with the row when the author changes it or moves it, so that a record can say which row was played.
+    // Bloom's editor gives each row one, which stays with it when the author changes it or moves it. Play does not use it.
     id?: string;
     values?: AuthoredValues;
     // Replaces the page's allowTriesPerTask for this row.

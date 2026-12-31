@@ -25,12 +25,9 @@ export function tryPopPlayerHistory(
     return undefined;
 }
 
-// What takes the reader somewhere when it is clicked.
-const kLinks = "[href], [data-href]";
-
-/** The link that this element is, or is in. */
+/** The link that this element is, or is in: what takes the reader somewhere when it is clicked. */
 export const findLinkAround = (element: Element): Element | null =>
-    element.closest(kLinks);
+    element.closest("[href], [data-href]");
 
 /** Where the link goes: a url, "#" and the id of a page, or "back". */
 export const getTargetOfLink = (link: Element): string | undefined =>
