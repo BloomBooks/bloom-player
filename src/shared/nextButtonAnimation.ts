@@ -1,8 +1,8 @@
-// The button of a finished game page that is the next thing to press can ask for attention: Next, or Play again where there is no page to go on to. The page says so with
+// The button of a game page that is the next thing to press can ask for attention: Next, after each round and when the page is finished, or Play again where there is no page to go on to. The page says so with
 // data-next-button-animation, whose value is one of the movements of getAttention.ts. This is shared with Bloom.
 //
-// It waits until everything has ended that the page plays when it is finished: a sound, narration, a video. gamePagePlay.ts calls it only for a finished page, so nothing
-// asks for attention while the reader still has something to do there.
+// It waits until everything has ended that the page plays after the answer: a sound, narration, a video. gamePagePlay.ts calls it only when a round or the page is finished, so
+// nothing asks for attention while the reader still has something to do there.
 
 import { startMoving } from "./getAttention";
 

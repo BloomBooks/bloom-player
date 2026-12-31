@@ -86,10 +86,14 @@ test("nothing moves while a try is left, and Next does when the last is used up,
     expect(movingAfter(1000)).toEqual(["game-next-button"]);
 });
 
-test("nothing moves between the tasks of a page", () => {
+test("Next moves between the rounds of a page too, and stops when the next round begins", () => {
     play();
+    const next = () =>
+        page.querySelector<HTMLElement>(".game-next-button")!.click();
     showNextButton(page, () => {});
-    expect(movingAfter(5000)).toEqual([]);
+    expect(movingAfter(3000)).toEqual(["game-next-button"]);
+    next();
+    expect(movingAfter(3000)).toEqual([]);
 });
 
 test("on the last page of the book Play again moves, unless the page names one to go to", () => {

@@ -542,6 +542,12 @@ export function showNextButton(page: HTMLElement, action: () => void) {
         [describeNextButton(page, action)],
         getStateShown(page),
     );
+    getAttentionWhenQuiet(
+        page,
+        page.querySelector<HTMLElement>(
+            `.${kGameFinishedButtonsClass} .${kGameNextButtonClass}`,
+        )!,
+    );
 }
 
 type FinishedButton = { className: string; words: string; action: () => void };
