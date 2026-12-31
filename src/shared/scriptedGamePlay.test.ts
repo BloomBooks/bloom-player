@@ -39,7 +39,12 @@ import {
     TaskValues,
     WhatGameNeeds,
 } from "./scriptedGamePlay";
-import { setGoToPage } from "./gamePagePlay";
+import {
+    forgetGameScores,
+    getValuesOfLastGame,
+    setGoToPage,
+    startPlayingGamePage,
+} from "./gamePagePlay";
 
 // Playing a scripted game page (design.md §3 and §4), with small scripts made here.
 
@@ -262,6 +267,77 @@ describe("the table of tasks", () => {
         click(page.querySelector(".game-next-button"));
 
         expect(page.querySelectorAll(".added-by-script").length).toBe(1);
+    });
+});
+
+describe("the score on a later page", () => {
+    test("is out of all the tasks when the player leaves after wrong answers only", () => {
+        const page = makePage({
+            "data-game-tasks": JSON.stringify([{}, {}, {}]),
+        });
+        const script = makeScript({
+            ...needsCheck,
+            canPlayWithCheckButton: false,
+            canPlayWithoutCheckButton: true,
+        });
+        forgetGameScores();
+        startPlayingGamePage(page, () => {});
+        startPlay(page, script.module);
+        script.host().playerMovedWrong();
+
+        const { getText } = getValuesOfLastGame();
+        expect(getText("right", "en")).toBe("0");
+        expect(getText("total", "en")).toBe("3");
+    });
+
+    test("is out of all the tasks, also when the player leaves after the first", async () => {
+        const page = makePage({
+            "data-game-tasks": JSON.stringify([{}, {}, {}]),
+        });
+        const script = makeScript(needsCheck, () => ({
+            isPlayersAnswerRight: () => true,
+        }));
+        startPlayingGamePage(page, () => {});
+        startPlay(page, script.module);
+        script.host().enableCheckButton(true);
+        click(button(page, "check-button"));
+        await settle();
+
+        const { getText } = getValuesOfLastGame();
+        expect(getText("right", "en")).toBe("1");
+        expect(getText("total", "en")).toBe("3");
+        expect(getText("points", "en")).toBe("1");
+        expect(getText("mostPoints", "en")).toBe("3");
+    });
+});
+
+describe("the score on the page of a game", () => {
+    test("is that of its own game, not of the last one played", () => {
+        const play = (game: string, tasks: number) => {
+            const page = makePage({
+                "data-game": game,
+                "data-game-tasks": JSON.stringify(Array(tasks).fill({})),
+            });
+            const script = makeScript({
+                ...needsCheck,
+                canPlayWithCheckButton: false,
+                canPlayWithoutCheckButton: true,
+            });
+            startPlayingGamePage(page, () => {});
+            startPlay(page, script.module);
+            script.host().playerAnsweredRight();
+        };
+        forgetGameScores();
+        play("first", 2);
+        play("second", 4);
+        const getTotal = (game: string) => {
+            const page = document.createElement("div");
+            page.setAttribute("data-game", game);
+            return getValuesOfLastGame(page).getText("total", "en");
+        };
+        expect(getTotal("first")).toBe("2");
+        expect(getTotal("second")).toBe("4");
+        expect(getTotal("neverPlayed")).toBe("0");
     });
 });
 

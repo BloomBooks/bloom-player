@@ -12,6 +12,7 @@ const kClickableThings = [
     ".player-button",
     "[href]",
     "[data-href]",
+    "[data-game-button]",
     "button",
     "input",
     "textarea",

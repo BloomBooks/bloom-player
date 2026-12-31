@@ -7,6 +7,7 @@
 import { getDirectionOfPage } from "./gamePageDirection";
 import {
     GamePageSettings,
+    goesOnToScorePage,
     kDefaultGamePageSettings,
     kGameScriptAttribute,
     readGamePageSettings,
@@ -154,8 +155,11 @@ export function getButtonsOf(page: Element, state: ButtonsState): GameButton[] {
     const { allowTriesPerTask, offerShowAnswer, showCheckButton, ...others } =
         readSettingsOrDefaults(page);
     const isScripted = page.hasAttribute(kGameScriptAttribute);
-    const finished: GameButton[] =
-        others.pageSetsAnySetting || isScripted ? ["playAgain", "next"] : [];
+    let finished: GameButton[] = [];
+    if (others.pageSetsAnySetting || isScripted) {
+        // The page with the score has its own Play again.
+        finished = goesOnToScorePage(page) ? ["next"] : ["playAgain", "next"];
+    }
     if (state === "start") return showCheckButton ? ["check"] : [];
     if (state === "correct") return finished;
     // A script that shows no Wrong screen offers no Try Again. Its Next stands where the Correct tab has it, after a wrong answer too.

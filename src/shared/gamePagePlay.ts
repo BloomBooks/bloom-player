@@ -16,8 +16,11 @@
 
 import {
     GamePageSettings,
+    goesOnToScorePage,
     kDefaultGamePageSettings,
+    kGameAttribute,
     readGamePageSettings,
+    Scoring,
 } from "./gamePageSettings";
 import { holdGameButtons } from "./doubleTap";
 import { getAttentionWhenQuiet } from "./finishedAttention";
@@ -26,6 +29,8 @@ import { Direction, getDirectionOfPage } from "./gamePageDirection";
 import { forgetDragHint, startDragHint, stopDragHint } from "./dragHint";
 import { startGettingAttention } from "./getAttention";
 import { makeSvgIcon } from "./svgIcon";
+import { updateGameExitButton } from "./gameExitButton";
+import type { GameValues } from "./gameValues";
 import {
     makeRoomForGameScore,
     removeGameScore,
@@ -46,7 +51,12 @@ export const kGameFinishedButtonsClass = "game-finished-buttons";
 export const kGameNextButtonClass = "game-next-button";
 export const kGamePlayAgainButtonClass = "game-play-again-button";
 
-export type GameButtonWords = { next: string; playAgain: string };
+// leave is what a screen reader says for the X.
+export type GameButtonWords = {
+    next: string;
+    playAgain: string;
+    leave?: string;
+};
 
 // The host (bloom-player, or Bloom's editor) sets the words of the Next and Play again buttons on a
 // page, in the language that it chooses. Until it does, they are English.
@@ -73,6 +83,13 @@ let goToPage: (pageId: string | undefined) => void = () => {};
 
 export function setGoToPage(goTo: (pageId: string | undefined) => void) {
     goToPage = goTo;
+}
+
+// The host sets what the X of a page does (gameExitButton.ts). Until it does, the X does nothing.
+let leaveGame: (page: HTMLElement) => void = () => {};
+
+export function setLeaveGame(leave: (page: HTMLElement) => void) {
+    leaveGame = leave;
 }
 
 // Goes to the page with the given id, or to the next page when the id is undefined, as the host
@@ -109,10 +126,71 @@ const playingPagesOfScore = new Map<string, Set<HTMLElement>>();
 export type GameScoreTotals = { tasksPlayed: number; tasksRight: number };
 
 // What one page has added to its score: the tasks that it finished, how many of those were
-// answered right (whatever tries it took), and its points. Most pages have one task and give one
-// point for a right answer; a page whose play comes from a script can have several tasks, and its
-// script can add points (scriptedGamePlay.ts).
-export type ScoreOfPage = GameScoreTotals & { points: number };
+// answered right, by the page's setting `scoring`, its points, and the most that it could have had. Most pages
+// have one task; a page whose play comes from a script can have several, and its script can add points
+// (scriptedGamePlay.ts).
+export type ScoreOfPage = GameScoreTotals & {
+    // All the tasks of the page, and what they can give, also when the player leaves before the last one.
+    total: number;
+    points: number;
+    mostPoints: number;
+};
+
+// What a question answered right gives after this many wrong tries, and the most that it can give.
+export function getPointsFor(
+    scoring: Scoring,
+    wrongTries: number,
+): { points: number; most: number } {
+    if (scoring === "fewerEachTry") {
+        return { points: Math.max(3 - wrongTries, 1), most: 3 };
+    }
+    return {
+        points: scoring === "firstTry" && wrongTries > 0 ? 0 : 1,
+        most: 1,
+    };
+}
+
+// The score of the game that the player played last, for a page after it that shows the score: that of its
+// page, or of all the pages that add to the same score. ownValues are those that its script made up.
+type PlayedGame = {
+    score: ScoreOfPage;
+    scoreName?: string;
+    ownValues: OwnValues;
+};
+let lastGame: PlayedGame | undefined;
+// The same for each game of the book, by its id.
+const playedGames = new Map<string, PlayedGame>();
+
+function noteScoreOfGame(page: HTMLElement, played: PlayedGame) {
+    lastGame = played;
+    const game = page.getAttribute(kGameAttribute);
+    if (game) playedGames.set(game, played);
+}
+
+export type OwnValues = Record<string, string | number>;
+
+// The values that this page, which is not played itself, can show (gameValues.ts): those of its own game, or, when it is in
+// none, of the last one played.
+export function getValuesOfLastGame(page?: Element): GameValues {
+    const game = page?.getAttribute(kGameAttribute);
+    const played = game ? playedGames.get(game) : lastGame;
+    const name = played?.scoreName;
+    const get = (key: keyof ScoreOfPage) =>
+        name === undefined || !pagesOfScore.has(name)
+            ? (played?.score[key] ?? 0)
+            : sumOverPagesOfScore(name, (score) => score[key]);
+    const values = (): OwnValues => ({
+        right: get("tasksRight"),
+        total: get("total"),
+        points: get("points"),
+        mostPoints: get("mostPoints"),
+        ...played?.ownValues,
+    });
+    return {
+        getText: (key) => values()[key]?.toString(),
+        getLargest: () => undefined,
+    };
+}
 
 // What each page has added to each score while the book is open, by the score's name. A page is
 // known by its id, so that the player can leave it and come back; a page with no id by the element
@@ -156,6 +234,8 @@ export function getPointsOfScore(scoreName: string): number {
 // drag hint remembers.
 export function forgetGameScores() {
     forgetDragHint();
+    lastGame = undefined;
+    playedGames.clear();
     pagesOfScore.clear();
     playingPagesOfScore.clear();
 }
@@ -249,6 +329,11 @@ export function startPlayingGamePage(
         kGamePageHidesShowAnswerClass,
         !settings.offerShowAnswer,
     );
+    updateGameExitButton(
+        page,
+        getGameButtonWords(page).leave ?? "Leave this game",
+        () => leaveGame(page),
+    );
     startDragHint(page);
     reportGamePageChange(page);
 }
@@ -309,11 +394,16 @@ export function recordShowAnswer(page: HTMLElement) {
 function finishGamePage(page: HTMLElement, wasRight: boolean) {
     const state = playingPages.get(page);
     if (!state || state.isFinished) return;
-    const right = wasRight ? 1 : 0;
+    const { points, most } = getPointsFor(
+        state.settings.scoring,
+        state.triesUsed,
+    );
     recordScoreOfPage(page, {
         tasksPlayed: 1,
-        tasksRight: right,
-        points: right,
+        total: 1,
+        tasksRight: wasRight && points > 0 ? 1 : 0,
+        points: wasRight ? points : 0,
+        mostPoints: most,
     });
     markGamePageFinished(page);
     if (state.settings.pageSetsAnySetting) {
@@ -321,12 +411,26 @@ function finishGamePage(page: HTMLElement, wasRight: boolean) {
     }
 }
 
+// The player has come to this game. Until they answer something in a game, a later page shows the score of the
+// first one that they came to.
+export function noteGameNotYetAnswered(page: HTMLElement, score: ScoreOfPage) {
+    const scoreName = playingPages.get(page)?.settings.addScoreTo;
+    const game = page.getAttribute(kGameAttribute);
+    if (game ? playedGames.has(game) : lastGame) return;
+    noteScoreOfGame(page, { score, scoreName, ownValues: {} });
+}
+
 // Sets what the page has added so far to the score that it names, if it names one. A page of one
 // task is recorded once, when it finishes; the play of a page with several tasks calls this as each
 // one ends.
-export function recordScoreOfPage(page: HTMLElement, score: ScoreOfPage) {
+export function recordScoreOfPage(
+    page: HTMLElement,
+    score: ScoreOfPage,
+    ownValues: OwnValues = {},
+) {
     const state = playingPages.get(page);
     const scoreName = state?.settings.addScoreTo;
+    if (state) noteScoreOfGame(page, { score, scoreName, ownValues });
     if (!state?.countsTowardScore || scoreName === undefined) return;
     let pages = pagesOfScore.get(scoreName);
     if (!pages) {
@@ -360,26 +464,30 @@ export function showNextAndPlayAgain(
     page: HTMLElement,
     state = getStateShown(page),
 ) {
+    const next = describeNextButton(page, () =>
+        goToPage(getSettingsOfPlayingPage(page).goToPageWhenFinished),
+    );
     showFinishedButtons(
         page,
-        [
-            {
-                className: kGamePlayAgainButtonClass,
-                words: getGameButtonWords(page).playAgain,
-                action: () => playAgain(page),
-            },
-            describeNextButton(page, () =>
-                goToPage(getSettingsOfPlayingPage(page).goToPageWhenFinished),
-            ),
-        ],
+        // The page with the score has its own Play again.
+        goesOnToScorePage(page)
+            ? [next]
+            : [
+                  {
+                      className: kGamePlayAgainButtonClass,
+                      words: getGameButtonWords(page).playAgain,
+                      action: () => playAgain(page),
+                  },
+                  next,
+              ],
         state,
     );
-    const next = page.querySelector<HTMLElement>(
+    const toPress = page.querySelector<HTMLElement>(
         `.${kGameFinishedButtonsClass} .${
             hasNextPage(page) ? kGameNextButtonClass : kGamePlayAgainButtonClass
         }`,
     );
-    if (next) getAttentionWhenQuiet(page, next);
+    if (toPress) getAttentionWhenQuiet(page, toPress);
 }
 
 // Whether Next goes anywhere. In bloom-player the pages of a book are slides in a row. In Bloom's Play tab there is one page, and Next always does something.
@@ -436,15 +544,18 @@ function makeRowOfButtons(
 }
 
 // Play again and Next as a finished page shows them, but doing nothing, for the author to see where they stand.
-export const makePictureOfFinishedButtons = (page: HTMLElement): HTMLElement =>
-    makeRowOfButtons(page, [
-        {
-            className: kGamePlayAgainButtonClass,
-            words: getGameButtonWords(page).playAgain,
-            action: () => {},
-        },
-        describeNextButton(page, () => {}),
-    ]);
+export function makePictureOfFinishedButtons(page: HTMLElement): HTMLElement {
+    const next = describeNextButton(page, () => {});
+    const again = {
+        className: kGamePlayAgainButtonClass,
+        words: getGameButtonWords(page).playAgain,
+        action: () => {},
+    };
+    return makeRowOfButtons(
+        page,
+        goesOnToScorePage(page) ? [next] : [again, next],
+    );
+}
 
 // Hides Check, Try Again and Show Answer, and puts these buttons in one row, so that their words never overlap: where the author has put the buttons, or where
 // Check was, at the edge of the page where the template puts its buttons.

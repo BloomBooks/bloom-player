@@ -22,6 +22,8 @@ export * from "./animation";
 // Re-export from gamePageSettings.ts, gamePagePlay.ts and gameScoreDisplay.ts
 export * from "./gamePageSettings";
 export * from "./gamePagePlay";
+export * from "./gameValues";
+export * from "./gameExitButton";
 export * from "./gameScoreDisplay";
 
 // Re-export from checkButton.ts
