@@ -57,6 +57,12 @@ describe("showValuesOnPage", () => {
         vi.spyOn(element, "clientWidth", "get").mockReturnValue(90);
         vi.spyOn(element, "clientHeight", "get").mockReturnValue(30);
         showValuesOnPage(page, values({ points: "2" }));
+        // Bloom removes the preview when it saves the page, keeping the original picture.
+        expect(
+            element
+                .querySelector(".repeated-pictures")!
+                .classList.contains("bloom-ui"),
+        ).toBe(true);
         expect(
             element.querySelectorAll(".repeated-pictures [style*='star.svg']")
                 .length,
