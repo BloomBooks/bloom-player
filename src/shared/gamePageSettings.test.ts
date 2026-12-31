@@ -165,10 +165,17 @@ describe("goesOnInGame", () => {
             ["gMenu", "one", "g2"],
             false,
         ],
+        ["a page of the same level", {}, ["one", "a2"], true],
+        ["a page of another level", {}, ["one", "b1"], false],
         ["nothing at the end of the book", {}, ["one"], false],
     ])("%s", (_, settings, ids, expected) => {
         setPagesOfBook(
-            ids.map((id) => ({ id, game: id === "story" ? "" : "g" })),
+            ids.map((id) => ({
+                id,
+                game: id === "story" ? "" : "g",
+                // "one" plays the level "a", and "b1" the level "b".
+                level: { one: "a", a2: "a", b1: "b" }[id] ?? "",
+            })),
         );
         expect(goesOnInGame(page(settings))).toBe(expected);
         setPagesOfBook([]);

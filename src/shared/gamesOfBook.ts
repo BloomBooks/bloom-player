@@ -95,7 +95,9 @@ export function getLevelOfPage(page: Element): LevelOfGame | undefined {
 
 /** Put the numbers of their levels on the buttons that show them. The levels can have changed places since. */
 export function numberLevelButtons(page: Element) {
-    const levels = getGameOfPage(page)?.levels ?? [];
+    const levels = getGameOfPage(page)?.levels;
+    // Such as a menu that was taken out of its game: the numbers that it has are the best there are.
+    if (!levels?.length) return;
     page.querySelectorAll(`[${kLevelNumberAttribute}]`).forEach((button) => {
         const id = button.getAttribute(kLevelAttribute);
         const number = String(getIndexOfLevel(levels, id) + 1);

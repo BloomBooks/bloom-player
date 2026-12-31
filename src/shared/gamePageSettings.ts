@@ -189,15 +189,15 @@ export function readGamePageSettingsOrDefaults(
 }
 
 // The pages of the book, in order. Bloom's editor has one page at a time, so the pages are not to be found in the document.
-// game is the id of the game that the page is in, or "".
-type PageOfBook = { id: string; game: string };
+// game is the id of the game that the page is in, and level that of the level that the page plays. Either can be "".
+type PageOfBook = { id: string; game: string; level: string };
 let pagesOfBook: PageOfBook[] = [];
 
 export function setPagesOfBook(pages: PageOfBook[]) {
     pagesOfBook = pages;
 }
 
-/** Whether the reader comes to a later page of the same game when this page is finished. */
+/** Whether the game, and the level, go on after this page: the reader comes to a later page of them when it is finished. */
 export function goesOnInGame(page: Element): boolean {
     const index = pagesOfBook.findIndex((one) => one.id === page.id);
     const game = pagesOfBook[index]?.game;
@@ -206,5 +206,9 @@ export function goesOnInGame(page: Element): boolean {
     const namedIndex = pagesOfBook.findIndex((one) => one.id === named);
     const next = namedIndex < 0 ? index + 1 : namedIndex;
     // A page that goes back, such as to the menu, is the end of its level.
-    return next > index && pagesOfBook[next]?.game === game;
+    if (next <= index || pagesOfBook[next]?.game !== game) return false;
+    const [level, nextLevel] = [pagesOfBook[index], pagesOfBook[next]].map(
+        (one) => one.level,
+    );
+    return !level || !nextLevel || level === nextLevel;
 }

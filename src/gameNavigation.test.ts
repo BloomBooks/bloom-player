@@ -107,6 +107,36 @@ test("turning the page goes into the next game, and not past that one too", () =
     expect(pages.turn("one", "two")).toBe("other");
 });
 
+test("the X of a game after an explanation without a button goes past the game", () => {
+    const { leave } = openBook([
+        ["cover", "story"],
+        ["how", "unplayed"],
+        ["one", "level"],
+        ["after", "story"],
+    ]);
+    expect(leave("one")).toBe("after");
+});
+
+test("a score page with buttons for the levels is not the menu", () => {
+    const { navigation, getPage, show, leave } = openBook([
+        ["cover", "story"],
+        ["one", "level"],
+        ["score", "menu", "one"],
+        ["after", "story"],
+    ]);
+    navigation.noteLinkFollowed("score", "one", "hard");
+    show("one");
+    show("score");
+    expect(navigation.getStartOfGame(getPage("score"))).toMatchObject({
+        levelId: "hard",
+    });
+    expect(leave("score")).toBe("after");
+});
+
+test("at the end of the book, turning on from a level goes to the next page of the game", () => {
+    expect(openBook(withMenu.slice(0, -1)).turn("one", "two")).toBe("two");
+});
+
 test("turning on from the menu of a game at the end of the book stays there", () => {
     expect(openBook(withMenu.slice(0, -1)).turn("menu", "one")).toBe("menu");
 });

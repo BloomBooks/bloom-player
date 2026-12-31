@@ -2146,6 +2146,9 @@ export class BloomPlayerCore extends React.Component<IProps, IPlayerState> {
                 }
                 clearSoundLog();
                 reportPlaybackComplete({});
+            } else if (page.hasAttribute("data-activity")) {
+                // Autoplay shows every page of a game.
+                this.goToNextPage();
             } else {
                 this.slideNext();
             }

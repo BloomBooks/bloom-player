@@ -74,6 +74,15 @@ describe("the levels of a game", () => {
 });
 
 describe("numberLevelButtons", () => {
+    test("leaves the numbers alone on a menu that is in no game", () => {
+        const page = document.createElement("div");
+        page.innerHTML = '<i data-game-level="b" data-level-number="2"></i>';
+        numberLevelButtons(page);
+        expect(page.firstElementChild!.getAttribute("data-level-number")).toBe(
+            "2",
+        );
+    });
+
     test("gives each button the place of its level, and the first to one whose level is gone", () => {
         setGamesOfBook({
             game: {

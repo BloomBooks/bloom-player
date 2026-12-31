@@ -1,6 +1,7 @@
 import { setPagesOfBook } from "./shared/gamePageSettings";
 import {
     forgetChosenLevelUnlessOf,
+    getLevelOfPage,
     kGameAttribute,
     kLevelAttribute,
     kLevelNumberAttribute,
@@ -18,6 +19,7 @@ export function prepareGamesOfBook(book: HTMLElement, pages: HTMLElement[]) {
         pages.map((page) => ({
             id: page.id,
             game: page.getAttribute(kGameAttribute) ?? "",
+            level: getLevelOfPage(page)?.id ?? "",
         })),
     );
     pages.forEach(numberLevelButtons);
@@ -28,9 +30,21 @@ export function prepareGamesOfBook(book: HTMLElement, pages: HTMLElement[]) {
 export const isGame = (page: HTMLElement) =>
     !!page.getAttribute("data-activity");
 
+/** Whether the page has a button or a link to one of these pages. */
+export const leadsToOneOf = (page: HTMLElement, pages: HTMLElement[]) =>
+    Array.from(page.querySelectorAll('[data-href^="#"], [href^="#"]')).some(
+        (link) => {
+            const id = (link.getAttribute("data-href") ??
+                link.getAttribute("href"))!.slice(1);
+            return pages.some((one) => one.id === id);
+        },
+    );
+
 /**
- * The page from which the reader starts this game, of the pages that say that they are in it: the one with a button for
- * a level, or else the first of them. A page that is played is never it.
+ * The page from which the reader starts this game, of the pages that say that they are in it and come before the first one
+ * that is played: the last with a button for a level, or else the last with a button that leads further into the game.
+ * Undefined when there is none. An explanation without a button is not one: turning the page there leads into the game, so
+ * a reader who leaves the game for it would never get past the game.
  */
 export function findMenuOfGame(
     game: string,
@@ -39,14 +53,19 @@ export function findMenuOfGame(
     const pagesOfGame = pages.filter(
         (page) => page.getAttribute(kGameAttribute) === game,
     );
-    const withLevels = pagesOfGame.find(
-        (page) =>
-            !isGame(page) &&
+    const firstPlayed = pagesOfGame.findIndex(isGame);
+    const start = pagesOfGame.slice(0, Math.max(firstPlayed, 0)).reverse();
+    return (
+        start.find((page) =>
             page.querySelector(
                 `[${kLevelAttribute}], [${kLevelNumberAttribute}]`,
             ),
+        ) ??
+        start.find((page) =>
+            leadsToOneOf(
+                page,
+                pagesOfGame.slice(pagesOfGame.indexOf(page) + 1),
+            ),
+        )
     );
-    if (withLevels) return withLevels;
-    const first = pagesOfGame[0];
-    return first && !isGame(first) ? first : undefined;
 }

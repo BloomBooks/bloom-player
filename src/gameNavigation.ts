@@ -1,4 +1,4 @@
-import { findMenuOfGame, isGame } from "./gamesInBook";
+import { findMenuOfGame, isGame, leadsToOneOf } from "./gamesInBook";
 import { offersNext } from "./shared/gameButtonsPlace";
 import {
     getKeyOfGame,
@@ -43,22 +43,17 @@ export class GameNavigation {
     private getPageAfterTurnOn(from: number): number {
         const last = this.getLastOfRun(from);
         if (last === from || !this.leadsFurther(from, last)) return from + 1;
-        // At the end of the book there is nothing to go on to.
-        return last + 1 < this.pages.length ? last + 1 : from;
+        if (last + 1 < this.pages.length) return last + 1;
+        // At the end of the book there is nothing after the game. The reader stays on a menu, and goes from a page of the
+        // game to the next.
+        return isGame(this.pages[from]) ? from + 1 : from;
     }
 
     // Whether the page has a button that leads to a later page of its game, up to the one with the index `last`.
     private leadsFurther(index: number, last: number): boolean {
         const page = this.pages[index];
         if (isGame(page)) return offersNext(page);
-        const later = this.pages.slice(index + 1, last + 1);
-        return Array.from(
-            page.querySelectorAll('[data-href^="#"], [href^="#"]'),
-        ).some((link) => {
-            const id = (link.getAttribute("data-href") ??
-                link.getAttribute("href"))!.slice(1);
-            return later.some((one) => one.id === id);
-        });
+        return leadsToOneOf(page, this.pages.slice(index + 1, last + 1));
     }
 
     private getGame(index: number): string {
