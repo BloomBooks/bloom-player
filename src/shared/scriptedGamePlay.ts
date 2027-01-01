@@ -1,5 +1,5 @@
 import { chooseImages } from "./gameMedia";
-import { getOwnText, setImageOfRound, showValuesOnPage } from "./gameValues";
+import { getOwnText, showValuesOnPage } from "./gameValues";
 import { kGameExitButtonClass } from "./gameExitButton";
 import { getLanguageOfTextIn } from "./gamePageDirection";
 import {
@@ -177,6 +177,8 @@ export type TaskRow = {
     allowTries?: number;
     // true: the row stays in the author's table, but is not played.
     skip?: boolean;
+    // The item that the round takes from the Game Media page of its level (gameMedia.ts). Undefined: any.
+    media?: string;
 };
 
 export const kGameTasksAttribute = "data-game-tasks";
@@ -712,13 +714,9 @@ export class ScriptedPagePlay {
         );
         this.images = chooseImages(
             getLevelOfPage(this.page)?.mediaPage,
-            this.order.map((i) => this.rows[i] as { media?: string }),
-            shuffle,
+            this.order.map((i) => this.rows[i]),
+            Math.random,
         );
-        // So that none is late.
-        this.images.forEach((url) => {
-            if (url) new Image().src = url;
-        });
     }
 
     private get row(): TaskRow {
@@ -731,6 +729,9 @@ export class ScriptedPagePlay {
         this.triesUsed = 0;
         this.wrongTries = 0;
         this.startGameOfTask();
+        // So that it is not late.
+        const nextImage = this.images[taskNumber + 1];
+        if (nextImage) new Image().src = nextImage;
     }
 
     // What all the tasks of this play can give, not just those that are over.
@@ -764,12 +765,12 @@ export class ScriptedPagePlay {
                     .filter((n) => !isNaN(n));
                 return numbers.length ? Math.max(...numbers) : undefined;
             },
+            imageToRepeat: this.images[this.taskNumber],
         });
     }
 
     private startGameOfTask(): void {
         this.state = "playing";
-        setImageOfRound(this.page, this.images[this.taskNumber]);
         this.showValues();
         this.setUpButtonsForPlaying();
         this.restartVideos();

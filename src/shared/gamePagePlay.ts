@@ -499,7 +499,7 @@ export function showNextAndPlayAgain(
     page: HTMLElement,
     state = getStateShown(page),
 ) {
-    showFinishedButtons(
+    const row = showFinishedButtons(
         page,
         describeFinishedButtons(
             page,
@@ -508,8 +508,8 @@ export function showNextAndPlayAgain(
         ),
         state,
     );
-    const toPress = page.querySelector<HTMLElement>(
-        `.${kGameFinishedButtonsClass} .${
+    const toPress = row.querySelector<HTMLElement>(
+        `.${
             hasNextPage(page) ? kGameNextButtonClass : kGamePlayAgainButtonClass
         }`,
     );
@@ -537,17 +537,12 @@ function getStateShown(page: HTMLElement): ButtonsState {
 // Offers only Next, which does the action given: a page with several tasks shows it after each task
 // but the last.
 export function showNextButton(page: HTMLElement, action: () => void) {
-    showFinishedButtons(
+    const row = showFinishedButtons(
         page,
         [describeNextButton(page, action)],
         getStateShown(page),
     );
-    getAttentionWhenQuiet(
-        page,
-        page.querySelector<HTMLElement>(
-            `.${kGameFinishedButtonsClass} .${kGameNextButtonClass}`,
-        )!,
-    );
+    getAttentionWhenQuiet(page, row.firstElementChild as HTMLElement);
 }
 
 type FinishedButton = { className: string; words: string; action: () => void };
@@ -601,12 +596,12 @@ export function makePictureOfFinishedButtons(page: HTMLElement): HTMLElement {
 }
 
 // Hides Check, Try Again and Show Answer, and puts these buttons in one row, so that their words never overlap: where the author has put the buttons, or where
-// Check was, at the edge of the page where the template puts its buttons.
+// Check was, at the edge of the page where the template puts its buttons. Returns the row.
 function showFinishedButtons(
     page: HTMLElement,
     buttons: FinishedButton[],
     state: ButtonsState,
-) {
+): HTMLElement {
     removeWhatFinishingAdded(page);
     setWrapperClass(page, kGamePageFinishedClass, true);
     const row = makeRowOfButtons(page, buttons);
@@ -623,6 +618,7 @@ function showFinishedButtons(
         page.appendChild(row);
     }
     holdGameButtons(page);
+    return row;
 }
 
 function showScoreOnItsPages(scoreName: string) {

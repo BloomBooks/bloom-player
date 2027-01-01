@@ -1,3 +1,10 @@
+import { fullUrl } from "./bookLoader";
+import {
+    GameMediaItem,
+    kGameMediaPageClass,
+    readGameMediaPage,
+    setGameMedia,
+} from "./shared/gameMedia";
 import { setPagesOfBook } from "./shared/gamePageSettings";
 import {
     forgetChosenLevelUnlessOf,
@@ -10,6 +17,18 @@ import {
     setGamesOfBook,
     writeScriptsOnPages,
 } from "./shared/gamesOfBook";
+
+/** Takes the Game Media pages out of a book that opens, because readers never see them, and gives what they hold to the shared code that plays the games. */
+export function takeOutGameMediaPages(book: HTMLElement, urlPrefix: string) {
+    const sets: Record<string, GameMediaItem[]> = {};
+    book.querySelectorAll(`.${kGameMediaPageClass}`).forEach((page) => {
+        sets[page.id] = readGameMediaPage(page, (src) =>
+            fullUrl(src, urlPrefix),
+        );
+        page.remove();
+    });
+    setGameMedia(sets);
+}
 
 /** Gives the games of a book that opens to the shared code that plays them, and makes the pages ready for it. */
 export function prepareGamesOfBook(book: HTMLElement, pages: HTMLElement[]) {

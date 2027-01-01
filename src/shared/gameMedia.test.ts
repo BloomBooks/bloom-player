@@ -4,7 +4,8 @@ import { chooseImages, readGameMediaPage, setGameMedia } from "./gameMedia";
 // The images that the rounds of a game take from a Game Media page.
 
 afterEach(() => setGameMedia({}));
-const asItIs = <T>(list: T[]) => list;
+// Leaves a shuffled list in its order.
+const inOrder = () => 0.999;
 
 test("a page gives the image of each row, also when publishing made it a background", () => {
     const page = document.createElement("div");
@@ -23,18 +24,18 @@ test("a round gets the image that it names, and the others get each image once b
     setGameMedia({
         p: [{ id: "a", image: "A" }, { id: "b", image: "B" }, { id: "none" }],
     });
-    expect(chooseImages("p", [{ media: "b" }, {}, {}, {}, {}], asItIs)).toEqual(
-        ["B", "A", "B", "A", "B"],
-    );
+    expect(
+        chooseImages("p", [{ media: "b" }, {}, {}, {}, {}], inOrder),
+    ).toEqual(["B", "A", "B", "A", "B"]);
     // A row that is gone, or has no image, is as good as none.
-    expect(chooseImages("p", [{ media: "none" }], asItIs)).toEqual(["A"]);
+    expect(chooseImages("p", [{ media: "none" }], inOrder)).toEqual(["A"]);
 });
 
 test("an image that a later round names is not used up by an earlier one", () => {
     setGameMedia({
         p: ["A", "B", "C"].map((name) => ({ id: name, image: name })),
     });
-    expect(chooseImages("p", [{}, {}, { media: "A" }, {}], asItIs)).toEqual([
+    expect(chooseImages("p", [{}, {}, { media: "A" }, {}], inOrder)).toEqual([
         "B",
         "C",
         "A",
@@ -45,7 +46,7 @@ test("an image that a later round names is not used up by an earlier one", () =>
 test.each([undefined, "gone"])(
     "with the set %s, the rounds keep the image of the page",
     (set) => {
-        expect(chooseImages(set, [{ media: "a" }], asItIs)).toEqual([
+        expect(chooseImages(set, [{ media: "a" }], inOrder)).toEqual([
             undefined,
         ]);
     },
