@@ -769,9 +769,9 @@ export class ScriptedPagePlay {
             },
             // What the round counts, and not the stars of a score.
             getImage: (name) =>
-                getOwnText(row, name) === undefined
-                    ? undefined
-                    : this.images[this.taskNumber],
+                getOwnText(values, name) === undefined
+                    ? this.images[this.taskNumber]
+                    : undefined,
         });
     }
 

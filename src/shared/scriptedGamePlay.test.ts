@@ -374,7 +374,8 @@ test("the image of a round takes the place of a picture that repeats a value of 
                 {
                     id: "l",
                     mediaPage: "media",
-                    rounds: [{ values: { count: 2 } }],
+                    // A round can have a value with a name that the game uses too. The game's comes first.
+                    rounds: [{ values: { count: 2, round: 2 } }],
                 },
             ],
         },
@@ -384,7 +385,7 @@ test("the image of a round takes the place of a picture that repeats a value of 
             "data-game": "g",
             "data-played-by-script": "true",
         });
-        const names = ["count", "rounds", "total"];
+        const names = ["count", "round", "rounds", "total"];
         names.forEach((name) =>
             page.insertAdjacentHTML(
                 "beforeend",
@@ -410,7 +411,7 @@ test("the image of a round takes the place of a picture that repeats a value of 
                         element.querySelector(".repeated-pictures")!.innerHTML,
                     )![0],
             ),
-        ).toEqual(["lion.png", "star.svg", "star.svg"]);
+        ).toEqual(["lion.png", "star.svg", "star.svg", "star.svg"]);
     } finally {
         setGameMedia({});
         setGamesOfBook({});
