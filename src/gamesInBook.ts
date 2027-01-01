@@ -18,15 +18,23 @@ import {
     writeScriptsOnPages,
 } from "./shared/gamesOfBook";
 
-/** Takes the Game Media pages out of a book that opens, because readers never see them, and gives what they hold to the shared code that plays the games. */
-export function takeOutGameMediaPages(book: HTMLElement, urlPrefix: string) {
+/**
+ * Takes the pages that readers never see out of a book that opens, so that nothing counts them, and gives what the Game Media
+ * pages among them hold to the shared code that plays the games. A page of a kind that this player does not know is taken out
+ * too: a later Bloom can add kinds, and readers must not see those either.
+ */
+export function takeOutHiddenPages(book: HTMLElement, urlPrefix: string) {
     const sets: Record<string, GameMediaItem[]> = {};
-    book.querySelectorAll(`.${kGameMediaPageClass}`).forEach((page) => {
-        sets[page.id] = readGameMediaPage(page, (src) =>
-            fullUrl(src, urlPrefix),
-        );
-        page.remove();
-    });
+    book.querySelectorAll(".bloom-page.bloom-hide-in-player").forEach(
+        (page) => {
+            if (page.classList.contains(kGameMediaPageClass)) {
+                sets[page.id] = readGameMediaPage(page, (src) =>
+                    fullUrl(src, urlPrefix),
+                );
+            }
+            page.remove();
+        },
+    );
     setGameMedia(sets);
 }
 

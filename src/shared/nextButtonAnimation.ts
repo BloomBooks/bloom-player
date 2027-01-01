@@ -15,13 +15,14 @@ const kLookMs = 200;
 // How long there must be silence after something spoke. There are gaps between the sentences of a narration.
 const kSilenceMs = 800;
 
-// Music goes on for as long as the page shows, and so does a video that starts again at its end.
+// Background music goes on for as long as the page shows (music.ts starts it again at its end), and so does a video that loops.
 const isAnythingToFollow = (doc: Document): boolean =>
     Array.from(doc.querySelectorAll<HTMLMediaElement>("audio, video")).some(
         (media) =>
             !media.paused &&
             !media.ended &&
             !media.loop &&
+            media.id !== "music-player" &&
             !media.hasAttribute(kSoundEffectAttribute),
     );
 

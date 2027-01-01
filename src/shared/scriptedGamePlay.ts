@@ -767,7 +767,11 @@ export class ScriptedPagePlay {
                     .filter((n) => !isNaN(n));
                 return numbers.length ? Math.max(...numbers) : undefined;
             },
-            imageToRepeat: this.images[this.taskNumber],
+            // What the round counts, and not the stars of a score.
+            getImage: (name) =>
+                getOwnText(row, name) === undefined
+                    ? undefined
+                    : this.images[this.taskNumber],
         });
     }
 

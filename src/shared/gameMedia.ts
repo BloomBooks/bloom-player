@@ -1,6 +1,7 @@
-// The sets of images that the Game Media Pages of a book hold, for the rounds of a game to take from. A level names a set by the id of its page, and
+// The sets of images that the Game Media pages of a book hold, for the rounds of a game to take from. A level names a set by the id of its page, and
 // a round names an item of the set, or takes any. The host reads the pages before it takes them out of the book, because readers never see them.
 
+import { DomHelper } from "../utilities/domHelper";
 import { shuffleEvenly } from "./optionShuffling";
 
 export const kGameMediaPageClass = "bloom-game-media-page";
@@ -15,21 +16,21 @@ export function setGameMedia(newSets: Record<string, GameMediaItem[]>) {
     sets = newSets;
 }
 
-/** What a Game Media Page holds. getUrl makes a URL of what the page says. */
+/** What a Game Media page holds. getUrl makes a URL of what the page says. */
 export function readGameMediaPage(
     page: Element,
     getUrl: (src: string) => string,
 ): GameMediaItem[] {
     return Array.from(page.querySelectorAll("[data-game-media-id]")).map(
         (cell) => {
-            // Publishing makes most images a background. The name of a file can have parentheses.
-            const background = /background-image:\s*url\((["']?)(.*?)\1\)/.exec(
-                cell
-                    .querySelector("[style*='background-image']")
-                    ?.getAttribute("style") ?? "",
-            )?.[2];
+            // Publishing makes most images a background.
             const src =
-                cell.querySelector("img")?.getAttribute("src") ?? background;
+                cell.querySelector("img")?.getAttribute("src") ??
+                DomHelper.getActualUrlFromCSSPropertyValue(
+                    cell
+                        .querySelector("[style*='background-image']")
+                        ?.getAttribute("style") ?? "",
+                );
             return {
                 id: cell.getAttribute("data-game-media-id")!,
                 image:

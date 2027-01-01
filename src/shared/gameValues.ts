@@ -14,8 +14,8 @@ export type GameValues = {
     getText: (name: string, language: string) => string | undefined;
     // The largest that the value gets, on this page. Undefined: not known, or the value is no number.
     getLargest: (name: string) => number | undefined;
-    // The URL of an image to repeat in place of the page's own. The stars of a score stay as they are.
-    imageToRepeat?: string;
+    // The URL of the image to repeat for this value in place of the page's own. Undefined: the page's own.
+    getImage?: (name: string) => string | undefined;
 };
 
 /** The value of this name, as text. Not what every object has, such as "constructor". */
@@ -68,7 +68,7 @@ function repeatByValue(element: HTMLElement, values: GameValues): void {
     const getNumber = (name: string) => Number(values.getText(name, "")) || 0;
     const name = element.getAttribute(kRepeatAttribute)!;
     const of = element.getAttribute(kRepeatOfAttribute);
-    const image = kWholes[name] ? undefined : values.imageToRepeat;
+    const image = values.getImage?.(name);
     let count = getNumber(name);
     if (!of) {
         showRepeatedPicture(

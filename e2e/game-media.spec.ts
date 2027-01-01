@@ -61,7 +61,7 @@ test("each round shows its image of the Game Media page, which is not a page for
         ],
         [
             `</body>`,
-            `<div class="bloom-page bloom-game-media-page" id="animals" data-game="g">${row("cow", "cow.png")}${row("dog", "dog.png")}</div></body>`,
+            `<div class="bloom-page bloom-hide-in-player bloom-game-media-page" id="animals" data-game="g">${row("cow", "cow.png")}${row("dog", "dog.png")}</div></body>`,
         ],
     ]);
     await expect(page.locator("#animals")).toHaveCount(0);

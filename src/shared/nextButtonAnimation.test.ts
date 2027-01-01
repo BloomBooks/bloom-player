@@ -49,21 +49,18 @@ const movingAfter = (ms: number) => {
     vi.advanceTimersByTime(ms);
     return moving.map((e) => e.className.replace("game-button ", ""));
 };
-const addSound = (isLooping = false) => {
+const addSound = () => {
     const sound = document.createElement("audio");
-    let isPaused = false;
-    Object.defineProperty(sound, "paused", { get: () => isPaused });
-    sound.loop = isLooping;
+    Object.defineProperty(sound, "paused", { value: false });
     page.append(sound);
-    return () => (isPaused = true);
+    return sound;
 };
 
 test("Next moves soon after a right answer, also during its sound and music", () => {
     play();
     expect(movingAfter(5000)).toEqual([]);
-    addSound(); // the sound of the answer
-    page.querySelector("audio")!.setAttribute(kSoundEffectAttribute, "");
-    addSound(true); // music
+    addSound().setAttribute(kSoundEffectAttribute, ""); // the sound of the answer
+    addSound().id = "music-player"; // starts again at its end without being a loop
     recordRightAnswer(page);
     expect(movingAfter(200)).toEqual(["game-next-button"]);
 });
@@ -72,10 +69,10 @@ test("Next rests while something speaks, and moves again a moment after", () => 
     play();
     recordRightAnswer(page);
     expect(movingAfter(200)).toEqual(["game-next-button"]);
-    const endNarration = addSound();
+    const narration = addSound();
     expect(movingAfter(200)).toEqual([]);
     expect(movingAfter(5000)).toEqual([]);
-    endNarration();
+    narration.remove();
     expect(movingAfter(600)).toEqual([]);
     expect(movingAfter(200)).toEqual(["game-next-button"]);
 });
