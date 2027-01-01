@@ -44,6 +44,7 @@ import {
     stopPlayingGamePage,
 } from "./gamePagePlay";
 import { setCheckButtonEnabled } from "./checkButton";
+import { kSoundEffectAttribute } from "./nextButtonAnimation";
 import {
     getShownPlaceOf,
     getThingsInDrawersInOrder,
@@ -2197,6 +2198,8 @@ function playSound(
         // so the audio element doesn't have the right context to interpret the relative URL.
         someElt.append(audio);
     }
+
+    audio.setAttribute(kSoundEffectAttribute, "");
 
     let finished = false;
     const finish = () => {

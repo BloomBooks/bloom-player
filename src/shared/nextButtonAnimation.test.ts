@@ -7,6 +7,7 @@ import {
     startPlayingGamePage,
     stopPlayingGamePage,
 } from "./gamePagePlay";
+import { kSoundEffectAttribute } from "./nextButtonAnimation";
 
 // When Next, or Play again, asks for attention. e2e/next-button-animation.spec.ts sees it move.
 
@@ -48,29 +49,32 @@ const movingAfter = (ms: number) => {
     vi.advanceTimersByTime(ms);
     return moving.map((e) => e.className.replace("game-button ", ""));
 };
-const addSound = (isLooping = false) => {
+const addSound = () => {
     const sound = document.createElement("audio");
-    let isPaused = false;
-    Object.defineProperty(sound, "paused", { get: () => isPaused });
-    sound.loop = isLooping;
+    Object.defineProperty(sound, "paused", { value: false });
     page.append(sound);
-    return () => (isPaused = true);
+    return sound;
 };
 
-test("Next moves after a right answer, a moment after everything is quiet", () => {
+test("Next moves soon after a right answer, also during its sound and music", () => {
     play();
     expect(movingAfter(5000)).toEqual([]);
-    const endSound = addSound();
-    addSound(true); // music
+    addSound().setAttribute(kSoundEffectAttribute, ""); // the sound of the answer
+    addSound().id = "music-player"; // starts again at its end without being a loop
     recordRightAnswer(page);
-    expect(movingAfter(10000)).toEqual([]);
-    endSound();
-    expect(movingAfter(400)).toEqual([]);
-    // Narration comes after the sound.
-    const endNarration = addSound();
-    expect(movingAfter(3000)).toEqual([]);
-    endNarration();
-    expect(movingAfter(1000)).toEqual(["game-next-button"]);
+    expect(movingAfter(200)).toEqual(["game-next-button"]);
+});
+
+test("Next rests while something speaks, and moves again a moment after", () => {
+    play();
+    recordRightAnswer(page);
+    expect(movingAfter(200)).toEqual(["game-next-button"]);
+    const narration = addSound();
+    expect(movingAfter(200)).toEqual([]);
+    expect(movingAfter(5000)).toEqual([]);
+    narration.remove();
+    expect(movingAfter(600)).toEqual([]);
+    expect(movingAfter(200)).toEqual(["game-next-button"]);
 });
 
 test("nothing moves while a try is left, and Next does when the last is used up, or the answer was shown", () => {
@@ -86,10 +90,14 @@ test("nothing moves while a try is left, and Next does when the last is used up,
     expect(movingAfter(1000)).toEqual(["game-next-button"]);
 });
 
-test("nothing moves between the tasks of a page", () => {
+test("Next moves between the rounds of a page too, and stops when the next round begins", () => {
     play();
+    const next = () =>
+        page.querySelector<HTMLElement>(".game-next-button")!.click();
     showNextButton(page, () => {});
-    expect(movingAfter(5000)).toEqual([]);
+    expect(movingAfter(3000)).toEqual(["game-next-button"]);
+    next();
+    expect(movingAfter(3000)).toEqual([]);
 });
 
 test("on the last page of the book Play again moves, unless the page names one to go to", () => {

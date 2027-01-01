@@ -1,3 +1,4 @@
+import { chooseImages } from "./gameMedia";
 import { getOwnText, showValuesOnPage } from "./gameValues";
 import { kGameExitButtonClass } from "./gameExitButton";
 import { getLanguageOfTextIn } from "./gamePageDirection";
@@ -14,9 +15,9 @@ import {
     reportScoreToHost,
     setReportPieceDropped,
     showCorrectOrWrongItems,
-    shuffle,
     stopVideosOfHost,
 } from "./dragActivityRuntime";
+import { shuffleEvenly } from "./optionShuffling";
 import { setCheckButtonEnabled } from "./checkButton";
 import { holdGameButtons } from "./doubleTap";
 import { startGettingAttention } from "./getAttention";
@@ -176,6 +177,8 @@ export type TaskRow = {
     allowTries?: number;
     // true: the row stays in the author's table, but is not played.
     skip?: boolean;
+    // The item that the round takes from the Game Media page of its level (gameMedia.ts). Undefined: any.
+    media?: string;
 };
 
 export const kGameTasksAttribute = "data-game-tasks";
@@ -459,6 +462,8 @@ export class ScriptedPagePlay {
     private readonly showCheckButton: boolean;
     // The rows that play, by their numbers in the table, in the order in which they do.
     private order: number[] = [];
+    // The image of each round in that order, where the level takes them from a set.
+    private images: (string | undefined)[] = [];
     // The language of the texts of those rows.
     private language = "";
     private taskNumber = 0;
@@ -702,10 +707,17 @@ export class ScriptedPagePlay {
             .map((_, i) => i)
             .filter((i) => this.canPlay(this.rows[i]));
         const order =
-            this.rawSettings.shuffleTasks === true ? shuffle(played) : played;
+            this.rawSettings.shuffleTasks === true
+                ? shuffleEvenly(played, Math.random)
+                : played;
         this.order = order.slice(
             0,
             this.rawSettings.stopAfterTasks as number | undefined,
+        );
+        this.images = chooseImages(
+            getLevelOfPage(this.page)?.mediaPage,
+            this.order.map((i) => this.rows[i]),
+            Math.random,
         );
     }
 
@@ -719,6 +731,9 @@ export class ScriptedPagePlay {
         this.triesUsed = 0;
         this.wrongTries = 0;
         this.startGameOfTask();
+        // So that it is not late.
+        const nextImage = this.images[taskNumber + 1];
+        if (nextImage) new Image().src = nextImage;
     }
 
     // What all the tasks of this play can give, not just those that are over.
@@ -752,6 +767,11 @@ export class ScriptedPagePlay {
                     .filter((n) => !isNaN(n));
                 return numbers.length ? Math.max(...numbers) : undefined;
             },
+            // What the round counts, and not the stars of a score.
+            getImage: (name) =>
+                getOwnText(values, name) === undefined
+                    ? this.images[this.taskNumber]
+                    : undefined,
         });
     }
 

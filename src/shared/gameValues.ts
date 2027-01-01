@@ -14,6 +14,8 @@ export type GameValues = {
     getText: (name: string, language: string) => string | undefined;
     // The largest that the value gets, on this page. Undefined: not known, or the value is no number.
     getLargest: (name: string) => number | undefined;
+    // The URL of the image to repeat for this value in place of the page's own. Undefined: the page's own.
+    getImage?: (name: string) => string | undefined;
 };
 
 /** The value of this name, as text. Not what every object has, such as "constructor". */
@@ -66,6 +68,7 @@ function repeatByValue(element: HTMLElement, values: GameValues): void {
     const getNumber = (name: string) => Number(values.getText(name, "")) || 0;
     const name = element.getAttribute(kRepeatAttribute)!;
     const of = element.getAttribute(kRepeatOfAttribute);
+    const image = values.getImage?.(name);
     let count = getNumber(name);
     if (!of) {
         showRepeatedPicture(
@@ -73,6 +76,7 @@ function repeatByValue(element: HTMLElement, values: GameValues): void {
             count,
             undefined,
             Math.max(count, values.getLargest(name) ?? 0),
+            image,
         );
         return;
     }
@@ -86,12 +90,13 @@ function repeatByValue(element: HTMLElement, values: GameValues): void {
         const part = most ? Math.floor((count / most) * whole) : 0;
         count = count > 0 ? Math.max(part, 1) : 0;
     }
-    showRepeatedPicture(element, count, whole, whole);
+    showRepeatedPicture(element, count, whole, whole, image);
 }
 
 /**
  * Show the picture of the element this many times in the element's box, with more of them, faded, up to
- * `whole` if that is given. `largest` is the number for which there must be room. Bloom calls this too, for the
+ * `whole` if that is given. `largest` is the number for which there must be room. `image` is the URL of
+ * one to show in place of the element's own. Bloom calls this too, for the
  * page being edited. What it adds has the class bloom-ui, so it is not saved.
  */
 export function showRepeatedPicture(
@@ -99,6 +104,7 @@ export function showRepeatedPicture(
     count: number,
     whole: number | undefined,
     largest: number,
+    image?: string,
 ): void {
     const doc = element.ownerDocument;
     if (!doc.getElementById(kStylesId)) {
@@ -117,7 +123,7 @@ export function showRepeatedPicture(
     }
     const width = element.clientWidth;
     const height = element.clientHeight;
-    const picture = findPicture(element);
+    const picture = image ? `url("${image}")` : findPicture(element);
     const shown = element.querySelector<HTMLElement>(
         `:scope > .${kPicturesClass}`,
     );

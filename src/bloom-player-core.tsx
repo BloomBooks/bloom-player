@@ -103,7 +103,7 @@ import {
     startScoreOfGameAgain,
 } from "./shared/gamePagePlay";
 import { showValuesOnPage } from "./shared/gameValues";
-import { prepareGamesOfBook } from "./gamesInBook";
+import { prepareGamesOfBook, takeOutHiddenPages } from "./gamesInBook";
 import { GameNavigation } from "./gameNavigation";
 import {
     chooseLevel,
@@ -998,6 +998,8 @@ export class BloomPlayerCore extends React.Component<IProps, IPlayerState> {
         const swiperContent: string[] = [];
         const pagesInSwiper: HTMLElement[] = [];
         if (isNewBook) {
+            // First, so that nothing below counts them.
+            takeOutHiddenPages(this.htmlElement, this.urlPrefix);
             prepareGamesOfBook(this.htmlElement, this.getPagesOfBook());
             this.bookInfo.totalNumberedPages = 0;
             this.bookInfo.questionCount = 0;

@@ -45,6 +45,8 @@ import {
     setGoToPage,
     startPlayingGamePage,
 } from "./gamePagePlay";
+import { setGameMedia } from "./gameMedia";
+import { setGamesOfBook } from "./gamesOfBook";
 
 // Playing a scripted game page (design.md §3 and §4), with small scripts made here.
 
@@ -229,6 +231,28 @@ describe("the table of tasks", () => {
         ).toEqual([{ n: 2 }, { n: 3 }]);
     });
 
+    test.each([
+        // These numbers leave every row in its place. Shuffling again until the order differs would use the zeros after them.
+        ["the author's own", [0.999, 0.999, 0.999], [1, 2, 3, 4]],
+        ["another", [], [2, 3, 4, 1]],
+    ])(
+        "shuffled rounds come in the order that is drawn: %s",
+        async (_, firstNumbers, expected) => {
+            const random = vi.spyOn(Math, "random").mockReturnValue(0);
+            firstNumbers.forEach((n) => random.mockReturnValueOnce(n));
+            try {
+                expect(
+                    await playToFinish({
+                        "data-game-tasks": JSON.stringify(fourTasks),
+                        "data-game-settings": '{"shuffleTasks":true}',
+                    }),
+                ).toEqual(expected.map((n) => ({ n })));
+            } finally {
+                random.mockRestore();
+            }
+        },
+    );
+
     test("stopAfterTasks of more rows than there are plays them all", async () => {
         expect(
             await playToFinish({
@@ -340,6 +364,58 @@ test("a repeated picture leaves room for the largest number of the rounds that a
     startPlay(page, makeScript(needs).module, () => "es");
     const picture = repeated.querySelector<HTMLElement>("[style*='star.svg']")!;
     expect(picture.style.width).toBe("45px");
+});
+
+test("the image of a round takes the place of a picture that repeats a value of the round, and of no other", () => {
+    setGameMedia({ media: [{ id: "lion", image: "lion.png" }] });
+    setGamesOfBook({
+        g: {
+            levels: [
+                {
+                    id: "l",
+                    mediaPage: "media",
+                    // A round can have a value with a name that the game uses too. The game's comes first.
+                    rounds: [{ values: { count: 2, round: 2 } }],
+                },
+            ],
+        },
+    });
+    try {
+        const page = makePage({
+            "data-game": "g",
+            "data-played-by-script": "true",
+        });
+        const names = ["count", "round", "rounds", "total"];
+        names.forEach((name) =>
+            page.insertAdjacentHTML(
+                "beforeend",
+                `<div data-repeat="${name}"><div class="bloom-imageContainer" data-background="star.svg"></div></div>`,
+            ),
+        );
+        const repeated = Array.from(
+            page.querySelectorAll<HTMLElement>("[data-repeat]"),
+        );
+        repeated.forEach((element) => {
+            vi.spyOn(element, "clientWidth", "get").mockReturnValue(90);
+            vi.spyOn(element, "clientHeight", "get").mockReturnValue(45);
+        });
+        const needs: WhatGameNeeds = {
+            ...needsCheck,
+            expectTaskValues: { count: "number" },
+        };
+        startPlay(page, makeScript(needs).module);
+        expect(
+            repeated.map(
+                (element) =>
+                    /lion\.png|star\.svg/.exec(
+                        element.querySelector(".repeated-pictures")!.innerHTML,
+                    )![0],
+            ),
+        ).toEqual(["lion.png", "star.svg", "star.svg", "star.svg"]);
+    } finally {
+        setGameMedia({});
+        setGamesOfBook({});
+    }
 });
 
 describe("the language of the words in the rounds", () => {

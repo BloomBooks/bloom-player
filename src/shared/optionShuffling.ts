@@ -94,6 +94,7 @@ export function drawPlacesForOptions(
     return authored;
 }
 
+/** A copy of the items in which every order is as likely, also the one that they have. (shuffle in dragActivityRuntime.ts moves as many of them as it can.) */
 export function shuffleEvenly<T>(items: T[], random: () => number): T[] {
     const result = items.slice();
     for (let i = result.length - 1; i > 0; i--) {

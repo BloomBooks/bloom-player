@@ -1,3 +1,10 @@
+import { fullUrl } from "./bookLoader";
+import {
+    GameMediaItem,
+    kGameMediaPageClass,
+    readGameMediaPage,
+    setGameMedia,
+} from "./shared/gameMedia";
 import { setPagesOfBook } from "./shared/gamePageSettings";
 import {
     forgetChosenLevelUnlessOf,
@@ -10,6 +17,26 @@ import {
     setGamesOfBook,
     writeScriptsOnPages,
 } from "./shared/gamesOfBook";
+
+/**
+ * Takes the pages that readers never see out of a book that opens, so that nothing counts them, and gives what the Game Media
+ * pages among them hold to the shared code that plays the games. A page of a kind that this player does not know is taken out
+ * too: a later Bloom can add kinds, and readers must not see those either.
+ */
+export function takeOutHiddenPages(book: HTMLElement, urlPrefix: string) {
+    const sets: Record<string, GameMediaItem[]> = {};
+    book.querySelectorAll(".bloom-page.bloom-hide-in-player").forEach(
+        (page) => {
+            if (page.classList.contains(kGameMediaPageClass)) {
+                sets[page.id] = readGameMediaPage(page, (src) =>
+                    fullUrl(src, urlPrefix),
+                );
+            }
+            page.remove();
+        },
+    );
+    setGameMedia(sets);
+}
 
 /** Gives the games of a book that opens to the shared code that plays them, and makes the pages ready for it. */
 export function prepareGamesOfBook(book: HTMLElement, pages: HTMLElement[]) {
