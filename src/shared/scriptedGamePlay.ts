@@ -15,9 +15,9 @@ import {
     reportScoreToHost,
     setReportPieceDropped,
     showCorrectOrWrongItems,
-    shuffle,
     stopVideosOfHost,
 } from "./dragActivityRuntime";
+import { shuffleEvenly } from "./optionShuffling";
 import { setCheckButtonEnabled } from "./checkButton";
 import { holdGameButtons } from "./doubleTap";
 import { startGettingAttention } from "./getAttention";
@@ -707,7 +707,9 @@ export class ScriptedPagePlay {
             .map((_, i) => i)
             .filter((i) => this.canPlay(this.rows[i]));
         const order =
-            this.rawSettings.shuffleTasks === true ? shuffle(played) : played;
+            this.rawSettings.shuffleTasks === true
+                ? shuffleEvenly(played, Math.random)
+                : played;
         this.order = order.slice(
             0,
             this.rawSettings.stopAfterTasks as number | undefined,

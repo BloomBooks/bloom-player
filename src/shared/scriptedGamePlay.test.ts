@@ -229,6 +229,28 @@ describe("the table of tasks", () => {
         ).toEqual([{ n: 2 }, { n: 3 }]);
     });
 
+    test.each([
+        // These numbers leave every row in its place. Shuffling again until the order differs would use the zeros after them.
+        ["the author's own", [0.999, 0.999, 0.999], [1, 2, 3, 4]],
+        ["another", [], [2, 3, 4, 1]],
+    ])(
+        "shuffled rounds come in the order that is drawn: %s",
+        async (_, firstNumbers, expected) => {
+            const random = vi.spyOn(Math, "random").mockReturnValue(0);
+            firstNumbers.forEach((n) => random.mockReturnValueOnce(n));
+            try {
+                expect(
+                    await playToFinish({
+                        "data-game-tasks": JSON.stringify(fourTasks),
+                        "data-game-settings": '{"shuffleTasks":true}',
+                    }),
+                ).toEqual(expected.map((n) => ({ n })));
+            } finally {
+                random.mockRestore();
+            }
+        },
+    );
+
     test("stopAfterTasks of more rows than there are plays them all", async () => {
         expect(
             await playToFinish({
