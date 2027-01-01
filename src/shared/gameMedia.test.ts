@@ -10,11 +10,11 @@ test("a page gives the image of each row, also when publishing made it a backgro
     const page = document.createElement("div");
     page.innerHTML = `
         <div data-game-media-id="img"><img src="cow.png"></div><div>cow</div>
-        <div data-game-media-id="background"><div style="background-image:url('dog.png')"></div></div>
+        <div data-game-media-id="background"><div style="background-image:url('dog%20(1).png')"></div></div>
         <div data-game-media-id="empty"><img src="placeHolder.png"></div>`;
     expect(readGameMediaPage(page, (src) => "book/" + src)).toEqual([
         { id: "img", image: "book/cow.png" },
-        { id: "background", image: "book/dog.png" },
+        { id: "background", image: "book/dog%20(1).png" },
         { id: "empty", image: undefined },
     ]);
 });

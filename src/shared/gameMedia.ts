@@ -20,17 +20,17 @@ export function readGameMediaPage(
 ): GameMediaItem[] {
     return Array.from(page.querySelectorAll("[data-game-media-id]")).map(
         (cell) => {
-            // Publishing makes most images a background.
+            // Publishing makes most images a background. The name of a file can have parentheses.
             const background = Array.from(
-                cell.querySelectorAll<HTMLElement>(
-                    "[style*='background-image']",
-                ),
+                cell.querySelectorAll("[style*='background-image']"),
             )
-                .concat(cell as HTMLElement)
+                .concat(cell)
                 .map((e) =>
-                    /url\(["']?(.*?)["']?\)/.exec(e.style.backgroundImage),
+                    /background-image:\s*url\((["']?)(.*?)\1\)/.exec(
+                        e.getAttribute("style") ?? "",
+                    ),
                 )
-                .find((match) => match)?.[1];
+                .find((match) => match)?.[2];
             const src =
                 cell.querySelector("img")?.getAttribute("src") ?? background;
             return {
