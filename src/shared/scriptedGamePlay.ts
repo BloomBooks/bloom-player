@@ -1,4 +1,5 @@
-import { getOwnText, showValuesOnPage } from "./gameValues";
+import { chooseImages } from "./gameMedia";
+import { getOwnText, setImageOfRound, showValuesOnPage } from "./gameValues";
 import { kGameExitButtonClass } from "./gameExitButton";
 import { getLanguageOfTextIn } from "./gamePageDirection";
 import {
@@ -459,6 +460,8 @@ export class ScriptedPagePlay {
     private readonly showCheckButton: boolean;
     // The rows that play, by their numbers in the table, in the order in which they do.
     private order: number[] = [];
+    // The image of each round in that order, where the level takes them from a set.
+    private images: (string | undefined)[] = [];
     // The language of the texts of those rows.
     private language = "";
     private taskNumber = 0;
@@ -707,6 +710,15 @@ export class ScriptedPagePlay {
             0,
             this.rawSettings.stopAfterTasks as number | undefined,
         );
+        this.images = chooseImages(
+            getLevelOfPage(this.page)?.mediaPage,
+            this.order.map((i) => this.rows[i] as { media?: string }),
+            shuffle,
+        );
+        // So that none is late.
+        this.images.forEach((url) => {
+            if (url) new Image().src = url;
+        });
     }
 
     private get row(): TaskRow {
@@ -757,6 +769,7 @@ export class ScriptedPagePlay {
 
     private startGameOfTask(): void {
         this.state = "playing";
+        setImageOfRound(this.page, this.images[this.taskNumber]);
         this.showValues();
         this.setUpButtonsForPlaying();
         this.restartVideos();

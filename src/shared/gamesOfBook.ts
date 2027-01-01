@@ -42,6 +42,8 @@ export type LevelOfGame = {
     shuffleRounds?: boolean;
     // Undefined: all rounds are played.
     stopAfterRounds?: number;
+    // The id of the page from which the rounds take their images (gameMedia.ts).
+    mediaPage?: string;
 };
 // By the ids of the games.
 export type GamesOfBook = Record<string, GameOfBook>;

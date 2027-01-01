@@ -40,6 +40,20 @@ const kWholes: Record<string, string> = {
 // The text as the author wrote it, for each text that has been filled in.
 const authoredTexts = new WeakMap<Text, string>();
 
+// What a repeated image shows in this round in place of its own.
+const imagesOfRound = new WeakMap<HTMLElement, string>();
+
+/** Use this image for what the round repeats, or with undefined the page's own. The stars of a score stay. Call showValuesOnPage after it. */
+export function setImageOfRound(page: HTMLElement, url: string | undefined) {
+    page.querySelectorAll<HTMLElement>(`[${kRepeatAttribute}]`).forEach(
+        (element) => {
+            if (kWholes[element.getAttribute(kRepeatAttribute)!]) return;
+            if (url) imagesOfRound.set(element, url);
+            else imagesOfRound.delete(element);
+        },
+    );
+}
+
 /** Show the values in the texts and pictures of the page. It can be called again when they change. */
 export function showValuesOnPage(page: HTMLElement, values: GameValues): void {
     page.querySelectorAll<HTMLElement>(".bloom-editable").forEach((box) => {
@@ -155,6 +169,8 @@ export function showRepeatedPicture(
 
 // The picture, as a CSS background. Publishing makes most pictures a background of their container.
 function findPicture(element: HTMLElement): string | undefined {
+    const ofRound = imagesOfRound.get(element);
+    if (ofRound) return `url("${ofRound}")`;
     const container = element.querySelector<HTMLElement>(
         ":scope > .bloom-imageContainer",
     );

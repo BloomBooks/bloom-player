@@ -103,6 +103,11 @@ import {
     startScoreOfGameAgain,
 } from "./shared/gamePagePlay";
 import { showValuesOnPage } from "./shared/gameValues";
+import {
+    kGameMediaPageClass,
+    readGameMediaPage,
+    setGameMedia,
+} from "./shared/gameMedia";
 import { prepareGamesOfBook } from "./gamesInBook";
 import { GameNavigation } from "./gameNavigation";
 import {
@@ -119,6 +124,7 @@ import {
     fixRelativeUrls,
     getBodyAttributes,
     loadBook,
+    fullUrl,
 } from "./bookLoader";
 import { getPageSizeClass, setPageSizeClass } from "./pageSizing";
 import {
@@ -998,6 +1004,18 @@ export class BloomPlayerCore extends React.Component<IProps, IPlayerState> {
         const swiperContent: string[] = [];
         const pagesInSwiper: HTMLElement[] = [];
         if (isNewBook) {
+            // They hold what the rounds of a game take from them. Readers never see them.
+            const mediaPages = Array.from(pages).filter((page) =>
+                page.classList.contains(kGameMediaPageClass),
+            );
+            const gameMedia: Parameters<typeof setGameMedia>[0] = {};
+            mediaPages.forEach((page) => {
+                gameMedia[page.id] = readGameMediaPage(page, (src) =>
+                    fullUrl(src, this.urlPrefix),
+                );
+                page.parentNode?.removeChild(page);
+            });
+            setGameMedia(gameMedia);
             prepareGamesOfBook(this.htmlElement, this.getPagesOfBook());
             this.bookInfo.totalNumberedPages = 0;
             this.bookInfo.questionCount = 0;
